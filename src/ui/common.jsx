@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext, useRef } from "react";
+import React, { useState, useEffect, useContext, useRef, useCallback, useSyncExternalStore } from "react";
 import {
   ChevronRight,
   ChevronLeft,
@@ -8,6 +8,8 @@ import {
   ArrowUpRight,
   ImagePlus,
 } from "lucide-react";
+import { currentListCache, watchListSession } from "../services/listCache.js";
+
 export const Context = React.createContext(null);
 export const useApp = () => useContext(Context);
 export function go(path, replace = false) {
@@ -58,6 +60,32 @@ export function useData(load, deps = []) {
   }, [...deps, attempt]);
   return { ...state, reload: () => retry((x) => x + 1) };
 }
+// History carries only an opaque id. Search text and pagination stay in this login's memory.
+const viewsByLogin = new WeakMap();
+export function useBoardView(defaults) {
+  const cache = useSyncExternalStore(watchListSession, currentListCache);
+  const [view, setView] = useState(() => viewsByLogin.get(cache)?.get(history.state?.listView) ?? defaults);
+  function update(patch) {
+    const next = { ...view, ...patch };
+    const id = history.state?.listView ?? crypto.randomUUID();
+    if (!history.state?.listView) history.replaceState({ ...history.state, listView: id }, "");
+    let views = viewsByLogin.get(cache);
+    if (!views) viewsByLogin.set(cache, views = new Map());
+    views.delete(id);
+    views.set(id, next);
+    if (views.size > 32) views.delete(views.keys().next().value);
+    setView(next);
+  }
+  return [view, update];
+}
+// Identity includes every server query parameter and the shape returned by load.
+export function useListData(domain, parameters, load) {
+  const cache = useSyncExternalStore(watchListSession, currentListCache);
+  const key = JSON.stringify([domain, ...parameters]);
+  const subscribe = useCallback(notify => cache.watch(domain, key, load, notify), [cache, domain, key]);
+  const state = useSyncExternalStore(subscribe, () => cache.snapshot(key));
+  return { ...state, reload: () => cache.retry(key) };
+}
 export function Result({ state, children }) {
   if (state.busy)
     return (
@@ -73,6 +101,10 @@ export function Result({ state, children }) {
         <button onClick={state.reload}>다시 시도</button>
       </div>
     );
+  if (state.refreshError) return <>
+    <div role="status" className="actions"><small>최신 목록을 불러오지 못했어요.</small><button onClick={state.reload}>다시 시도</button></div>
+    {children(state.data)}
+  </>;
   return children(state.data);
 }
 export function Empty({ children = "아직 등록된 항목이 없어요." }) {

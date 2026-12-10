@@ -1,0 +1,142 @@
+import { subscribeSession } from "./session.js";
+
+const loading = Object.freeze({ busy: true });
+const freshMs = 3000;
+const capacity = 32;
+
+// One store per login. Only explicitly opted-in list projections enter this map.
+export class ListCache {
+  entries = new Map();
+  disposed = false;
+
+  snapshot(key) {
+    return this.entries.get(key)?.state ?? loading;
+  }
+
+  watch(domain, key, load, notify) {
+    if (this.disposed) return () => {};
+    let entry = this.entries.get(key);
+    if (!entry) {
+      entry = { domain, state: loading, subscribers: new Map(), updated: 0 };
+    }
+    // Map insertion order keeps the most recently visited queries at the end.
+    this.entries.delete(key);
+    this.entries.set(key, entry);
+    entry.subscribers.set(notify, load);
+    this.trim();
+    if (!entry.updated || performance.now() - entry.updated >= freshMs) this.fetch(entry);
+    return () => {
+      entry.subscribers.delete(notify);
+      if (!entry.subscribers.size) {
+        entry.controller?.abort();
+        entry.controller = null;
+        if (!("data" in entry.state) && this.entries.get(key) === entry) this.entries.delete(key);
+        this.trim();
+      }
+    };
+  }
+
+  trim() {
+    for (const [key, entry] of this.entries) {
+      if (this.entries.size <= capacity) break;
+      if (!entry.subscribers.size) this.entries.delete(key);
+    }
+  }
+
+  publish(entry, state) {
+    entry.state = state;
+    for (const notify of entry.subscribers.keys()) notify();
+  }
+
+  async fetch(entry) {
+    if (!entry || this.disposed || entry.controller || !entry.subscribers.size) return;
+    const controller = new AbortController();
+    entry.controller = controller;
+    if (!("data" in entry.state)) this.publish(entry, loading);
+    try {
+      const load = entry.subscribers.values().next().value;
+      const data = await load(controller.signal);
+      if (controller.signal.aborted) return;
+      entry.updated = performance.now();
+      this.publish(entry, { data });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      entry.updated = 0;
+      if (error.status === 401 || error.status === 403) {
+        this.invalidate(entry.domain, error);
+      } else if ("data" in entry.state && (error.status === 0 || error.status === 408 || error.status === 429 || error.status >= 500)) {
+        this.publish(entry, { data: entry.state.data, refreshError: error });
+      } else {
+        this.publish(entry, { error });
+      }
+    } finally {
+      if (entry.controller === controller) entry.controller = null;
+    }
+  }
+
+  retry(key) {
+    return this.fetch(this.entries.get(key));
+  }
+
+  invalidate(domain, denial) {
+    for (const [key, entry] of this.entries) {
+      if (domain && entry.domain !== domain) continue;
+      entry.controller?.abort();
+      entry.controller = null;
+      entry.updated = 0;
+      if (entry.subscribers.size === 0) {
+        this.entries.delete(key);
+      } else {
+        this.publish(entry, denial ? { error: denial } : loading);
+        if (!denial) this.fetch(entry);
+      }
+    }
+  }
+
+  dispose() {
+    this.disposed = true;
+    for (const entry of this.entries.values()) {
+      entry.controller?.abort();
+      entry.state = loading;
+    }
+    this.entries.clear();
+  }
+}
+
+let current = new ListCache();
+const listeners = new Set();
+export const currentListCache = () => current;
+export function watchListSession(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+subscribeSession(() => {
+  current.dispose();
+  current = new ListCache();
+  for (const listener of listeners) listener();
+});
+
+// A detail may deny access before the user returns to its still-fresh list.
+export function hideDeniedLists(path, error) {
+  if (path === "/api/users/me") return current.invalidate(null, error);
+  const resources = [
+    ["community", /^\/community\/posts(?:\/\d+)?$/],
+    ["lost", /^\/lost\/items(?:\/\d+)?$/],
+    ["errands", /^\/api\/errands(?:\/\d+)?$/],
+    ["notices", /^\/api\/notices(?:\/\d+)?$/],
+  ];
+  for (const [domain, pattern] of resources) {
+    if (pattern.test(path)) return current.invalidate(domain, error);
+  }
+}
+
+// A successful write invalidates all list shapes in that domain, including
+// home and explore. The API caller checks session revision before reaching here.
+export function invalidateAfterWrite(path, method) {
+  if (!["POST","PUT","PATCH","DELETE"].includes(method)) return;
+  if (/^\/community\/posts(?:\/|$)/.test(path)) current.invalidate("community");
+  else if (/^\/lost\/items(?:\/|$)/.test(path)) current.invalidate("lost");
+  else if (/^\/(?:api\/errands|auth\/admin\/errand-reviews)(?:\/|$)/.test(path)) current.invalidate("errands");
+  else if (/^\/api\/admin\/notices(?:\/|$)/.test(path)) current.invalidate("notices");
+  else if (/^\/api\/users\/me(?:$|\/blocks\/|\/withdrawal$)|^\/auth\/admin\/users\//.test(path)) current.invalidate();
+}

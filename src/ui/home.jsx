@@ -24,6 +24,7 @@ import {
   Result,
   Empty,
   useData,
+  useListData,
   useApp,
   fmt,
   date,
@@ -288,14 +289,14 @@ function FeaturedErrands({ items }) {
 export function Home() {
   const { user } = useApp(),
     [search, setSearch] = useState("");
-  const errands = useData((s) => E.listErrands({ size: 20 }, undefined, s));
-  const community = useData((s) =>
+  const errands = useListData("errands", ["home", 0, 20], (s) => E.listErrands({ size: 20 }, undefined, s));
+  const community = useListData("community", ["home", 0, 8], (s) =>
     C.listPosts(undefined, s, { page: 0, size: 8 }),
   );
-  const notices = useData((s) =>
+  const notices = useListData("notices", ["home", 0, 2], (s) =>
     Notices.listNotices({ size: 2 }, undefined, s),
   );
-  const lost = useData((s) => L.listLostItems(undefined, s)),
+  const lost = useListData("lost", ["items"], (s) => L.listLostItems(undefined, s)),
     points = useData((s) => Me.getMyPointSummary(undefined, s));
   const matches = (x) =>
     [x.title, x.body, x.location, x.name].some((v) =>

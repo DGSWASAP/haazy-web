@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import { MapPin, Plus } from "lucide-react";
 import { mergedBoardPage } from "../services/boardOrder";
 import { E, L } from "../data";
@@ -8,7 +8,8 @@ import {
   SearchBox,
   Result,
   Empty,
-  useData,
+  useListData,
+  useBoardView,
   Pager,
   date,
 } from "./common";
@@ -41,11 +42,9 @@ export function FoundCard({ item }) {
   );
 }
 export function Explore() {
-  const [q, search] = useState(""),
-    [filter, setFilter] = useState("all"),
-    [page, setPage] = useState(0),
-    size = 12;
-  const errands = useData(
+  const [{q, filter, page}, update] = useBoardView({q:"", filter:"all", page:0});
+  const size = 12;
+  const errands = useListData("errands", ["explore", page, size, q, filter],
     async (signal) => {
       const content = [];
       if (filter === "lost") return { content, more: false };
@@ -60,11 +59,9 @@ export function Explore() {
       }
       return { content, more: true };
     },
-    [page, q, filter],
   );
-  const lost = useData(
+  const lost = useListData("lost", filter === "errands" ? ["explore-skipped"] : ["items"],
     (s) => (filter === "errands" ? [] : L.listLostItems(undefined, s)),
-    [filter],
   );
   const found = (lost.data || []).filter((x) =>
     [x.title, x.content, x.location].some((v) => v?.includes(q)),
@@ -90,8 +87,7 @@ export function Explore() {
         <SearchBox
           value={q}
           onChange={(v) => {
-            search(v);
-            setPage(0);
+            update({q:v, page:0});
           }}
           placeholder="심부름과 분실물 검색"
         />
@@ -105,8 +101,7 @@ export function Explore() {
               key={k}
               aria-pressed={filter === k}
               onClick={() => {
-                setFilter(k);
-                setPage(0);
+                update({filter:k, page:0});
               }}
             >
               {n}
@@ -135,7 +130,7 @@ export function Explore() {
           </Result>
         )}
       </Result>
-      <Pager page={page} set={setPage} more={more || errands.data?.more} />
+      <Pager page={page} set={page => update({page})} more={more || errands.data?.more} />
     </>
   );
 }

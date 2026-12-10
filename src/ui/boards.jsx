@@ -21,6 +21,8 @@ import {
   Link,
   go,
   useData,
+  useListData,
+  useBoardView,
   Result,
   Empty,
   Title,
@@ -77,11 +79,9 @@ export function Boards({ parts: [kind, id, op] }) {
   return <Existing kind={kind} id={id} edit={op === "edit"} />;
 }
 function BoardList({ kind }) {
-  const [page, setPage] = useState(0),
-    [q, setQ] = useState(""),
-    [type, setType] = useState(""),
-    size = 12;
-  const state = useData(
+  const [{page, q, type}, update] = useBoardView({page:0, q:"", type:""});
+  const size = 12;
+  const state = useListData(kind, ["board", page, size, kind === "errands" ? q : ""],
     async (s) => {
       if (kind === "community") {
         const items = await C.listPosts(undefined, s, { page, size });
@@ -93,7 +93,6 @@ function BoardList({ kind }) {
       }
       return { items: await L.listLostItems(undefined, s), more: false };
     },
-    [kind, page, kind === "errands" ? q : ""],
   );
   return (
     <>
@@ -109,8 +108,7 @@ function BoardList({ kind }) {
         <SearchBox
           value={q}
           onChange={(v) => {
-            setPage(0);
-            setQ(v);
+            update({page:0, q:v});
           }}
           placeholder={
             kind === "community"
@@ -122,7 +120,7 @@ function BoardList({ kind }) {
           <select
             aria-label="분실·습득 유형"
             value={type}
-            onChange={(e) => setType(e.target.value)}
+            onChange={(e) => update({type:e.target.value})}
           >
             <option value="">전체</option>
             <option value="LOST">분실물</option>
@@ -161,7 +159,7 @@ function BoardList({ kind }) {
               ) : (
                 <Empty />
               )}
-              <Pager page={page} set={setPage} more={more} />
+              <Pager page={page} set={page => update({page})} more={more} />
             </>
           );
         }}

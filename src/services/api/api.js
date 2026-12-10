@@ -1,4 +1,5 @@
 import { getSession, signOut } from "../session";
+import { hideDeniedLists, invalidateAfterWrite } from "../listCache.js";
 import { ApiError, sendRequest } from "./http";
 export { ApiError, apiUrl } from "./http";
 export function retryPreviousSessionLogouts() {}
@@ -15,8 +16,10 @@ export async function request(path, expected, options={}) {
   try {
     const value = await sendRequest(path,session.accessToken,options);
     if (getSession()?.revision !== session.revision) throw Object.assign(new ApiError("계정이 변경되었습니다.",401), {code:"SESSION_CHANGED"});
+    invalidateAfterWrite(path, options.method);
     return value;
   } catch(e) {
+    if (e.status === 403 && (options.method ?? "GET") === "GET" && !options.signal?.aborted && getSession()?.revision === session.revision) hideDeniedLists(path, e);
     if (e.status === 401 && getSession()?.revision === session.revision && !["INVALID_CREDENTIALS","INVALID_GOOGLE_TOKEN","PUSH_LOGIN_REQUIRED"].includes(e.data?.code)) signOut();
     throw e;
   }

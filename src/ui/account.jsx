@@ -39,6 +39,8 @@ import {
   Link,
   Row,
   useData,
+  useListData,
+  useBoardView,
   Result,
   Empty,
   Pager,
@@ -145,6 +147,9 @@ export function PageList({ load, render, empty, extra }) {
       (sig) => load({ page, size: 20 }, undefined, sig),
       [page, extra],
     );
+  return <PageRows s={s} page={page} set={set} render={render} empty={empty} />;
+}
+function PageRows({s, page, set, render, empty}) {
   return (
     <Result state={s}>
       {(r) => (
@@ -864,6 +869,11 @@ export function GuidesPage({ member = false }) {
     </Simple>
   );
 }
+function NoticeList({render}) {
+  const [{page}, update] = useBoardView({page:0});
+  const s = useListData("notices", ["board", page, 20], signal => Notices.listNotices({page, size:20}, undefined, signal));
+  return <PageRows s={s} page={page} set={page => update({page})} render={render} />;
+}
 function NoticePage({ id, op }) {
   const { user } = useApp(),
     admin = user.grade === "ADMIN";
@@ -880,8 +890,7 @@ function NoticePage({ id, op }) {
             )
           }
         />
-        <PageList
-          load={Notices.listNotices}
+        <NoticeList
           render={(n) => (
             <Row
               to={"/notices/" + n.id}

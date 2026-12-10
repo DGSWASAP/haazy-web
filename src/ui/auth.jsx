@@ -108,7 +108,7 @@ export function AuthPage({ route }) {
             </>
           )}
         </h1>
-        {import.meta.env.MODE === "connected" && <p className="offlinenote">Haazy 서버 연동 · 실제 학교 계정을 사용하세요.</p>}
+        {(["connected", "vercel"].includes(import.meta.env.MODE)) && <p className="offlinenote">Haazy 서버 연동 · 실제 학교 계정을 사용하세요.</p>}
         {signup ? (
           <>
             {step === 0 ? (
@@ -223,7 +223,7 @@ export function AuthPage({ route }) {
                 placeholder="••••••••"
               />
             </Form>
-            {document.querySelector('meta[name="haazy-fixture"]') && (
+            {import.meta.env.MODE !== "vercel" && document.querySelector('meta[name="haazy-fixture"]') && (
               <small className="offlinenote">
                 읽기 전용 미리보기 · demo@dgsw.hs.kr / demo-only
               </small>

@@ -226,7 +226,7 @@ function Layout({ user, route, onProfile }) {
               <Link to="/" className="crumbbrand" aria-label="Haazy 홈"><img src="/brand/wordmark-deco.svg" alt="" /></Link> <ChevronRight size={14} /> <strong>{active}</strong>
             </span>
             <div className="topactions">
-              {import.meta.env.MODE === "connected" && <small className="sampleflag">서버 연동</small>}
+              {(["connected", "vercel"].includes(import.meta.env.MODE)) && <small className="sampleflag">서버 연동</small>}
               {document.querySelector('meta[name="haazy-fixture"]') && (
                 <small className="sampleflag">합성 미리보기</small>
               )}

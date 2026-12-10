@@ -16,7 +16,9 @@ export function watchChatRooms({ onUpdate, onReady, onUnavailable }) {
   let closed = false;
 
   const client = new Client({
-    brokerURL: apiUrl("/ws").replace(/^http(s?):/, "ws$1:"),
+    brokerURL: import.meta.env.MODE === "vercel"
+      ? "wss://haazy-aws.duckdns.org/ws"
+      : apiUrl("/ws").replace(/^http(s?):/, "ws$1:"),
     connectionTimeout: 10000,
     reconnectDelay: 1500,
     maxReconnectDelay: 30000,

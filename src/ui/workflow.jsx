@@ -1,0 +1,262 @@
+import React, { useState } from "react";
+import { E } from "../data";
+import { getErrandStatusLabel } from "../constants/errands";
+import {
+  Section,
+  Result,
+  Empty,
+  Row,
+  useData,
+  useApp,
+  Form,
+  Field,
+  Action,
+  Pager,
+  useRequestKey,
+  Extras,
+} from "./common";
+export function Workflow({ item, after }) {
+  const { user } = useApp(),
+    owner = user.id === item.requesterId,
+    performer = user.id === item.performerId,
+    id = item.id;
+  return (
+    <Section title="심부름 진행">
+      <div className="panel article">
+        {item.status === "MATCHING" &&
+          (owner ? (
+            <Applicants id={id} after={after} />
+          ) : (
+            <Apply id={id} after={after} />
+          ))}
+        {(owner || performer || user.grade === "ADMIN") && (
+          <Actions id={id} after={after} />
+        )}
+      </div>
+    </Section>
+  );
+}
+function Apply({ id, after }) {
+  const key = useRequestKey(),
+    mine = useData(async (s) => {
+      for (let page = 0; ; page++) {
+        const r = await E.listMyErrandApplications(
+          { page, size: 50 },
+          undefined,
+          s,
+        );
+        const found = r.content.find(
+          (x) => x.errandId === id && x.status === "APPLIED",
+        );
+        if (found || page + 1 >= r.totalPages) return found;
+      }
+    });
+  return (
+    <Result state={mine}>
+      {(a) =>
+        a ? (
+          <Action
+            ask="신청을 취소할까요?"
+            fn={async () => {
+              await E.withdrawErrandApplication(id, a.id);
+              after();
+            }}
+          >
+            신청 취소
+          </Action>
+        ) : (
+          <Form
+            label="도움 신청"
+            onSave={async (d) => {
+              await E.applyToErrand(id, {
+                message: d.message,
+                requestId: key(d.message),
+              });
+              after();
+            }}
+          >
+            <Field
+              name="message"
+              label="신청 메시지 (선택)"
+              optional
+              maxLength={500}
+            />
+          </Form>
+        )
+      }
+    </Result>
+  );
+}
+function Applicants({ id, after }) {
+  const [page, set] = useState(0),
+    s = useData(
+      (sig) => E.listErrandApplications(id, { page, size: 20 }, undefined, sig),
+      [page],
+    );
+  return (
+    <Result state={s}>
+      {(r) => (
+        <>
+          <h3>신청자</h3>
+          {r.content
+            .filter((x) => x.status === "APPLIED")
+            .map((a) => (
+              <div key={a.id} className="row">
+                <b>{a.applicantNickname || a.nickname || "신청자"}</b>
+                <span>{a.message}</span>
+                <Action
+                  ask="이 신청자를 수행자로 선정할까요?"
+                  fn={async () => {
+                    await E.selectErrandApplication(id, a.id);
+                    after();
+                  }}
+                >
+                  선정
+                </Action>
+              </div>
+            ))}
+          {!r.content.length && <Empty>아직 신청자가 없어요.</Empty>}
+          <Pager page={page} set={set} more={page + 1 < r.totalPages} />
+          {r.content.some((x) => x.status === "APPLIED") && (
+            <Action
+              ask="신청자 중 한 명을 무작위로 선정할까요?"
+              fn={async () => {
+                await E.randomMatchErrand(id);
+                after();
+              }}
+            >
+              랜덤 매칭
+            </Action>
+          )}
+        </>
+      )}
+    </Result>
+  );
+}
+function Actions({ id, after }) {
+  const s = useData((sig) => E.getErrandWorkflow(id, undefined, sig)),
+    key = useRequestKey();
+  return (
+    <Result state={s}>
+      {(w) => {
+        const p = w.permissions,
+          a = w.currentAction;
+        return (
+          <>
+            <h3>{getErrandStatusLabel(w.workflowStatus)}</h3>
+            {p.canRequestCompletion && (
+              <Action
+                ask="완료를 요청할까요?"
+                fn={async () => {
+                  await E.requestErrandCompletion(id, {
+                    requestId: key("complete"),
+                  });
+                  after();
+                }}
+              >
+                완료 요청
+              </Action>
+            )}
+            {p.canRequestCancellation && (
+              <Extras title="취소 요청">
+                <Form
+                  label="취소 요청 보내기"
+                  onSave={async (d) => {
+                    await E.requestErrandCancellation(id, {
+                      ...d,
+                      requestId: key(d.reason),
+                    });
+                    after();
+                  }}
+                >
+                  <Field name="reason" label="취소 사유" maxLength={1000} />
+                </Form>
+              </Extras>
+            )}
+            {p.canRespond && a?.status === "PENDING" && (
+              <Form
+                label="응답 보내기"
+                onSave={async (d) => {
+                  await E.respondToErrandAction(id, a.id, d);
+                  after();
+                }}
+              >
+                <Field
+                  name="decision"
+                  label="결정"
+                  options={[
+                    ["AGREE", "동의"],
+                    ["DISAGREE", "이견"],
+                  ]}
+                />
+                <Field name="reason" label="이견 사유" optional />
+              </Form>
+            )}
+            {a?.status === "PENDING" &&
+              ["COMPLETION_PENDING", "CANCELLATION_PENDING"].includes(
+                w.workflowStatus,
+              ) && (
+                <Extras title="운영자 검토 요청">
+                  <Form
+                    label="검토 요청"
+                    onSave={async (d) => {
+                      await E.requestErrandReview(id, a.id, d);
+                      after();
+                    }}
+                  >
+                    <Field name="reason" label="검토 사유" />
+                  </Form>
+                </Extras>
+              )}
+            {w.workflowStatus === "UNDER_REVIEW" && a && (
+              <Opinions id={id} action={a.id} write={p.canSubmitOpinion} />
+            )}
+          </>
+        );
+      }}
+    </Result>
+  );
+}
+export function Opinions({ id, action, write }) {
+  const [page, set] = useState(0),
+    s = useData(
+      (sig) =>
+        E.listErrandActionOpinions(
+          id,
+          action,
+          { page, size: 50 },
+          undefined,
+          sig,
+        ),
+      [page],
+    ),
+    key = useRequestKey();
+  return (
+    <>
+      <Result state={s}>
+        {(r) => (
+          <>
+            {r.content.map((x) => (
+              <p key={x.id}>{x.content}</p>
+            ))}
+            <Pager page={page} set={set} more={page + 1 < r.totalPages} />
+          </>
+        )}
+      </Result>
+      {write && (
+        <Form
+          label="의견 제출"
+          onSave={async (d) => {
+            await E.submitErrandActionOpinion(id, action, {
+              ...d,
+              requestId: key(d.content),
+            });
+            s.reload();
+          }}
+        >
+          <Field name="content" label="검토 의견" maxLength={2000} />
+        </Form>
+      )}
+    </>
+  );
+}

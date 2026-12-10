@@ -1,0 +1,866 @@
+import React, { useEffect, useState, useRef } from "react";
+import {
+  Pencil,
+  HandHelping,
+  MessagesSquare,
+  ScanSearch,
+  Heart,
+  MapPin,
+  ArrowRight,
+  BookOpen,
+  Share2,
+} from "lucide-react";
+import { C, E, L, AI, Chat, Safety } from "../data";
+import { getErrandStatusLabel } from "../constants/errands";
+import { getLostStatusLabel } from "../constants/lostFound";
+import { ROUTES } from "../routes/routes";
+import { sharedPostMessage } from "../routes/sharedPost";
+import { request } from "../services/api/api";
+import {
+  useApp,
+  Link,
+  go,
+  useData,
+  Result,
+  Empty,
+  Title,
+  Section,
+  Row,
+  SearchBox,
+  Pager,
+  Field,
+  Form,
+  Action,
+  Feedback,
+  useTask,
+  Extras,
+  SecureImage,
+  FilePick,
+  asset,
+  useRequestKey,
+  uuid,
+  fmt,
+  date,
+} from "./common";
+import { ErrandCard, PostRow } from "./home";
+import { FoundCard } from "./explore";
+import { Workflow } from "./workflow";
+const names = { community: "커뮤니티", errands: "심부름", lost: "분실물" };
+const detail = {
+  community: C.getPost,
+  errands: E.getErrand,
+  lost: L.getLostItem,
+};
+const target = {
+  community: "COMMUNITY_POST",
+  errands: "ERRAND",
+  lost: "LOST_ITEM",
+};
+export function Boards({ parts: [kind, id, op] }) {
+  if (kind === "write")
+    return (
+      <>
+        <Title title="글쓰기" />
+        <div className="panel">
+          {[
+            [MessagesSquare, "community", "커뮤니티 글"],
+            [HandHelping, "errands", "심부름 요청"],
+            [ScanSearch, "lost", "분실·습득물 등록"],
+          ].map(([icon, k, n]) => (
+            <Row key={k} icon={icon} to={"/" + k + "/new"} title={n} />
+          ))}
+        </div>
+      </>
+    );
+  if (!id) return <BoardList kind={kind} />;
+  if (id === "new") return <Editor kind={kind} />;
+  return <Existing kind={kind} id={id} edit={op === "edit"} />;
+}
+function BoardList({ kind }) {
+  const [page, setPage] = useState(0),
+    [q, setQ] = useState(""),
+    [type, setType] = useState(""),
+    size = 12;
+  const state = useData(
+    async (s) => {
+      if (kind === "community") {
+        const items = await C.listPosts(undefined, s, { page, size });
+        return { items, more: items.length === size };
+      }
+      if (kind === "errands") {
+        const d = await E.listErrands({ page, size, keyword: q }, undefined, s);
+        return { items: d.content, more: page + 1 < d.totalPages };
+      }
+      return { items: await L.listLostItems(undefined, s), more: false };
+    },
+    [kind, page, kind === "errands" ? q : ""],
+  );
+  return (
+    <>
+      <Title
+        title={names[kind]}
+        action={
+          <Link to={"/" + kind + "/new"} className="primary">
+            <Pencil size={17} /> 글쓰기
+          </Link>
+        }
+      />
+      <div className="tools">
+        <SearchBox
+          value={q}
+          onChange={(v) => {
+            setPage(0);
+            setQ(v);
+          }}
+          placeholder={
+            kind === "community"
+              ? "현재 페이지 게시글 검색"
+              : "제목 또는 키워드로 검색"
+          }
+        />
+        {kind === "lost" && (
+          <select
+            aria-label="분실·습득 유형"
+            value={type}
+            onChange={(e) => setType(e.target.value)}
+          >
+            <option value="">전체</option>
+            <option value="LOST">분실물</option>
+            <option value="FOUND">습득물</option>
+          </select>
+        )}
+      </div>
+      <Result state={state}>
+        {({ items, more }) => {
+          const rows = items.filter(
+            (x) =>
+              (!type || x.type === type) &&
+              (kind === "errands" ||
+                [x.title, x.body, x.location, x.name].some((v) =>
+                  v?.includes(q),
+                )),
+          );
+          return (
+            <>
+              {rows.length ? (
+                <div
+                  className={
+                    kind === "community" ? "panel communitylist" : "boardtiles"
+                  }
+                >
+                  {rows.map((x, i) =>
+                    kind === "community" ? (
+                      <PostRow key={x.id} p={x} />
+                    ) : kind === "errands" ? (
+                      <ErrandCard key={x.id} item={x} index={i} />
+                    ) : (
+                      <FoundCard key={x.id} item={x} />
+                    ),
+                  )}
+                </div>
+              ) : (
+                <Empty />
+              )}
+              <Pager page={page} set={setPage} more={more} />
+            </>
+          );
+        }}
+      </Result>
+    </>
+  );
+}
+function Existing({ kind, id, edit }) {
+  const { user } = useApp(),
+    state = useData((s) => detail[kind](id, undefined, s), [kind, id]);
+  return (
+    <Result state={state}>
+      {(x) => {
+        const owner = String(x.authorId ?? x.requesterId) === String(user.id);
+        const editable =
+          owner &&
+          (kind !== "errands" || x.status === "MATCHING") &&
+          (kind !== "lost" || !["CLOSED", "COMPLETED"].includes(x.status));
+        if (edit)
+          return editable ? (
+            <Editor kind={kind} item={x} />
+          ) : (
+            <p>수정할 수 없는 글입니다.</p>
+          );
+        return (
+          <>
+            <Title title={x.title} back={"/" + kind} />
+            <article className="panel article">
+              <div className="meta">
+                <img className="bylinepic" alt="" src="/brand/logo.webp" />
+                <span className="tag">
+                  {kind === "errands"
+                    ? getErrandStatusLabel(x.workflowStatus || x.status)
+                    : kind === "lost"
+                      ? getLostStatusLabel(x)
+                      : x.category}
+                </span>
+                {(x.authorId ?? x.requesterId) && (
+                  <Link to={"/members/" + (x.authorId ?? x.requesterId)}>
+                    {x.name || x.requesterNickname || "작성자 프로필"}
+                  </Link>
+                )}{" "}
+                {x.time || date(x.createdAt)}
+              </div>
+              {kind === "errands" && <h2>{fmt(x.price)} P</h2>}
+              <Gallery kind={kind} item={x} />
+              <p className="prose">{x.body || x.content}</p>
+              {x.location && (
+                <p>
+                  <MapPin size={15} /> {x.location} {x.occurredDate}{" "}
+                  {x.occurredTime}
+                </p>
+              )}
+              {x.characteristics && <p>{x.characteristics}</p>}
+              <div className="actions">
+                {kind === "community" && <Likes id={id} />}
+                {!owner && kind !== "community" && (
+                  <Action
+                    fn={async () =>
+                      go(
+                        "/chats/" +
+                          (
+                            await (
+                              kind === "errands"
+                                ? Chat.openErrandInquiry
+                                : Chat.openLostItemInquiry
+                            )(id)
+                          ).id,
+                      )
+                    }
+                  >
+                    문의 채팅
+                  </Action>
+                )}
+                {editable && (
+                  <Link className="button" to={"/" + kind + "/" + id + "/edit"}>
+                    수정
+                  </Link>
+                )}
+                {editable && (
+                  <Action
+                    ask="이 글을 삭제할까요?"
+                    fn={async () => {
+                      await {
+                        community: C.deletePost,
+                        errands: E.deleteErrand,
+                        lost: L.deleteLostItem,
+                      }[kind](id);
+                      go("/" + kind);
+                    }}
+                  >
+                    삭제
+                  </Action>
+                )}
+                {editable && kind === "lost" && (
+                  <Action
+                    ask="이 물건을 완료 처리할까요?"
+                    fn={async () => {
+                      await L.completeLostItem(id);
+                      state.reload();
+                    }}
+                  >
+                    완료 처리
+                  </Action>
+                )}
+                {!owner && (
+                  <Link
+                    className="button"
+                    to={"/me/report?type=" + target[kind] + "&id=" + id}
+                  >
+                    신고
+                  </Link>
+                )}
+              </div>
+              <Share kind={kind} item={x} />
+            </article>
+            {kind === "community" && <Comments id={id} />}{" "}
+            {kind === "errands" && <Workflow item={x} after={state.reload} />}
+          </>
+        );
+      }}
+    </Result>
+  );
+}
+function Gallery({ kind, item, remove }) {
+  const photos =
+    kind === "community"
+      ? item.imageUrls.map((url, i) => ({ url, id: i + 1 }))
+      : kind === "errands"
+        ? E.getErrandPhotos(item)
+        : item.photos;
+  return (
+    <div className="gallery">
+      {photos.map((p, i) => (
+        <div key={p.id}>
+          <SecureImage
+            label={item.title + " 사진 " + (i + 1)}
+            load={(s) =>
+              kind === "community"
+                ? C.getCommunityPhoto(item.id, p.url, s)
+                : kind === "errands"
+                  ? request(p.url, undefined, {
+                      responseType: "blob",
+                      signal: s,
+                    })
+                  : L.getLostPhoto(item.id, p.id, undefined, s)
+            }
+          />
+          {remove && (
+            <Action ask="이 사진을 삭제할까요?" fn={() => remove(p.id)}>
+              사진 삭제
+            </Action>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+function Likes({ id }) {
+  const s = useData(async (signal) =>
+    Promise.all([
+      C.getMyLike(id, undefined, signal),
+      C.getLikeCount(id, undefined, signal),
+    ]),
+  );
+  return (
+    <Result state={s}>
+      {([liked, n]) => (
+        <Action
+          aria-pressed={liked}
+          fn={async () => {
+            await (liked ? C.unlikePost : C.likePost)(id);
+            s.reload();
+          }}
+        >
+          <Heart size={16} fill={liked ? "currentColor" : "none"} /> 좋아요{" "}
+          {n.count}
+        </Action>
+      )}
+    </Result>
+  );
+}
+function Share({ kind, item }) {
+  const [open, set] = useState(false);
+  return (
+    <div className="share">
+      <button onClick={() => set(!open)} aria-expanded={open}>
+        <Share2 size={15} /> 공유
+      </button>
+      {open && <SharePicker kind={kind} item={item} />}
+    </div>
+  );
+}
+function SharePicker({ kind, item }) {
+  const rooms = useData((s) => Chat.fetchConversations({ signal: s })),
+    key = useRequestKey(),
+    { announce } = useApp();
+  return (
+    <div className="inset">
+      <Action
+        fn={async () => {
+          await navigator.clipboard.writeText(location.href);
+          announce("웹 링크를 복사했어요.");
+        }}
+      >
+        웹 링크 복사
+      </Action>
+      <Result state={rooms}>
+        {(list) =>
+          list.length ? (
+            <Form
+              label="채팅으로 공유"
+              onSave={async (d) => {
+                const path = {
+                  errands: ROUTES.ERRAND_DETAIL,
+                  lost: ROUTES.LOST_FOUND_DETAIL,
+                  community: ROUTES.HOME,
+                }[kind];
+                await Chat.createChatMessage({
+                  conversationId: d.room,
+                  content: sharedPostMessage({
+                    title: item.title,
+                    path,
+                    params: { id: item.id, postId: item.id },
+                  }),
+                  requestId: key(d.room),
+                });
+                go("/chats/" + d.room);
+              }}
+            >
+              <Field
+                name="room"
+                label="공유할 대화방"
+                options={list.map((r) => [r.id, r.name])}
+              />
+            </Form>
+          ) : (
+            <Empty>공유할 대화방이 없어요.</Empty>
+          )
+        }
+      </Result>
+    </div>
+  );
+}
+function Comments({ id }) {
+  const s = useData((signal) => C.listComments(id, undefined, signal));
+  return (
+    <Section title="댓글">
+      <div className="panel article">
+        <Form
+          label="댓글 등록"
+          onSave={async (d) => {
+            await C.createComment(id, d.content.trim());
+            s.reload();
+          }}
+        >
+          <Field name="content" label="댓글" maxLength={1000} />
+        </Form>
+        <Result state={s}>
+          {(list) =>
+            list
+              .filter((x) => x.parentId == null)
+              .map((x) => (
+                <Comment key={x.id} x={x} post={id} after={s.reload} />
+              ))
+          }
+        </Result>
+      </div>
+    </Section>
+  );
+}
+function Comment({ x, post, parent, after }) {
+  const { user } = useApp(),
+    [expanded, set] = useState(false);
+  const mine = String(x.authorId) === String(user.id);
+  return (
+    <div className="comment">
+      <strong>
+        {x.authorId ? (
+          <Link to={"/members/" + x.authorId}>
+            {x.authorNickname || "작성자 프로필"}
+          </Link>
+        ) : (
+          x.authorNickname || "탈퇴한 사용자"
+        )}
+      </strong>
+      <p>{x.content}</p>
+      <div className="actions">
+        {!parent && (
+          <button onClick={() => set(!expanded)}>
+            답글 {expanded ? "닫기" : "보기"}
+          </button>
+        )}
+        {mine ? (
+          <>
+            <Extras title="내용 수정">
+              <Form
+                onSave={async (d) => {
+                  await C.updateComment(post, x.id, d.content);
+                  after();
+                }}
+              >
+                <Field
+                  name="content"
+                  label="댓글 내용"
+                  value={x.content}
+                  maxLength={1000}
+                />
+              </Form>
+            </Extras>
+            <Action
+              ask="댓글을 삭제할까요?"
+              fn={async () => {
+                await (parent
+                  ? C.deleteReply(post, parent, x.id)
+                  : C.deleteComment(post, x.id));
+                after();
+              }}
+            >
+              삭제
+            </Action>
+          </>
+        ) : (
+          <Link to={"/me/report?type=COMMUNITY_COMMENT&id=" + x.id}>신고</Link>
+        )}
+      </div>
+      {expanded && <Replies id={post} parent={x.id} />}
+    </div>
+  );
+}
+function Replies({ id, parent }) {
+  const s = useData((signal) => C.listReplies(id, parent, undefined, signal));
+  return (
+    <div className="inset">
+      <Result state={s}>
+        {(a) =>
+          a.map((x) => (
+            <Comment
+              key={x.id}
+              x={x}
+              post={id}
+              parent={parent}
+              after={s.reload}
+            />
+          ))
+        }
+      </Result>
+      <Form
+        label="답글 등록"
+        onSave={async (d) => {
+          await C.createReply(id, parent, d.content.trim());
+          s.reload();
+        }}
+      >
+        <Field name="content" label="답글" maxLength={1000} />
+      </Form>
+    </div>
+  );
+}
+function Preview({ file }) {
+  const [url, set] = useState("");
+  useEffect(() => {
+    const u = URL.createObjectURL(file);
+    set(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file]);
+  return url && <img src={url} alt={file.name} />;
+}
+function Editor({ kind, item }) {
+  const [title, setTitle] = useState(item?.title || ""),
+    [content, setBody] = useState(item?.body || item?.content || ""),
+    [loc, setLoc] = useState(item?.location || ""),
+    [type, setType] = useState(item?.type || "LOST"),
+    [photos, setPhotos] = useState([]),
+    [old, setOld] = useState(item),
+    [uncertain, block] = useState(false),
+    [saved, setSaved] = useState(null),
+    [pending, setPending] = useState([]),
+    [ctx, setCtx] = useState(""),
+    t = useTask(),
+    idRef = useRef(null);
+  const category = useData(
+    async (s) =>
+      kind === "lost"
+        ? await L.getLostCategories(undefined, s)
+        : kind === "community"
+          ? Array.from(
+              new Map([
+                [4, "카테고리 4"],
+                [1, "카테고리 1"],
+                [2, "카테고리 2"],
+                ...(await C.listPosts(undefined, s, { page: 0, size: 50 })).map(
+                  (p) => [p.categoryId, p.category],
+                ),
+              ]),
+              ([id, name]) => ({ id, name }),
+            )
+          : [{ id: item?.categoryId || 1, name: "심부름" }],
+    [kind],
+  );
+  const back = "/" + kind + (item ? "/" + item.id : "");
+  const attach = async (id, list) => {
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      try {
+        if (kind === "lost") await L.uploadLostPhoto(id, a, a.key);
+        else await E.uploadErrandPhoto(id, a, { requestId: a.key });
+      } catch (e) {
+        setPending(list.slice(i));
+        throw Error(
+          "글은 저장되었습니다. 남은 사진만 다시 첨부해주세요. " + e.message,
+        );
+      }
+    }
+    go("/" + kind + "/" + id);
+  };
+  const save = async (d) => {
+    if (uncertain || idRef.current) return;
+    const body = {
+      ...d,
+      type,
+      location: loc,
+      title,
+      content,
+      categoryId: Number(d.categoryId),
+      price: Number(d.price || 0),
+    };
+    let r;
+    try {
+      r =
+        kind === "community"
+          ? item
+            ? await C.updatePost(item.id, title, content)
+            : photos.length
+              ? await C.createPostWithPhotos(
+                  title,
+                  content,
+                  undefined,
+                  body.categoryId,
+                  photos,
+                )
+              : await C.createPost(title, content, undefined, body.categoryId)
+          : kind === "lost"
+            ? item
+              ? await L.updateLostItem(item.id, body)
+              : await L.createLostItem(body)
+            : item
+              ? await E.updateErrand(item.id, body)
+              : await E.createErrand(body);
+    } catch (e) {
+      if (!item && C.isUncertainCreate(e)) {
+        block(true);
+        throw Error(C.UNCERTAIN_CREATE_MESSAGE);
+      }
+      throw e;
+    }
+    const id =
+      item?.id ||
+      r?.id ||
+      (kind === "errands" && /^[1-9]\d*$/.test(String(r)) ? String(r) : null);
+    if (!id) {
+      block(true);
+      throw Error(C.UNCERTAIN_CREATE_MESSAGE);
+    }
+    idRef.current = id;
+    setSaved(id);
+    if (kind !== "community" && photos.length) await attach(id, photos);
+    else go("/" + kind + "/" + id);
+  };
+  return (
+    <>
+      <Title title={names[kind] + (item ? " 수정" : " 글쓰기")} back={back} />
+      <div className="panel editor posteditor">
+        {old && (
+          <Gallery
+            kind={kind}
+            item={old}
+            remove={
+              kind === "community"
+                ? undefined
+                : async (photo) => {
+                    await (
+                      kind === "lost" ? L.deleteLostPhoto : E.deleteErrandPhoto
+                    )(item.id, photo);
+                    setOld(await detail[kind](item.id));
+                  }
+            }
+          />
+        )}
+        {kind === "community" && item ? (
+          <p>등록한 게시글의 사진은 수정할 수 없어요.</p>
+        ) : (
+          <>
+            <FilePick
+              disabled={!!saved || uncertain || t.busy}
+              onFiles={(files) =>
+                t.run(async () => {
+                  const next = [
+                    ...photos,
+                    ...(await Promise.all(
+                      files.map(async (f) => ({
+                        ...(await asset(f)),
+                        key: uuid(),
+                      })),
+                    )),
+                  ];
+                  if (next.length + (old?.photos?.length || 0) > 5)
+                    throw Error("사진은 최대 5장입니다.");
+                  if (kind === "community") C.validateCommunityPhotos(next);
+                  setPhotos(next);
+                })
+              }
+            />
+            <small className="photocount">
+              {photos.length + (old?.photos?.length || 0)} / 5장
+            </small>
+            <div className="previews">
+              {photos.map((a, i) => (
+                <div key={a.key}>
+                  <Preview file={a.file} />
+                  <button
+                    disabled={!!saved || uncertain}
+                    onClick={() => setPhotos(photos.filter((_, j) => i !== j))}
+                  >
+                    {i + 1}번 삭제
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+        {photos.length > 0 && !saved && !uncertain && (
+          <Extras title="사진으로 AI 초안 작성">
+            <label className="field">
+              추가 설명
+              <input
+                value={ctx}
+                onChange={(e) => setCtx(e.target.value)}
+                maxLength={1000}
+              />
+            </label>
+            <Action
+              ask={
+                title || content
+                  ? "작성한 제목과 본문을 초안으로 바꿀까요?"
+                  : null
+              }
+              fn={async () => {
+                const d = await AI.generatePostDraft(
+                  photos[0],
+                  kind === "lost"
+                    ? type
+                    : kind === "errands"
+                      ? "ERRAND"
+                      : "COMMUNITY",
+                  ctx,
+                );
+                setTitle(d.title);
+                setBody(d.content);
+              }}
+            >
+              첫 사진으로 초안 만들기
+            </Action>
+          </Extras>
+        )}
+        <Feedback task={t} />
+        <Result state={category}>
+          {(cats) => (
+            <Form
+              disabled={!!saved || uncertain || t.busy}
+              onSave={save}
+              label={item ? "수정 저장" : "게시글 등록"}
+            >
+              <Field
+                label="카테고리"
+                name="categoryId"
+                value={item?.categoryId}
+                options={cats.map((x) => [x.id, x.name])}
+              />
+              {kind === "lost" && (
+                <label className="field">
+                  유형
+                  <select
+                    value={type}
+                    onChange={(e) => setType(e.target.value)}
+                  >
+                    <option value="LOST">분실물</option>
+                    <option value="FOUND">습득물</option>
+                  </select>
+                </label>
+              )}
+              <label className="field">
+                제목
+                <input
+                  placeholder="제목을 입력해주세요."
+                  value={title}
+                  maxLength={100}
+                  required
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                내용
+                <textarea
+                  placeholder="자세한 내용을 입력해주세요."
+                  value={content}
+                  required
+                  rows={6}
+                  maxLength={10000}
+                  onChange={(e) => setBody(e.target.value)}
+                />
+              </label>
+              {kind !== "community" && (
+                <>
+                  <label className="field">
+                    장소
+                    <input
+                      value={loc}
+                      required={kind === "lost"}
+                      maxLength={255}
+                      onChange={(e) => setLoc(e.target.value)}
+                    />
+                  </label>
+                  <Action
+                    fn={() =>
+                      new Promise((resolve, reject) =>
+                        navigator.geolocation.getCurrentPosition(
+                          (p) => {
+                            setLoc(
+                              "위도 " +
+                                p.coords.latitude.toFixed(3) +
+                                ", 경도 " +
+                                p.coords.longitude.toFixed(3),
+                            );
+                            resolve();
+                          },
+                          () =>
+                            reject(
+                              Error(
+                                "위치를 확인할 수 없습니다. 직접 입력해주세요.",
+                              ),
+                            ),
+                          { timeout: 10000 },
+                        ),
+                      )
+                    }
+                  >
+                    현재 위치 사용
+                  </Action>
+                </>
+              )}
+              {kind === "errands" && (
+                <Field
+                  type="number"
+                  name="price"
+                  label="보상 포인트"
+                  min="0"
+                  max="2147483647"
+                  value={item?.price ?? 0}
+                />
+              )}
+              {kind === "lost" && (
+                <>
+                  <Field
+                    type="date"
+                    name="occurredDate"
+                    label="날짜"
+                    value={item?.occurredDate}
+                  />
+                  <Field
+                    type="time"
+                    name="occurredTime"
+                    label="시간 (선택)"
+                    optional
+                    value={item?.occurredTime?.slice(0, 5)}
+                  />
+                  <Field
+                    name="characteristics"
+                    label="특징 (선택)"
+                    optional
+                    value={item?.characteristics}
+                    maxLength={1000}
+                  />
+                </>
+              )}
+            </Form>
+          )}
+        </Result>
+        {saved && pending.length > 0 && (
+          <Action fn={() => attach(saved, pending)}>
+            남은 사진 {pending.length}장 다시 첨부
+          </Action>
+        )}
+        {(uncertain || saved) && (
+          <Link to={saved ? "/" + kind + "/" + saved : "/" + kind}>
+            저장 결과 확인
+          </Link>
+        )}
+      </div>
+    </>
+  );
+}

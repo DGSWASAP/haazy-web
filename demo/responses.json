@@ -1,0 +1,1927 @@
+{
+ "/api/users/me": {
+  "json": {
+   "id": 101,
+   "email": "demo@dgsw.hs.kr",
+   "name": "봄이",
+   "nickname": "봄이",
+   "grade": "SILVER",
+   "createdAt": "2026-12-10T08:49:15",
+   "pointBalance": 12400,
+   "avatarId": "default",
+   "introduction": "",
+   "completedErrandCount": 0,
+   "communityPostCount": 4,
+   "permissions": {
+    "canManageUsers": false,
+    "canReviewErrands": false
+   }
+  }
+ },
+ "/api/notices?page=0&size=2": {
+  "json": {
+   "content": [
+    {
+     "id": 2,
+     "title": "겨울 학기 서비스 이용 안내",
+     "createdAt": "2026-12-10T08:49:15Z",
+     "updatedAt": "2026-12-10T08:49:15Z"
+    },
+    {
+     "id": 1,
+     "title": "커뮤니티 이용 수칙",
+     "createdAt": "2026-12-09T08:49:15Z",
+     "updatedAt": "2026-12-10T08:49:15Z"
+    }
+   ],
+   "page": 0,
+   "size": 2,
+   "totalElements": 2,
+   "totalPages": 1,
+   "hasNext": false
+  }
+ },
+ "/api/users/me/notifications?page=0&size=1": {
+  "json": {
+   "content": [
+    {
+     "source": "EVENT",
+     "id": 28,
+     "type": "CHAT_MESSAGE",
+     "targetId": 5,
+     "title": null,
+     "invitationStatus": null,
+     "createdAt": "2026-12-10T09:21:03.207152Z",
+     "readAt": null
+    }
+   ],
+   "page": 0,
+   "hasNext": true,
+   "newUntil": "2026-12-11T09:21:03.207152Z"
+  }
+ },
+ "/api/points/me/summary": {
+  "json": {
+   "confirmedBalance": 12400,
+   "reservedPoints": 300,
+   "availableBalance": 12100,
+   "pendingRewardPoints": 0,
+   "balanceConsistent": true,
+   "pendingRewardPointsKnown": true,
+   "completedErrandCount": 0,
+   "communityPostCount": 4,
+   "unfundedRequestedErrandCount": 2,
+   "unfundedAssignedErrandCount": 0
+  }
+ },
+ "/api/errands?page=0&size=20": {
+  "json": {
+   "content": [
+    {
+     "id": 7,
+     "requesterId": 102,
+     "performerId": null,
+     "categoryId": 1,
+     "title": "매점 가는 길에 우유 부탁해요",
+     "content": "⁣장소: 본관 1층\n\n점심시간에 받을 수 있어요.",
+     "price": 300,
+     "status": "MATCHING",
+     "createdAt": "2026-12-10T09:07:21",
+     "photos": []
+    },
+    {
+     "id": 6,
+     "requesterId": 102,
+     "performerId": null,
+     "categoryId": 1,
+     "title": "축제 포스터를 미술실에 전해 주세요",
+     "content": "⁣장소: 미술실\n\n동아리 시간 전까지 전달해 주세요.",
+     "price": 800,
+     "status": "MATCHING",
+     "createdAt": "2026-12-10T09:07:21",
+     "photos": [
+      {
+       "id": 1,
+       "requestId": "578e3f88-a903-4d0c-a2a0-4f0018bde077",
+       "url": "/api/errands/6/photos/1",
+       "contentType": "image/jpeg",
+       "byteSize": 78853,
+       "width": 688,
+       "height": 860,
+       "createdAt": "2026-12-10T09:08:15.604679"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "requesterId": 101,
+     "performerId": null,
+     "categoryId": 1,
+     "title": "도서관에 책 두 권 반납해 주세요",
+     "content": "⁣장소: 도서관\n\n수업 전에 대출 데스크에 맡겨 주세요.",
+     "price": 500,
+     "status": "MATCHING",
+     "createdAt": "2026-12-10T09:07:21",
+     "photos": []
+    }
+   ],
+   "empty": false,
+   "first": true,
+   "last": true,
+   "number": 0,
+   "numberOfElements": 3,
+   "pageable": {
+    "offset": 0,
+    "pageNumber": 0,
+    "pageSize": 20,
+    "paged": true,
+    "sort": {
+     "empty": false,
+     "sorted": true,
+     "unsorted": false
+    },
+    "unpaged": false
+   },
+   "size": 20,
+   "sort": {
+    "empty": false,
+    "sorted": true,
+    "unsorted": false
+   },
+   "totalElements": 3,
+   "totalPages": 1
+  }
+ },
+ "/lost/items?page=0&size=100": {
+  "json": [
+   {
+    "id": 3,
+    "authorId": 101,
+    "categoryId": 6,
+    "type": "LOST",
+    "status": "SEARCHING",
+    "title": "도서관에 두고 온 파란 필통을 찾아요",
+    "content": "손잡이에 작은 키링이 달려 있어요.",
+    "location": "도서관 열람실",
+    "occurredDate": "2026-12-10",
+    "occurredTime": null,
+    "characteristics": null,
+    "createdAt": "2026-12-10T09:07:43",
+    "updatedAt": "2026-12-10T09:07:43",
+    "completedAt": null,
+    "statusLabel": "찾는 중",
+    "photos": []
+   },
+   {
+    "id": 1,
+    "authorId": 102,
+    "categoryId": 5,
+    "type": "FOUND",
+    "status": "KEEPING",
+    "title": "과학실에서 무선 이어폰을 주웠어요",
+    "content": "케이스 색상을 알려주세요.",
+    "location": "과학실",
+    "occurredDate": "2026-12-10",
+    "occurredTime": null,
+    "characteristics": null,
+    "createdAt": "2026-12-10T08:49:15",
+    "updatedAt": "2026-12-10T08:49:15",
+    "completedAt": null,
+    "statusLabel": "보관 중",
+    "photos": []
+   }
+  ]
+ },
+ "/community/posts?page=0&size=8": {
+  "json": [
+   {
+    "id": 6,
+    "authorId": 101,
+    "authorNickname": "봄이",
+    "categoryId": 4,
+    "title": "축제 포스터, 어느 쪽이 더 마음에 드나요?",
+    "content": "동아리 부스에 붙일 포스터 두 장을 골랐어요. 친구들의 의견이 궁금해요!",
+    "createdAt": "2026-12-10T09:21:05.837932",
+    "imageUrls": [
+     "/community/posts/6/photos/5",
+     "/community/posts/6/photos/6"
+    ]
+   },
+   {
+    "id": 3,
+    "authorId": 102,
+    "authorNickname": "다온",
+    "categoryId": 4,
+    "title": "점심시간에 배드민턴 칠 사람 있어요?",
+    "content": "오늘 체육관에서 가볍게 한 게임 해요. 라켓 두 개 있어요.",
+    "createdAt": "2026-12-10T08:49:15",
+    "imageUrls": []
+   },
+   {
+    "id": 2,
+    "authorId": 101,
+    "authorNickname": "봄이",
+    "categoryId": 4,
+    "title": "축제 부스 아이디어 나눠요",
+    "content": "교내 축제에서 해보고 싶은 부스를 댓글로 알려주세요!",
+    "createdAt": "2026-12-09T08:49:15",
+    "imageUrls": []
+   },
+   {
+    "id": 1,
+    "authorId": 102,
+    "authorNickname": "다온",
+    "categoryId": 4,
+    "title": "이번 주 독서 모임, 같이 읽을 사람?",
+    "content": "목요일 방과 후 도서관에서 만나요. 관심 있는 책 한 권씩 가져와 주세요.",
+    "createdAt": "2026-12-08T08:49:15",
+    "imageUrls": []
+   }
+  ]
+ },
+ "/community/posts/4/photos/1": {
+  "media": "1928820380fda8ed53d8.jpg",
+  "type": "image/jpeg"
+ },
+ "/community/posts/6/photos/5": {
+  "media": "b0fa2c960418d4008a32.jpg",
+  "type": "image/jpeg"
+ },
+ "/api/errands/6/photos/1": {
+  "media": "1b8c9db8a6aa6a4c47a0.jpg",
+  "type": "image/jpeg"
+ },
+ "/community/posts/5/photos/3": {
+  "media": "1928820380fda8ed53d8.jpg",
+  "type": "image/jpeg"
+ },
+ "/community/posts?page=0&size=12": {
+  "json": [
+   {
+    "id": 6,
+    "authorId": 101,
+    "authorNickname": "봄이",
+    "categoryId": 4,
+    "title": "축제 포스터, 어느 쪽이 더 마음에 드나요?",
+    "content": "동아리 부스에 붙일 포스터 두 장을 골랐어요. 친구들의 의견이 궁금해요!",
+    "createdAt": "2026-12-10T09:21:05.837932",
+    "imageUrls": [
+     "/community/posts/6/photos/5",
+     "/community/posts/6/photos/6"
+    ]
+   },
+   {
+    "id": 3,
+    "authorId": 102,
+    "authorNickname": "다온",
+    "categoryId": 4,
+    "title": "점심시간에 배드민턴 칠 사람 있어요?",
+    "content": "오늘 체육관에서 가볍게 한 게임 해요. 라켓 두 개 있어요.",
+    "createdAt": "2026-12-10T08:49:15",
+    "imageUrls": []
+   },
+   {
+    "id": 2,
+    "authorId": 101,
+    "authorNickname": "봄이",
+    "categoryId": 4,
+    "title": "축제 부스 아이디어 나눠요",
+    "content": "교내 축제에서 해보고 싶은 부스를 댓글로 알려주세요!",
+    "createdAt": "2026-12-09T08:49:15",
+    "imageUrls": []
+   },
+   {
+    "id": 1,
+    "authorId": 102,
+    "authorNickname": "다온",
+    "categoryId": 4,
+    "title": "이번 주 독서 모임, 같이 읽을 사람?",
+    "content": "목요일 방과 후 도서관에서 만나요. 관심 있는 책 한 권씩 가져와 주세요.",
+    "createdAt": "2026-12-08T08:49:15",
+    "imageUrls": []
+   }
+  ]
+ },
+ "/community/posts/1": {
+  "json": {
+   "id": 1,
+   "authorId": 102,
+   "authorNickname": "다온",
+   "categoryId": 4,
+   "title": "이번 주 독서 모임, 같이 읽을 사람?",
+   "content": "목요일 방과 후 도서관에서 만나요. 관심 있는 책 한 권씩 가져와 주세요.",
+   "createdAt": "2026-12-08T08:49:15",
+   "imageUrls": []
+  }
+ },
+ "/community/posts/1/likes/me": {
+  "json": {
+   "likedByMe": false
+  }
+ },
+ "/community/posts/1/likes/count": {
+  "json": {
+   "count": 0
+  }
+ },
+ "/community/posts/1/comments": {
+  "json": []
+ },
+ "/community/posts?page=0&size=50": {
+  "json": [
+   {
+    "id": 6,
+    "authorId": 101,
+    "authorNickname": "봄이",
+    "categoryId": 4,
+    "title": "축제 포스터, 어느 쪽이 더 마음에 드나요?",
+    "content": "동아리 부스에 붙일 포스터 두 장을 골랐어요. 친구들의 의견이 궁금해요!",
+    "createdAt": "2026-12-10T09:21:05.837932",
+    "imageUrls": [
+     "/community/posts/6/photos/5",
+     "/community/posts/6/photos/6"
+    ]
+   },
+   {
+    "id": 3,
+    "authorId": 102,
+    "authorNickname": "다온",
+    "categoryId": 4,
+    "title": "점심시간에 배드민턴 칠 사람 있어요?",
+    "content": "오늘 체육관에서 가볍게 한 게임 해요. 라켓 두 개 있어요.",
+    "createdAt": "2026-12-10T08:49:15",
+    "imageUrls": []
+   },
+   {
+    "id": 2,
+    "authorId": 101,
+    "authorNickname": "봄이",
+    "categoryId": 4,
+    "title": "축제 부스 아이디어 나눠요",
+    "content": "교내 축제에서 해보고 싶은 부스를 댓글로 알려주세요!",
+    "createdAt": "2026-12-09T08:49:15",
+    "imageUrls": []
+   },
+   {
+    "id": 1,
+    "authorId": 102,
+    "authorNickname": "다온",
+    "categoryId": 4,
+    "title": "이번 주 독서 모임, 같이 읽을 사람?",
+    "content": "목요일 방과 후 도서관에서 만나요. 관심 있는 책 한 권씩 가져와 주세요.",
+    "createdAt": "2026-12-08T08:49:15",
+    "imageUrls": []
+   }
+  ]
+ },
+ "/api/errands?page=0&size=12": {
+  "json": {
+   "content": [
+    {
+     "id": 7,
+     "requesterId": 102,
+     "performerId": null,
+     "categoryId": 1,
+     "title": "매점 가는 길에 우유 부탁해요",
+     "content": "⁣장소: 본관 1층\n\n점심시간에 받을 수 있어요.",
+     "price": 300,
+     "status": "MATCHING",
+     "createdAt": "2026-12-10T09:07:21",
+     "photos": []
+    },
+    {
+     "id": 6,
+     "requesterId": 102,
+     "performerId": null,
+     "categoryId": 1,
+     "title": "축제 포스터를 미술실에 전해 주세요",
+     "content": "⁣장소: 미술실\n\n동아리 시간 전까지 전달해 주세요.",
+     "price": 800,
+     "status": "MATCHING",
+     "createdAt": "2026-12-10T09:07:21",
+     "photos": [
+      {
+       "id": 1,
+       "requestId": "578e3f88-a903-4d0c-a2a0-4f0018bde077",
+       "url": "/api/errands/6/photos/1",
+       "contentType": "image/jpeg",
+       "byteSize": 78853,
+       "width": 688,
+       "height": 860,
+       "createdAt": "2026-12-10T09:08:15.604679"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "requesterId": 101,
+     "performerId": null,
+     "categoryId": 1,
+     "title": "도서관에 책 두 권 반납해 주세요",
+     "content": "⁣장소: 도서관\n\n수업 전에 대출 데스크에 맡겨 주세요.",
+     "price": 500,
+     "status": "MATCHING",
+     "createdAt": "2026-12-10T09:07:21",
+     "photos": []
+    }
+   ],
+   "empty": false,
+   "first": true,
+   "last": true,
+   "number": 0,
+   "numberOfElements": 3,
+   "pageable": {
+    "offset": 0,
+    "pageNumber": 0,
+    "pageSize": 12,
+    "paged": true,
+    "sort": {
+     "empty": false,
+     "sorted": true,
+     "unsorted": false
+    },
+    "unpaged": false
+   },
+   "size": 12,
+   "sort": {
+    "empty": false,
+    "sorted": true,
+    "unsorted": false
+   },
+   "totalElements": 3,
+   "totalPages": 1
+  }
+ },
+ "/lost/items/2/photos/1": {
+  "media": "0874ef8fb21fcdcc6173.jpg",
+  "type": "image/jpeg"
+ },
+ "/lost/items/4/photos/2": {
+  "media": "0874ef8fb21fcdcc6173.jpg",
+  "type": "image/jpeg"
+ },
+ "/lost/items/categories": {
+  "json": [
+   {
+    "id": 5,
+    "name": "전자기기"
+   },
+   {
+    "id": 6,
+    "name": "생활용품"
+   }
+  ]
+ },
+ "/api/chat/rooms/my/page?page=0&size=20": {
+  "json": {
+   "content": [
+    {
+     "id": 5,
+     "name": "도서관 독서모임",
+     "participants": [
+      "admin@dgsw.hs.kr",
+      "classmate@dgsw.hs.kr",
+      "demo@dgsw.hs.kr",
+      "bookclub@dgsw.hs.kr"
+     ],
+     "createdAt": "2026-12-10T09:20:56.847103",
+     "participantIds": [
+      101,
+      102,
+      103,
+      104
+     ],
+     "members": [
+      {
+       "id": 101,
+       "nickname": "봄이",
+       "avatarId": "default",
+       "available": true,
+       "lastReadMessageId": 12
+      },
+      {
+       "id": 102,
+       "nickname": "다온",
+       "avatarId": "default",
+       "available": true,
+       "lastReadMessageId": 12
+      },
+      {
+       "id": 103,
+       "nickname": "헤이지 운영팀",
+       "avatarId": "default",
+       "available": true,
+       "lastReadMessageId": 12
+      },
+      {
+       "id": 104,
+       "nickname": "여울",
+       "avatarId": "default",
+       "available": true,
+       "lastReadMessageId": 0
+      }
+     ],
+     "kind": "GROUP",
+     "contextId": null,
+     "lastMessageId": 12,
+     "lastMessage": {
+      "id": 12,
+      "chatRoomId": 5,
+      "username": "demo@dgsw.hs.kr",
+      "content": "저는 같이 읽을 책을 가져갈게요.",
+      "createdAt": "2026-12-10T09:21:03.544261",
+      "senderId": 101,
+      "senderNickname": "봄이",
+      "senderAvatarId": "default",
+      "senderAvailable": true,
+      "requestId": "4e82b5c0-55c5-455f-9faf-83d9269f941c",
+      "kind": "TEXT",
+      "revision": 0,
+      "photo": null
+     },
+     "unreadCount": 0,
+     "lastReadMessageId": 12,
+     "canInvite": true
+    }
+   ],
+   "page": 0,
+   "size": 20,
+   "totalElements": 1,
+   "totalPages": 1,
+   "hasNext": false
+  }
+ },
+ "/api/chat/rooms/5/messages": {
+  "json": [
+   {
+    "id": 10,
+    "chatRoomId": 5,
+    "username": "demo@dgsw.hs.kr",
+    "content": "이번 모임은 목요일 방과 후에 할까요?",
+    "createdAt": "2026-12-10T09:21:02.796126",
+    "senderId": 101,
+    "senderNickname": "봄이",
+    "senderAvatarId": "default",
+    "senderAvailable": true,
+    "requestId": "d39789e7-1c60-46e2-b465-67a4c7acab7a",
+    "kind": "TEXT",
+    "revision": 0,
+    "photo": null
+   },
+   {
+    "id": 11,
+    "chatRoomId": 5,
+    "username": "classmate@dgsw.hs.kr",
+    "content": "좋아요! 도서관 창가 쪽에 자리 잡아둘게요.",
+    "createdAt": "2026-12-10T09:21:03.199736",
+    "senderId": 102,
+    "senderNickname": "다온",
+    "senderAvatarId": "default",
+    "senderAvailable": true,
+    "requestId": "737729a8-9218-4cc9-8f7f-23ed21835eae",
+    "kind": "TEXT",
+    "revision": 0,
+    "photo": null
+   },
+   {
+    "id": 12,
+    "chatRoomId": 5,
+    "username": "demo@dgsw.hs.kr",
+    "content": "저는 같이 읽을 책을 가져갈게요.",
+    "createdAt": "2026-12-10T09:21:03.544261",
+    "senderId": 101,
+    "senderNickname": "봄이",
+    "senderAvatarId": "default",
+    "senderAvailable": true,
+    "requestId": "4e82b5c0-55c5-455f-9faf-83d9269f941c",
+    "kind": "TEXT",
+    "revision": 0,
+    "photo": null
+   }
+  ]
+ },
+ "/api/chat/rooms/5": {
+  "json": {
+   "id": 5,
+   "name": "도서관 독서모임",
+   "participants": [
+    "admin@dgsw.hs.kr",
+    "classmate@dgsw.hs.kr",
+    "demo@dgsw.hs.kr",
+    "bookclub@dgsw.hs.kr"
+   ],
+   "createdAt": "2026-12-10T09:20:56.847103",
+   "participantIds": [
+    101,
+    102,
+    103,
+    104
+   ],
+   "members": [
+    {
+     "id": 101,
+     "nickname": "봄이",
+     "avatarId": "default",
+     "available": true,
+     "lastReadMessageId": 12
+    },
+    {
+     "id": 102,
+     "nickname": "다온",
+     "avatarId": "default",
+     "available": true,
+     "lastReadMessageId": 12
+    },
+    {
+     "id": 103,
+     "nickname": "헤이지 운영팀",
+     "avatarId": "default",
+     "available": true,
+     "lastReadMessageId": 12
+    },
+    {
+     "id": 104,
+     "nickname": "여울",
+     "avatarId": "default",
+     "available": true,
+     "lastReadMessageId": 0
+    }
+   ],
+   "kind": "GROUP",
+   "contextId": null,
+   "lastMessageId": 12,
+   "lastMessage": {
+    "id": 12,
+    "chatRoomId": 5,
+    "username": "demo@dgsw.hs.kr",
+    "content": "저는 같이 읽을 책을 가져갈게요.",
+    "createdAt": "2026-12-10T09:21:03.544261",
+    "senderId": 101,
+    "senderNickname": "봄이",
+    "senderAvatarId": "default",
+    "senderAvailable": true,
+    "requestId": "4e82b5c0-55c5-455f-9faf-83d9269f941c",
+    "kind": "TEXT",
+    "revision": 0,
+    "photo": null
+   },
+   "unreadCount": 0,
+   "lastReadMessageId": 12,
+   "canInvite": true
+  }
+ },
+ "/community/posts?page=0&size=100": {
+  "json": [
+   {
+    "id": 6,
+    "authorId": 101,
+    "authorNickname": "봄이",
+    "categoryId": 4,
+    "title": "축제 포스터, 어느 쪽이 더 마음에 드나요?",
+    "content": "동아리 부스에 붙일 포스터 두 장을 골랐어요. 친구들의 의견이 궁금해요!",
+    "createdAt": "2026-12-10T09:21:05.837932",
+    "imageUrls": [
+     "/community/posts/6/photos/5",
+     "/community/posts/6/photos/6"
+    ]
+   },
+   {
+    "id": 3,
+    "authorId": 102,
+    "authorNickname": "다온",
+    "categoryId": 4,
+    "title": "점심시간에 배드민턴 칠 사람 있어요?",
+    "content": "오늘 체육관에서 가볍게 한 게임 해요. 라켓 두 개 있어요.",
+    "createdAt": "2026-12-10T08:49:15",
+    "imageUrls": []
+   },
+   {
+    "id": 2,
+    "authorId": 101,
+    "authorNickname": "봄이",
+    "categoryId": 4,
+    "title": "축제 부스 아이디어 나눠요",
+    "content": "교내 축제에서 해보고 싶은 부스를 댓글로 알려주세요!",
+    "createdAt": "2026-12-09T08:49:15",
+    "imageUrls": []
+   },
+   {
+    "id": 1,
+    "authorId": 102,
+    "authorNickname": "다온",
+    "categoryId": 4,
+    "title": "이번 주 독서 모임, 같이 읽을 사람?",
+    "content": "목요일 방과 후 도서관에서 만나요. 관심 있는 책 한 권씩 가져와 주세요.",
+    "createdAt": "2026-12-08T08:49:15",
+    "imageUrls": []
+   }
+  ]
+ },
+ "/api/points/me/transactions?page=0&size=20": {
+  "json": {
+   "content": [
+    {
+     "id": 1,
+     "amount": 12400,
+     "description": "활동 포인트",
+     "createdAt": "2026-12-10T08:49:15"
+    }
+   ],
+   "empty": false,
+   "first": true,
+   "last": true,
+   "number": 0,
+   "numberOfElements": 1,
+   "pageable": {
+    "offset": 0,
+    "pageNumber": 0,
+    "pageSize": 20,
+    "paged": true,
+    "sort": {
+     "empty": false,
+     "sorted": true,
+     "unsorted": false
+    },
+    "unpaged": false
+   },
+   "size": 20,
+   "sort": {
+    "empty": false,
+    "sorted": true,
+    "unsorted": false
+   },
+   "totalElements": 1,
+   "totalPages": 1
+  }
+ },
+ "/api/errands/me?page=0&size=20": {
+  "json": {
+   "content": [
+    {
+     "id": 8,
+     "requesterId": 101,
+     "performerId": 102,
+     "categoryId": 1,
+     "title": "검수 심부름 64918555",
+     "content": "⁣장소: 도서관\n\n합성 요청입니다",
+     "price": 150,
+     "status": "IN_PROGRESS",
+     "createdAt": "2026-12-10T09:11:16.23218",
+     "photos": []
+    },
+    {
+     "id": 5,
+     "requesterId": 101,
+     "performerId": null,
+     "categoryId": 1,
+     "title": "도서관에 책 두 권 반납해 주세요",
+     "content": "⁣장소: 도서관\n\n수업 전에 대출 데스크에 맡겨 주세요.",
+     "price": 500,
+     "status": "MATCHING",
+     "createdAt": "2026-12-10T09:07:21",
+     "photos": []
+    },
+    {
+     "id": 4,
+     "requesterId": 101,
+     "performerId": 102,
+     "categoryId": 1,
+     "title": "검수 심부름 05286117",
+     "content": "⁣장소: 도서관\n\n합성 요청입니다",
+     "price": 150,
+     "status": "IN_PROGRESS",
+     "createdAt": "2026-12-10T08:52:49.471286",
+     "photos": []
+    },
+    {
+     "id": 2,
+     "requesterId": 101,
+     "performerId": null,
+     "categoryId": 1,
+     "title": "도서관 책 반납 부탁해요",
+     "content": "⁣장소: 도서관\n\n점심시간에 도서관 가는 분을 찾고 있어요.",
+     "price": 500,
+     "status": "MATCHING",
+     "createdAt": "2026-12-10T07:49:15",
+     "photos": []
+    }
+   ],
+   "empty": false,
+   "first": true,
+   "last": true,
+   "number": 0,
+   "numberOfElements": 4,
+   "pageable": {
+    "offset": 0,
+    "pageNumber": 0,
+    "pageSize": 20,
+    "paged": true,
+    "sort": {
+     "empty": false,
+     "sorted": true,
+     "unsorted": false
+    },
+    "unpaged": false
+   },
+   "size": 20,
+   "sort": {
+    "empty": false,
+    "sorted": true,
+    "unsorted": false
+   },
+   "totalElements": 4,
+   "totalPages": 1
+  }
+ },
+ "/api/users/me/inquiries?page=0&size=20": {
+  "json": {
+   "content": [
+    {
+     "id": 2,
+     "title": "문의 64918555",
+     "content": "합성 문의입니다.",
+     "status": "ANSWERED",
+     "answer": "확인했습니다.",
+     "createdAt": "2026-12-10T09:11:23.452604",
+     "updatedAt": "2026-12-10T09:11:26.413673"
+    },
+    {
+     "id": 1,
+     "title": "문의 05286117",
+     "content": "합성 문의입니다.",
+     "status": "ANSWERED",
+     "answer": "확인했습니다.",
+     "createdAt": "2026-12-10T08:52:57.731032",
+     "updatedAt": "2026-12-10T08:53:00.450989"
+    }
+   ],
+   "page": 0,
+   "size": 20,
+   "totalElements": 2,
+   "totalPages": 1
+  }
+ },
+ "/api/users/me/reports?page=0&size=20": {
+  "json": {
+   "content": [],
+   "page": 0,
+   "size": 20,
+   "totalElements": 0,
+   "totalPages": 0,
+   "hasNext": false
+  }
+ },
+ "/api/users/me/blocks?page=0&size=20": {
+  "json": {
+   "content": [],
+   "page": 0,
+   "size": 20,
+   "totalElements": 0,
+   "totalPages": 0,
+   "hasNext": false
+  }
+ },
+ "/api/users/me/notification-settings": {
+  "json": {
+   "pushEnabled": true,
+   "chatEnabled": true,
+   "errandEnabled": true,
+   "noticeEnabled": true
+  }
+ },
+ "/api/push/devices": {
+  "json": []
+ },
+ "/api/notices?page=0&size=20": {
+  "json": {
+   "content": [
+    {
+     "id": 2,
+     "title": "겨울 학기 서비스 이용 안내",
+     "createdAt": "2026-12-10T08:49:15Z",
+     "updatedAt": "2026-12-10T08:49:15Z"
+    },
+    {
+     "id": 1,
+     "title": "커뮤니티 이용 수칙",
+     "createdAt": "2026-12-09T08:49:15Z",
+     "updatedAt": "2026-12-10T08:49:15Z"
+    }
+   ],
+   "page": 0,
+   "size": 20,
+   "totalElements": 2,
+   "totalPages": 1,
+   "hasNext": false
+  }
+ },
+ "/api/notices/1": {
+  "json": {
+   "id": 1,
+   "title": "커뮤니티 이용 수칙",
+   "content": "서로 존중하는 대화를 부탁드려요.",
+   "createdAt": "2026-12-09T08:49:15Z",
+   "updatedAt": "2026-12-10T08:49:15Z"
+  }
+ },
+ "/api/notices/2": {
+  "json": {
+   "id": 2,
+   "title": "겨울 학기 서비스 이용 안내",
+   "content": "이번 학기도 함께해 주세요.",
+   "createdAt": "2026-12-10T08:49:15Z",
+   "updatedAt": "2026-12-10T08:49:15Z"
+  }
+ },
+ "/api/users/me/notifications?page=0&size=20": {
+  "json": {
+   "content": [
+    {
+     "source": "EVENT",
+     "id": 28,
+     "type": "CHAT_MESSAGE",
+     "targetId": 5,
+     "title": null,
+     "invitationStatus": null,
+     "createdAt": "2026-12-10T09:21:03.207152Z",
+     "readAt": null
+    },
+    {
+     "source": "EVENT",
+     "id": 18,
+     "type": "CHAT_MESSAGE",
+     "targetId": 4,
+     "title": null,
+     "invitationStatus": null,
+     "createdAt": "2026-12-10T09:19:15.366126Z",
+     "readAt": null
+    },
+    {
+     "source": "EVENT",
+     "id": 6,
+     "type": "ERRAND_APPLICATION",
+     "targetId": 8,
+     "title": null,
+     "invitationStatus": null,
+     "createdAt": "2026-12-10T09:11:18.597332Z",
+     "readAt": null
+    },
+    {
+     "source": "EVENT",
+     "id": 1,
+     "type": "ERRAND_APPLICATION",
+     "targetId": 4,
+     "title": null,
+     "invitationStatus": null,
+     "createdAt": "2026-12-10T08:52:52.223829Z",
+     "readAt": null
+    },
+    {
+     "source": "NOTICE",
+     "id": 2,
+     "type": "NOTICE",
+     "targetId": 2,
+     "title": "겨울 학기 서비스 이용 안내",
+     "invitationStatus": null,
+     "createdAt": "2026-12-10T08:49:15Z",
+     "readAt": null
+    },
+    {
+     "source": "NOTICE",
+     "id": 1,
+     "type": "NOTICE",
+     "targetId": 1,
+     "title": "커뮤니티 이용 수칙",
+     "invitationStatus": null,
+     "createdAt": "2026-12-09T08:49:15Z",
+     "readAt": null
+    }
+   ],
+   "page": 0,
+   "hasNext": false,
+   "newUntil": "2026-12-11T09:21:03.207152Z"
+  }
+ },
+ "/api/info/public": {
+  "json": {
+   "terms": {
+    "status": "UNCONFIGURED",
+    "url": null
+   },
+   "privacy": {
+    "status": "UNCONFIGURED",
+    "url": null
+   }
+  }
+ },
+ "/api/info/member": {
+  "json": {
+   "notices": {
+    "status": "UNCONFIGURED",
+    "url": null
+   }
+  }
+ },
+ "/community/posts/6": {
+  "json": {
+   "id": 6,
+   "authorId": 101,
+   "authorNickname": "봄이",
+   "categoryId": 4,
+   "title": "축제 포스터, 어느 쪽이 더 마음에 드나요?",
+   "content": "동아리 부스에 붙일 포스터 두 장을 골랐어요. 친구들의 의견이 궁금해요!",
+   "createdAt": "2026-12-10T09:21:05.837932",
+   "imageUrls": [
+    "/community/posts/6/photos/5",
+    "/community/posts/6/photos/6"
+   ]
+  }
+ },
+ "/community/posts/6/likes/me": {
+  "json": {
+   "likedByMe": false
+  }
+ },
+ "/community/posts/6/likes/count": {
+  "json": {
+   "count": 0
+  }
+ },
+ "/community/posts/6/comments": {
+  "json": []
+ },
+ "/community/posts/6/photos/6": {
+  "media": "1b8c9db8a6aa6a4c47a0.jpg",
+  "type": "image/jpeg"
+ },
+ "/community/posts/5": {
+  "json": {
+   "id": 5,
+   "authorId": 101,
+   "authorNickname": "봄이",
+   "categoryId": 4,
+   "title": "합성 사진 글 64918555",
+   "content": "두 사진의 첨부 순서를 확인합니다.",
+   "createdAt": "2026-12-10T09:11:13.966997",
+   "imageUrls": [
+    "/community/posts/5/photos/3",
+    "/community/posts/5/photos/4"
+   ]
+  }
+ },
+ "/community/posts/5/likes/me": {
+  "json": {
+   "likedByMe": true
+  }
+ },
+ "/community/posts/5/likes/count": {
+  "json": {
+   "count": 1
+  }
+ },
+ "/community/posts/5/comments": {
+  "json": [
+   {
+    "id": 3,
+    "postId": 5,
+    "parentId": null,
+    "authorId": 101,
+    "authorNickname": "봄이",
+    "content": "확인 댓글",
+    "createdAt": "2026-12-10T09:11:14.365803"
+   },
+   {
+    "id": 4,
+    "postId": 5,
+    "parentId": 3,
+    "authorId": 101,
+    "authorNickname": "봄이",
+    "content": "확인 답글",
+    "createdAt": "2026-12-10T09:11:14.595908"
+   }
+  ]
+ },
+ "/community/posts/5/photos/4": {
+  "media": "e4253ccd0e8150acc8a6.jpg",
+  "type": "image/jpeg"
+ },
+ "/community/posts/4": {
+  "json": {
+   "id": 4,
+   "authorId": 101,
+   "authorNickname": "봄이",
+   "categoryId": 4,
+   "title": "합성 사진 글 05286117",
+   "content": "두 사진의 첨부 순서를 확인합니다.",
+   "createdAt": "2026-12-10T08:52:46.551534",
+   "imageUrls": [
+    "/community/posts/4/photos/1",
+    "/community/posts/4/photos/2"
+   ]
+  }
+ },
+ "/community/posts/4/likes/me": {
+  "json": {
+   "likedByMe": true
+  }
+ },
+ "/community/posts/4/photos/2": {
+  "media": "e4253ccd0e8150acc8a6.jpg",
+  "type": "image/jpeg"
+ },
+ "/community/posts/4/likes/count": {
+  "json": {
+   "count": 1
+  }
+ },
+ "/community/posts/4/comments": {
+  "json": [
+   {
+    "id": 1,
+    "postId": 4,
+    "parentId": null,
+    "authorId": 101,
+    "authorNickname": "봄이",
+    "content": "확인 댓글",
+    "createdAt": "2026-12-10T08:52:47.158758"
+   },
+   {
+    "id": 2,
+    "postId": 4,
+    "parentId": 1,
+    "authorId": 101,
+    "authorNickname": "봄이",
+    "content": "확인 답글",
+    "createdAt": "2026-12-10T08:52:47.36846"
+   }
+  ]
+ },
+ "/community/posts/3": {
+  "json": {
+   "id": 3,
+   "authorId": 102,
+   "authorNickname": "다온",
+   "categoryId": 4,
+   "title": "점심시간에 배드민턴 칠 사람 있어요?",
+   "content": "오늘 체육관에서 가볍게 한 게임 해요. 라켓 두 개 있어요.",
+   "createdAt": "2026-12-10T08:49:15",
+   "imageUrls": []
+  }
+ },
+ "/community/posts/3/likes/me": {
+  "json": {
+   "likedByMe": false
+  }
+ },
+ "/community/posts/3/comments": {
+  "json": []
+ },
+ "/community/posts/3/likes/count": {
+  "json": {
+   "count": 0
+  }
+ },
+ "/community/posts/2": {
+  "json": {
+   "id": 2,
+   "authorId": 101,
+   "authorNickname": "봄이",
+   "categoryId": 4,
+   "title": "축제 부스 아이디어 나눠요",
+   "content": "교내 축제에서 해보고 싶은 부스를 댓글로 알려주세요!",
+   "createdAt": "2026-12-09T08:49:15",
+   "imageUrls": []
+  }
+ },
+ "/community/posts/2/likes/me": {
+  "json": {
+   "likedByMe": false
+  }
+ },
+ "/community/posts/2/likes/count": {
+  "json": {
+   "count": 0
+  }
+ },
+ "/community/posts/2/comments": {
+  "json": []
+ },
+ "/api/errands/8": {
+  "json": {
+   "id": 8,
+   "requesterId": 101,
+   "performerId": 102,
+   "categoryId": 1,
+   "title": "검수 심부름 64918555",
+   "content": "⁣장소: 도서관\n\n합성 요청입니다",
+   "price": 150,
+   "status": "IN_PROGRESS",
+   "createdAt": "2026-12-10T09:11:16.23218",
+   "photos": []
+  }
+ },
+ "/api/errands/8/workflow": {
+  "json": {
+   "errandId": 8,
+   "status": "IN_PROGRESS",
+   "workflowStatus": "IN_PROGRESS",
+   "requesterId": 101,
+   "performerId": 102,
+   "rewardPoints": 150,
+   "fundingStatus": "RESERVED",
+   "currentAction": null,
+   "permissions": {
+    "canRequestCompletion": false,
+    "canRequestCancellation": true,
+    "canRespond": false,
+    "canSubmitOpinion": false,
+    "canResolveReview": false
+   }
+  }
+ },
+ "/api/errands/7": {
+  "json": {
+   "id": 7,
+   "requesterId": 102,
+   "performerId": null,
+   "categoryId": 1,
+   "title": "매점 가는 길에 우유 부탁해요",
+   "content": "⁣장소: 본관 1층\n\n점심시간에 받을 수 있어요.",
+   "price": 300,
+   "status": "MATCHING",
+   "createdAt": "2026-12-10T09:07:21",
+   "photos": []
+  }
+ },
+ "/api/errands/me/applications?page=0&size=50": {
+  "json": {
+   "content": [],
+   "page": 0,
+   "size": 50,
+   "totalElements": 0,
+   "totalPages": 0,
+   "hasNext": false
+  }
+ },
+ "/api/errands/6": {
+  "json": {
+   "id": 6,
+   "requesterId": 102,
+   "performerId": null,
+   "categoryId": 1,
+   "title": "축제 포스터를 미술실에 전해 주세요",
+   "content": "⁣장소: 미술실\n\n동아리 시간 전까지 전달해 주세요.",
+   "price": 800,
+   "status": "MATCHING",
+   "createdAt": "2026-12-10T09:07:21",
+   "photos": [
+    {
+     "id": 1,
+     "requestId": "578e3f88-a903-4d0c-a2a0-4f0018bde077",
+     "url": "/api/errands/6/photos/1",
+     "contentType": "image/jpeg",
+     "byteSize": 78853,
+     "width": 688,
+     "height": 860,
+     "createdAt": "2026-12-10T09:08:15.604679"
+    }
+   ]
+  }
+ },
+ "/api/errands/5": {
+  "json": {
+   "id": 5,
+   "requesterId": 101,
+   "performerId": null,
+   "categoryId": 1,
+   "title": "도서관에 책 두 권 반납해 주세요",
+   "content": "⁣장소: 도서관\n\n수업 전에 대출 데스크에 맡겨 주세요.",
+   "price": 500,
+   "status": "MATCHING",
+   "createdAt": "2026-12-10T09:07:21",
+   "photos": []
+  }
+ },
+ "/api/errands/5/applications?page=0&size=20": {
+  "json": {
+   "content": [],
+   "page": 0,
+   "size": 20,
+   "totalElements": 0,
+   "totalPages": 0,
+   "hasNext": false
+  }
+ },
+ "/api/errands/5/workflow": {
+  "json": {
+   "errandId": 5,
+   "status": "MATCHING",
+   "workflowStatus": "MATCHING",
+   "requesterId": 101,
+   "performerId": null,
+   "rewardPoints": 500,
+   "fundingStatus": null,
+   "currentAction": null,
+   "permissions": {
+    "canRequestCompletion": false,
+    "canRequestCancellation": true,
+    "canRespond": false,
+    "canSubmitOpinion": false,
+    "canResolveReview": false
+   }
+  }
+ },
+ "/api/errands/4": {
+  "json": {
+   "id": 4,
+   "requesterId": 101,
+   "performerId": 102,
+   "categoryId": 1,
+   "title": "검수 심부름 05286117",
+   "content": "⁣장소: 도서관\n\n합성 요청입니다",
+   "price": 150,
+   "status": "IN_PROGRESS",
+   "createdAt": "2026-12-10T08:52:49.471286",
+   "photos": []
+  }
+ },
+ "/api/errands/4/workflow": {
+  "json": {
+   "errandId": 4,
+   "status": "IN_PROGRESS",
+   "workflowStatus": "IN_PROGRESS",
+   "requesterId": 101,
+   "performerId": 102,
+   "rewardPoints": 150,
+   "fundingStatus": "RESERVED",
+   "currentAction": null,
+   "permissions": {
+    "canRequestCompletion": false,
+    "canRequestCancellation": true,
+    "canRespond": false,
+    "canSubmitOpinion": false,
+    "canResolveReview": false
+   }
+  }
+ },
+ "/api/errands/3": {
+  "json": {
+   "id": 3,
+   "requesterId": 102,
+   "performerId": null,
+   "categoryId": 1,
+   "title": "매점 가는 길에 우유 부탁해요",
+   "content": "⁣장소: 본관 1층\n\n딸기우유 한 팩 부탁해요.",
+   "price": 300,
+   "status": "MATCHING",
+   "createdAt": "2026-12-10T08:49:15",
+   "photos": []
+  }
+ },
+ "/api/errands/2": {
+  "json": {
+   "id": 2,
+   "requesterId": 101,
+   "performerId": null,
+   "categoryId": 1,
+   "title": "도서관 책 반납 부탁해요",
+   "content": "⁣장소: 도서관\n\n점심시간에 도서관 가는 분을 찾고 있어요.",
+   "price": 500,
+   "status": "MATCHING",
+   "createdAt": "2026-12-10T07:49:15",
+   "photos": []
+  }
+ },
+ "/api/errands/2/workflow": {
+  "json": {
+   "errandId": 2,
+   "status": "MATCHING",
+   "workflowStatus": "MATCHING",
+   "requesterId": 101,
+   "performerId": null,
+   "rewardPoints": 500,
+   "fundingStatus": null,
+   "currentAction": null,
+   "permissions": {
+    "canRequestCompletion": false,
+    "canRequestCancellation": true,
+    "canRespond": false,
+    "canSubmitOpinion": false,
+    "canResolveReview": false
+   }
+  }
+ },
+ "/api/errands/2/applications?page=0&size=20": {
+  "json": {
+   "content": [],
+   "page": 0,
+   "size": 20,
+   "totalElements": 0,
+   "totalPages": 0,
+   "hasNext": false
+  }
+ },
+ "/api/errands/1": {
+  "json": {
+   "id": 1,
+   "requesterId": 102,
+   "performerId": null,
+   "categoryId": 1,
+   "title": "미술실에 포스터 전달해 주세요",
+   "content": "⁣장소: 미술실 2층\n\n방과 후까지 전달 부탁해요.",
+   "price": 800,
+   "status": "MATCHING",
+   "createdAt": "2026-12-10T06:49:15",
+   "photos": []
+  }
+ },
+ "/lost/items/4": {
+  "json": {
+   "id": 4,
+   "authorId": 101,
+   "categoryId": 5,
+   "type": "LOST",
+   "status": "COMPLETED",
+   "title": "검수 물건 64918555",
+   "content": "합성 사례",
+   "location": "본관",
+   "occurredDate": "2026-12-10",
+   "occurredTime": null,
+   "characteristics": null,
+   "createdAt": "2026-12-10T09:11:15.339777",
+   "updatedAt": "2026-12-10T09:11:15.554185",
+   "completedAt": "2026-12-10T09:11:15.553995",
+   "statusLabel": "찾았어요",
+   "photos": [
+    {
+     "id": 2,
+     "requestId": "acac80c7-5527-454d-a493-c1c33e88f0f1",
+     "url": "/lost/items/4/photos/2",
+     "contentType": "image/jpeg",
+     "byteSize": 632,
+     "width": 2,
+     "height": 2,
+     "createdAt": "2026-12-10T09:11:15.387707"
+    }
+   ]
+  }
+ },
+ "/lost/items/3": {
+  "json": {
+   "id": 3,
+   "authorId": 101,
+   "categoryId": 6,
+   "type": "LOST",
+   "status": "SEARCHING",
+   "title": "도서관에 두고 온 파란 필통을 찾아요",
+   "content": "손잡이에 작은 키링이 달려 있어요.",
+   "location": "도서관 열람실",
+   "occurredDate": "2026-12-10",
+   "occurredTime": null,
+   "characteristics": null,
+   "createdAt": "2026-12-10T09:07:43",
+   "updatedAt": "2026-12-10T09:07:43",
+   "completedAt": null,
+   "statusLabel": "찾는 중",
+   "photos": []
+  }
+ },
+ "/lost/items/2": {
+  "json": {
+   "id": 2,
+   "authorId": 101,
+   "categoryId": 5,
+   "type": "LOST",
+   "status": "COMPLETED",
+   "title": "검수 물건 05286117",
+   "content": "합성 사례",
+   "location": "본관",
+   "occurredDate": "2026-12-10",
+   "occurredTime": null,
+   "characteristics": null,
+   "createdAt": "2026-12-10T08:52:48.323677",
+   "updatedAt": "2026-12-10T08:52:48.686441",
+   "completedAt": "2026-12-10T08:52:48.684696",
+   "statusLabel": "찾았어요",
+   "photos": [
+    {
+     "id": 1,
+     "requestId": "85ec373e-dc73-4ea3-9d67-7c9ced0a67ec",
+     "url": "/lost/items/2/photos/1",
+     "contentType": "image/jpeg",
+     "byteSize": 632,
+     "width": 2,
+     "height": 2,
+     "createdAt": "2026-12-10T08:52:48.419396"
+    }
+   ]
+  }
+ },
+ "/lost/items/1": {
+  "json": {
+   "id": 1,
+   "authorId": 102,
+   "categoryId": 5,
+   "type": "FOUND",
+   "status": "KEEPING",
+   "title": "과학실에서 무선 이어폰을 주웠어요",
+   "content": "케이스 색상을 알려주세요.",
+   "location": "과학실",
+   "occurredDate": "2026-12-10",
+   "occurredTime": null,
+   "characteristics": null,
+   "createdAt": "2026-12-10T08:49:15",
+   "updatedAt": "2026-12-10T08:49:15",
+   "completedAt": null,
+   "statusLabel": "보관 중",
+   "photos": []
+  }
+ },
+ "/api/chat/rooms/4/messages": {
+  "json": [
+   {
+    "id": 7,
+    "chatRoomId": 4,
+    "username": "demo@dgsw.hs.kr",
+    "content": "이번 모임은 목요일 방과 후에 할까요?",
+    "createdAt": "2026-12-10T09:19:14.862637",
+    "senderId": 101,
+    "senderNickname": "봄이",
+    "senderAvatarId": "default",
+    "senderAvailable": true,
+    "requestId": "c82415a9-7bd9-4e2b-85ea-c15a80f814c2",
+    "kind": "TEXT",
+    "revision": 0,
+    "photo": null
+   },
+   {
+    "id": 8,
+    "chatRoomId": 4,
+    "username": "classmate@dgsw.hs.kr",
+    "content": "좋아요! 도서관 창가 쪽에 자리 잡아둘게요.",
+    "createdAt": "2026-12-10T09:19:15.348255",
+    "senderId": 102,
+    "senderNickname": "다온",
+    "senderAvatarId": "default",
+    "senderAvailable": true,
+    "requestId": "0a6b4ad1-13db-4203-b720-3ac7e6a30f9e",
+    "kind": "TEXT",
+    "revision": 0,
+    "photo": null
+   },
+   {
+    "id": 9,
+    "chatRoomId": 4,
+    "username": "demo@dgsw.hs.kr",
+    "content": "저는 같이 읽을 책을 가져갈게요.",
+    "createdAt": "2026-12-10T09:19:15.900072",
+    "senderId": 101,
+    "senderNickname": "봄이",
+    "senderAvatarId": "default",
+    "senderAvailable": true,
+    "requestId": "d9ce3622-8c0a-4e26-b515-82a406b3e093",
+    "kind": "TEXT",
+    "revision": 0,
+    "photo": null
+   }
+  ]
+ },
+ "/api/chat/rooms/4": {
+  "json": {
+   "id": 4,
+   "name": "도서관 독서모임",
+   "participants": [
+    "admin@dgsw.hs.kr",
+    "classmate@dgsw.hs.kr",
+    "demo@dgsw.hs.kr",
+    "bookclub@dgsw.hs.kr"
+   ],
+   "createdAt": "2026-12-10T09:19:08.958438",
+   "participantIds": [
+    101,
+    102,
+    103,
+    104
+   ],
+   "members": [
+    {
+     "id": 101,
+     "nickname": "봄이",
+     "avatarId": "default",
+     "available": true,
+     "lastReadMessageId": 9
+    },
+    {
+     "id": 102,
+     "nickname": "다온",
+     "avatarId": "default",
+     "available": true,
+     "lastReadMessageId": 9
+    },
+    {
+     "id": 103,
+     "nickname": "헤이지 운영팀",
+     "avatarId": "default",
+     "available": true,
+     "lastReadMessageId": 9
+    },
+    {
+     "id": 104,
+     "nickname": "여울",
+     "avatarId": "default",
+     "available": true,
+     "lastReadMessageId": 0
+    }
+   ],
+   "kind": "GROUP",
+   "contextId": null,
+   "lastMessageId": 9,
+   "lastMessage": {
+    "id": 9,
+    "chatRoomId": 4,
+    "username": "demo@dgsw.hs.kr",
+    "content": "저는 같이 읽을 책을 가져갈게요.",
+    "createdAt": "2026-12-10T09:19:15.900072",
+    "senderId": 101,
+    "senderNickname": "봄이",
+    "senderAvatarId": "default",
+    "senderAvailable": true,
+    "requestId": "d9ce3622-8c0a-4e26-b515-82a406b3e093",
+    "kind": "TEXT",
+    "revision": 0,
+    "photo": null
+   },
+   "unreadCount": 0,
+   "lastReadMessageId": 9,
+   "canInvite": true
+  }
+ },
+ "/api/chat/rooms/1/messages": {
+  "json": [
+   {
+    "id": 1,
+    "chatRoomId": 1,
+    "username": "demo@dgsw.hs.kr",
+    "content": "실시간 05286117",
+    "createdAt": "2026-12-10T08:52:55.402228",
+    "senderId": 101,
+    "senderNickname": "봄이",
+    "senderAvatarId": "default",
+    "senderAvailable": true,
+    "requestId": "ba831925-5d2e-4f13-b43a-5771d570958d",
+    "kind": "TEXT",
+    "revision": 0,
+    "photo": null
+   },
+   {
+    "id": 2,
+    "chatRoomId": 1,
+    "username": "demo@dgsw.hs.kr",
+    "content": "",
+    "createdAt": "2026-12-10T08:52:55.801004",
+    "senderId": 101,
+    "senderNickname": "봄이",
+    "senderAvatarId": "default",
+    "senderAvailable": true,
+    "requestId": "2c60c739-9fe8-4c11-a21c-90275dfac103",
+    "kind": "PHOTO",
+    "revision": 0,
+    "photo": {
+     "url": "/api/chat/rooms/1/messages/2/photo",
+     "contentType": "image/jpeg",
+     "byteSize": 633,
+     "width": 2,
+     "height": 2,
+     "deletedAt": null
+    }
+   },
+   {
+    "id": 3,
+    "chatRoomId": 1,
+    "username": "demo@dgsw.hs.kr",
+    "content": "합성 사진 글 05286117\nhaazyrn:///features/home/Home?postId=4",
+    "createdAt": "2026-12-10T08:52:56.907682",
+    "senderId": 101,
+    "senderNickname": "봄이",
+    "senderAvatarId": "default",
+    "senderAvailable": true,
+    "requestId": "a7311e8e-a305-451e-91bb-aada820da5ac",
+    "kind": "TEXT",
+    "revision": 0,
+    "photo": null
+   },
+   {
+    "id": 4,
+    "chatRoomId": 1,
+    "username": "demo@dgsw.hs.kr",
+    "content": "실시간 64918555",
+    "createdAt": "2026-12-10T09:11:21.358818",
+    "senderId": 101,
+    "senderNickname": "봄이",
+    "senderAvatarId": "default",
+    "senderAvailable": true,
+    "requestId": "b70293b6-49f6-4591-8b01-bbf328d156e3",
+    "kind": "TEXT",
+    "revision": 0,
+    "photo": null
+   },
+   {
+    "id": 5,
+    "chatRoomId": 1,
+    "username": "demo@dgsw.hs.kr",
+    "content": "",
+    "createdAt": "2026-12-10T09:11:21.639793",
+    "senderId": 101,
+    "senderNickname": "봄이",
+    "senderAvatarId": "default",
+    "senderAvailable": true,
+    "requestId": "28265736-b2e7-4793-9135-537dcf1ad627",
+    "kind": "PHOTO",
+    "revision": 0,
+    "photo": {
+     "url": "/api/chat/rooms/1/messages/5/photo",
+     "contentType": "image/jpeg",
+     "byteSize": 633,
+     "width": 2,
+     "height": 2,
+     "deletedAt": null
+    }
+   },
+   {
+    "id": 6,
+    "chatRoomId": 1,
+    "username": "demo@dgsw.hs.kr",
+    "content": "합성 사진 글 64918555\nhaazyrn:///features/home/Home?postId=5",
+    "createdAt": "2026-12-10T09:11:22.537649",
+    "senderId": 101,
+    "senderNickname": "봄이",
+    "senderAvatarId": "default",
+    "senderAvailable": true,
+    "requestId": "baf875bf-a1e2-4a6e-a243-aa9dd763ac66",
+    "kind": "TEXT",
+    "revision": 0,
+    "photo": null
+   }
+  ]
+ },
+ "/api/chat/rooms/1": {
+  "json": {
+   "id": 1,
+   "name": "1:1 대화",
+   "participants": [
+    "classmate@dgsw.hs.kr",
+    "demo@dgsw.hs.kr"
+   ],
+   "createdAt": "2026-12-10T08:52:53.984945",
+   "participantIds": [
+    102,
+    101
+   ],
+   "members": [
+    {
+     "id": 101,
+     "nickname": "봄이",
+     "avatarId": "default",
+     "available": true,
+     "lastReadMessageId": 6
+    },
+    {
+     "id": 102,
+     "nickname": "다온",
+     "avatarId": "default",
+     "available": true,
+     "lastReadMessageId": 6
+    }
+   ],
+   "kind": "DIRECT",
+   "contextId": null,
+   "lastMessageId": 6,
+   "lastMessage": {
+    "id": 6,
+    "chatRoomId": 1,
+    "username": "demo@dgsw.hs.kr",
+    "content": "합성 사진 글 64918555\nhaazyrn:///features/home/Home?postId=5",
+    "createdAt": "2026-12-10T09:11:22.537649",
+    "senderId": 101,
+    "senderNickname": "봄이",
+    "senderAvatarId": "default",
+    "senderAvailable": true,
+    "requestId": "baf875bf-a1e2-4a6e-a243-aa9dd763ac66",
+    "kind": "TEXT",
+    "revision": 0,
+    "photo": null
+   },
+   "unreadCount": 0,
+   "lastReadMessageId": 6,
+   "canInvite": false
+  }
+ },
+ "/api/chat/rooms/1/messages/2/photo": {
+  "media": "666f6ec0eb18eefbb136.jpg",
+  "type": "image/jpeg"
+ },
+ "/api/chat/rooms/1/messages/5/photo": {
+  "media": "666f6ec0eb18eefbb136.jpg",
+  "type": "image/jpeg"
+ },
+ "/api/chat/rooms/3/messages": {
+  "json": []
+ },
+ "/api/chat/rooms/3": {
+  "json": {
+   "id": 3,
+   "name": "도서관 독서모임",
+   "participants": [
+    "bookclub@dgsw.hs.kr",
+    "demo@dgsw.hs.kr",
+    "classmate@dgsw.hs.kr"
+   ],
+   "createdAt": "2026-12-10T09:18:17.271096",
+   "participantIds": [
+    101,
+    102,
+    104
+   ],
+   "members": [
+    {
+     "id": 101,
+     "nickname": "봄이",
+     "avatarId": "default",
+     "available": true,
+     "lastReadMessageId": 0
+    },
+    {
+     "id": 102,
+     "nickname": "다온",
+     "avatarId": "default",
+     "available": true,
+     "lastReadMessageId": 0
+    },
+    {
+     "id": 104,
+     "nickname": "여울",
+     "avatarId": "default",
+     "available": true,
+     "lastReadMessageId": 0
+    }
+   ],
+   "kind": "GROUP",
+   "contextId": null,
+   "lastMessageId": 0,
+   "lastMessage": null,
+   "unreadCount": 0,
+   "lastReadMessageId": 0,
+   "canInvite": true
+  }
+ },
+ "/api/chat/rooms/2/messages": {
+  "json": []
+ },
+ "/api/chat/rooms/2": {
+  "json": {
+   "id": 2,
+   "name": "도서관 독서모임",
+   "participants": [
+    "bookclub@dgsw.hs.kr",
+    "demo@dgsw.hs.kr",
+    "classmate@dgsw.hs.kr"
+   ],
+   "createdAt": "2026-12-10T09:17:22.723641",
+   "participantIds": [
+    101,
+    102,
+    104
+   ],
+   "members": [
+    {
+     "id": 101,
+     "nickname": "봄이",
+     "avatarId": "default",
+     "available": true,
+     "lastReadMessageId": 0
+    },
+    {
+     "id": 102,
+     "nickname": "다온",
+     "avatarId": "default",
+     "available": true,
+     "lastReadMessageId": 0
+    },
+    {
+     "id": 104,
+     "nickname": "여울",
+     "avatarId": "default",
+     "available": true,
+     "lastReadMessageId": 0
+    }
+   ],
+   "kind": "GROUP",
+   "contextId": null,
+   "lastMessageId": 0,
+   "lastMessage": null,
+   "unreadCount": 0,
+   "lastReadMessageId": 0,
+   "canInvite": true
+  }
+ }
+}

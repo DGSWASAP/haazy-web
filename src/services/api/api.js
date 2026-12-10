@@ -1,0 +1,34 @@
+import { getSession, signOut } from "../session";
+import { ApiError, sendRequest } from "./http";
+export { ApiError, apiUrl } from "./http";
+export function retryPreviousSessionLogouts() {}
+export async function getValidAccessToken() {
+  const token = getSession()?.accessToken;
+  if (!token) throw new ApiError("다시 로그인해주세요.",401);
+  return token;
+}
+export async function request(path, expected, options={}) {
+  if (!path.startsWith("/") || path.startsWith("//") || /[\\\r\n]/.test(path)) throw Error("요청 경로를 확인해주세요.");
+  if (options.authenticated === false) return sendRequest(path,null,options);
+  const session = getSession(expected);
+  if (!session) throw new ApiError("다시 로그인해주세요.",401);
+  try {
+    const value = await sendRequest(path,session.accessToken,options);
+    if (getSession()?.revision !== session.revision) throw Object.assign(new ApiError("계정이 변경되었습니다.",401), {code:"SESSION_CHANGED"});
+    return value;
+  } catch(e) {
+    if (e.status === 401 && getSession()?.revision === session.revision && !["INVALID_CREDENTIALS","INVALID_GOOGLE_TOKEN","PUSH_LOGIN_REQUIRED"].includes(e.data?.code)) signOut();
+    throw e;
+  }
+}
+export async function logoutCurrentSession() {
+  const session = getSession();
+  let remoteConfirmed = false;
+  try {
+    if (session?.refreshToken) {
+      await sendRequest("/auth/user/logout",null,{authenticated:false,method:"POST",body:{refreshToken:session.refreshToken}});
+      remoteConfirmed = true;
+    }
+  } finally { if (getSession()?.revision === session?.revision) signOut(); }
+  return {remoteConfirmed,localCleared:true};
+}

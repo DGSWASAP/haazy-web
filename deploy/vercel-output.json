@@ -1,0 +1,59 @@
+{
+  "version": 3,
+  "routes": [
+    {
+      "src": "^/.*$",
+      "headers": {
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "X-Frame-Options": "DENY",
+        "X-Robots-Tag": "noindex, nofollow"
+      },
+      "continue": true
+    },
+    {
+      "src": "^/((?:api|auth|community/posts|lost/items)(?:/.*)?)$",
+      "dest": "https://haazy-aws.duckdns.org/$1",
+      "headers": {
+        "Cache-Control": "private, no-store",
+        "CDN-Cache-Control": "no-store",
+        "Vercel-CDN-Cache-Control": "no-store",
+        "x-vercel-enable-rewrite-caching": "0"
+      },
+      "transforms": [
+        {
+          "type": "request.headers",
+          "op": "delete",
+          "target": {
+            "key": "cookie"
+          }
+        },
+        {
+          "type": "request.headers",
+          "op": "delete",
+          "target": {
+            "key": "proxy-authorization"
+          }
+        },
+        {
+          "type": "response.headers",
+          "op": "delete",
+          "target": {
+            "key": "set-cookie"
+          }
+        }
+      ]
+    },
+    {
+      "handle": "filesystem"
+    },
+    {
+      "src": "^/(?:$|(?:login|signup|explore|errands|community|lost|write|chats|admin|guides|me|settings|inbox|notices|members)(?:/[^.]*)?$)",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "dest": "/index.html"
+    }
+  ]
+}

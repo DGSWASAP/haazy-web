@@ -10,7 +10,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test tests/*.test.js",
     "connected": "node scripts/connected.mjs",
-    "build:connected": "node scripts/connected.mjs --build"
+    "build:connected": "node scripts/connected.mjs --build",
+    "build:vercel": "node scripts/vercel.mjs"
   },
   "dependencies": {
     "react": "^19.2.0",

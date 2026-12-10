@@ -1,0 +1,320 @@
+import React, { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  House,
+  MessagesSquare,
+  HandHelping,
+  ScanSearch,
+  MessageCircle,
+  Bell,
+  UserRound,
+  Settings,
+  ChevronRight,
+  PanelLeftClose,
+  Menu,
+  Pencil,
+  BookOpen,
+  LogOut,
+  ShieldCheck,
+  X,
+  Megaphone,
+  Compass,
+  CirclePlus,
+  Send,
+} from "lucide-react";
+import { Auth, Me, Inbox } from "./data";
+import { getSession, subscribeSession } from "./services/session";
+import { Context, Link, go, useData, Result, Action } from "./ui/common";
+import { Home } from "./ui/home";
+import { AuthPage } from "./ui/auth";
+import { Explore } from "./ui/explore";
+import { Boards } from "./ui/boards";
+import { ChatPages } from "./ui/chat";
+import { Account, AdminPages, GuidesPage } from "./ui/account";
+import "./style.css";
+import "./design.css";
+const nav = [
+  ["/", "홈", House],
+  ["/explore", "전체보기", Compass],
+  ["/errands", "심부름", HandHelping],
+  ["/community", "커뮤니티", MessagesSquare],
+  ["/lost", "분실물", ScanSearch],
+  ["/chats", "채팅", MessageCircle],
+];
+const personal = [
+  ["/inbox", "알림함", Bell],
+  ["/notices", "공지사항", Megaphone],
+  ["/me", "마이페이지", UserRound],
+  ["/settings", "설정", Settings],
+];
+function Layout({ user, route, onProfile }) {
+  const [open, setOpen] = useState(false),
+    [notice, announce] = useState(""),
+    [tick, bump] = useState(0);
+  const path = route.split("?")[0],
+    parts = path.split("/").filter(Boolean),
+    key = parts[0] || "home";
+  const inbox = useData(
+    (s) => Inbox.listNotifications({ page: 0, size: 1 }, undefined, s),
+    [tick, path],
+  );
+  const active =
+    ([...nav, ...personal].find(([p]) =>
+      p === "/" ? path === "/" : path === p || path.startsWith(p + "/"),
+    ) || [])[1] ||
+    {
+      admin: "운영 관리",
+      members: "회원 프로필",
+      guides: "이용 안내",
+      write: "글쓰기",
+    }[key] ||
+    "Haazy";
+  useEffect(() => {
+    setOpen(false);
+    announce("");
+    document.title = active + " · Haazy";
+    window.scrollTo(0, 0);
+    document.querySelector("main")?.focus({ preventScroll: true });
+  }, [route]);
+  useEffect(() => {
+    const cb = (e) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("keydown", cb);
+    return () => document.removeEventListener("keydown", cb);
+  }, []);
+  const links = (items) =>
+    items.map(([p, label, Icon]) => (
+      <Link
+        to={p}
+        key={p}
+        aria-current={
+          (p === "/" ? path === "/" : path === p || path.startsWith(p + "/"))
+            ? "page"
+            : undefined
+        }
+      >
+        <Icon size={20} />
+        {label}
+      </Link>
+    ));
+  useEffect(() => {
+    if (!open) return;
+    const sidebar = document.getElementById("sidebar"),
+      focusables = () =>
+        Array.from(
+          sidebar.querySelectorAll("a[href],button:not([disabled])"),
+        ).filter((el) => el.getClientRects().length);
+    focusables()[0]?.focus();
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const trap = (e) => {
+      if (e.key !== "Tab") return;
+      const nodes = focusables(),
+        first = nodes[0],
+        last = nodes.at(-1);
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    const media = matchMedia("(min-width: 901px)");
+    const resize = () => {
+      if (media.matches) setOpen(false);
+    };
+    document.addEventListener("keydown", trap);
+    media.addEventListener("change", resize);
+    return () => {
+      document.body.style.overflow = previous;
+      document.removeEventListener("keydown", trap);
+      media.removeEventListener("change", resize);
+      document.querySelector(".menubtn")?.focus({ preventScroll: true });
+    };
+  }, [open]);
+  const logout = async () => {
+    await Auth.logoutCurrentSession();
+    go("/login", true);
+  };
+  let content;
+  if (key === "home") content = <Home />;
+  else if (key === "explore") content = <Explore />;
+  else if (["errands", "community", "lost", "write"].includes(key))
+    content = <Boards parts={parts} />;
+  else if (key === "chats") content = <ChatPages parts={parts} />;
+  else if (key === "admin")
+    content =
+      user.grade === "ADMIN" ? (
+        <AdminPages parts={parts} />
+      ) : (
+        <h1>관리자 권한이 필요합니다.</h1>
+      );
+  else if (key === "guides") content = <GuidesPage member />;
+  else content = <Account parts={parts} />;
+  return (
+    <Context.Provider
+      value={{
+        user,
+        refreshUser: onProfile,
+        announce,
+        refreshInbox: () => bump((n) => n + 1),
+        route,
+      }}
+    >
+      <a className="skip" href="#main">
+        본문으로 이동
+      </a>
+      <div className="shell">
+        {open && (
+          <button
+            className="veil"
+            aria-label="메뉴 닫기"
+            onClick={() => setOpen(false)}
+          />
+        )}
+        <aside
+          className={"sidebar " + (open ? "open" : "")}
+          id="sidebar"
+          role={open ? "dialog" : undefined}
+          aria-modal={open || undefined}
+          aria-label={open ? "탐색 메뉴" : undefined}
+        >
+          <Link to="/" className="brand">
+            <img src="/brand/wordmark-deco.svg" alt="Haazy" />
+          </Link>
+          <button
+            className="closemenu iconbtn"
+            onClick={() => setOpen(false)}
+            aria-label="메뉴 닫기"
+          >
+            <X />
+          </button>
+          <nav aria-label="주 메뉴">
+            {links(nav)}
+            <Link to="/write" className="navwrite">
+              <CirclePlus size={20} />
+              글쓰기
+            </Link>
+            <div className="line" />
+            {links(personal)}
+            {user.grade === "ADMIN" &&
+              links([["/admin", "운영 관리", ShieldCheck]])}
+          </nav>
+          <div className="sidefooter">
+            <Link to="/guides">
+              <BookOpen size={17} /> 이용 안내
+            </Link>
+            <Action fn={logout}>
+              로그아웃 <LogOut size={15} />
+            </Action>
+          </div>
+        </aside>
+        <div className="workspace" inert={open || undefined}>
+          <header className="topbar">
+            <button
+              className="menubtn iconbtn"
+              aria-label="메뉴 열기"
+              aria-expanded={open}
+              aria-controls="sidebar"
+              onClick={() => setOpen(!open)}
+            >
+              <Menu />
+            </button>
+            <span className="crumb">
+              <Link to="/" className="crumbbrand" aria-label="Haazy 홈"><img src="/brand/wordmark-deco.svg" alt="" /></Link> <ChevronRight size={14} /> <strong>{active}</strong>
+            </span>
+            <div className="topactions">
+              {import.meta.env.MODE === "connected" && <small className="sampleflag">서버 연동</small>}
+              {document.querySelector('meta[name="haazy-fixture"]') && (
+                <small className="sampleflag">합성 미리보기</small>
+              )}
+              <Link
+                to="/inbox"
+                aria-label="알림함 열기"
+                className="iconbtn bell"
+              >
+                <Bell size={20} />
+                {Date.parse(inbox.data?.newUntil) > Date.now() && <i />}
+              </Link>
+              <Link
+                className="accountlink"
+                to="/me"
+                aria-label={user.nickname + " 마이페이지"}
+              >
+                <img className="avatar" src="/brand/logo.webp" alt="" />
+                <strong>{user.nickname}</strong>
+              </Link>
+            </div>
+          </header>
+          <main data-page={key} id="main" tabIndex="-1" key={route}>
+            {content}
+          </main>
+          <nav className="dock" aria-label="빠른 이동">
+            {links([
+              ["/explore", "둘러보기", Compass],
+              ["/write", "글쓰기", CirclePlus],
+              ["/chats", "채팅", Send],
+              ["/", "홈", House],
+              ["/me", "내 정보", UserRound],
+            ])}
+          </nav>
+          <div className="sr" role="status">
+            {notice}
+          </div>
+          {notice && (
+            <button className="toast" onClick={() => announce("")}>
+              {notice} ×
+            </button>
+          )}
+        </div>
+      </div>
+    </Context.Provider>
+  );
+}
+function Main() {
+  const [token, setToken] = useState(() => getSession()?.accessToken),
+    [route, setRoute] = useState(location.pathname + location.search),
+    [profileRev, refresh] = useState(0);
+  useEffect(() => {
+    const changed = () => setRoute(location.pathname + location.search);
+    window.addEventListener("popstate", changed);
+    const unsub = subscribeSession((t) => setToken(t));
+    return () => {
+      window.removeEventListener("popstate", changed);
+      unsub();
+    };
+  }, []);
+  useEffect(() => {
+    if (token && ["/login", "/signup"].includes(route.split("?")[0])) go("/", true);
+  }, [token, route]);
+  const profile = useData(
+    (s) => (token ? Me.getMyProfile(token, s) : null),
+    [token, profileRev],
+  );
+  if (!token)
+    return route.split("?")[0] === "/guides" ? (
+      <div className="publicpage">
+        <Link to="/login">로그인</Link>
+        <GuidesPage />
+      </div>
+    ) : (
+      <AuthPage route={route} />
+    );
+  return (
+    <Result state={profile}>
+      {(user) =>
+        user ? (
+          <Layout
+            key={token}
+            route={route}
+            user={user}
+            onProfile={() => refresh((x) => x + 1)}
+          />
+        ) : null
+      }
+    </Result>
+  );
+}
+createRoot(document.getElementById("root")).render(<Main />);

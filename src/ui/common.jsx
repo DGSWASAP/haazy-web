@@ -1,0 +1,401 @@
+import React, { useState, useEffect, useContext, useRef } from "react";
+import {
+  ChevronRight,
+  ChevronLeft,
+  Search,
+  Inbox,
+  AlertCircle,
+  ArrowUpRight,
+  ImagePlus,
+} from "lucide-react";
+export const Context = React.createContext(null);
+export const useApp = () => useContext(Context);
+export function go(path, replace = false) {
+  if (!path.startsWith("/") || path.startsWith("//")) return;
+  history[replace ? "replaceState" : "pushState"]({}, "", path);
+  window.dispatchEvent(new Event("popstate"));
+}
+export function Link({ to, children, ...other }) {
+  return (
+    <a
+      href={to}
+      {...other}
+      onClick={(e) => {
+        if (
+          !e.defaultPrevented &&
+          e.button === 0 &&
+          !e.ctrlKey &&
+          !e.metaKey &&
+          !e.shiftKey &&
+          !e.altKey
+        ) {
+          e.preventDefault();
+          go(to);
+        }
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+export function useData(load, deps = []) {
+  const [attempt, retry] = useState(0),
+    [state, set] = useState({ busy: true });
+  useEffect(() => {
+    let active = true;
+    const c = new AbortController();
+    set({ busy: true });
+    Promise.resolve()
+      .then(() => load(c.signal))
+      .then(
+        (data) => active && set({ data }),
+        (error) => active && set({ error }),
+      );
+    return () => {
+      active = false;
+      c.abort();
+    };
+  }, [...deps, attempt]);
+  return { ...state, reload: () => retry((x) => x + 1) };
+}
+export function Result({ state, children }) {
+  if (state.busy)
+    return (
+      <div className="state" role="status">
+        불러오는 중…
+      </div>
+    );
+  if (state.error)
+    return (
+      <div className="state" role="alert">
+        <AlertCircle />
+        {state.error.message}
+        <button onClick={state.reload}>다시 시도</button>
+      </div>
+    );
+  return children(state.data);
+}
+export function Empty({ children = "아직 등록된 항목이 없어요." }) {
+  return (
+    <div className="state">
+      <Inbox size={24} />
+      {children}
+    </div>
+  );
+}
+export function useTask() {
+  const gate = useRef(false),
+    alive = useRef(true),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  return {
+    busy,
+    error,
+    setError,
+    run: async (fn) => {
+      if (gate.current) return;
+      gate.current = true;
+      setBusy(true);
+      setError("");
+      try {
+        await fn();
+      } catch (e) {
+        if (alive.current) setError(e.message || "다시 시도해주세요.");
+      } finally {
+        gate.current = false;
+        if (alive.current) setBusy(false);
+      }
+    },
+  };
+}
+export function Form({
+  children,
+  onSave,
+  label = "저장",
+  danger = false,
+  disabled = false,
+}) {
+  const t = useTask();
+  return (
+    <form
+      className="form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = Object.fromEntries(new FormData(e.currentTarget));
+        t.run(() => onSave(data));
+      }}
+    >
+      <fieldset disabled={t.busy || disabled}>
+        {children}
+        <Feedback task={t} />
+        <button className={danger ? "danger" : "primary"} type="submit">
+          {t.busy ? "처리 중…" : label}
+        </button>
+      </fieldset>
+    </form>
+  );
+}
+export function Feedback({ task }) {
+  return task.error ? (
+    <p role="alert" className="error">
+      {task.error}
+    </p>
+  ) : null;
+}
+export function Action({ children, fn, ask, kind = "", ...attrs }) {
+  const t = useTask();
+  return (
+    <span className="action">
+      <button
+        type="button"
+        className={kind}
+        disabled={t.busy}
+        {...attrs}
+        onClick={() => {
+          if (!ask || window.confirm(ask)) t.run(fn);
+        }}
+      >
+        {children}
+      </button>
+      <Feedback task={t} />
+    </span>
+  );
+}
+export function Field({
+  name,
+  label,
+  type = "text",
+  options,
+  optional = false,
+  value,
+  ...props
+}) {
+  const common = { name, defaultValue: value, required: !optional, ...props };
+  return (
+    <label className="field">
+      <span>{label}</span>
+      {options ? (
+        <select {...common}>
+          {options.map((v) => {
+            const [k, s] = Array.isArray(v) ? v : [v, v];
+            return (
+              <option key={k} value={k}>
+                {s}
+              </option>
+            );
+          })}
+        </select>
+      ) : type === "textarea" ? (
+        <textarea rows="4" {...common} />
+      ) : (
+        <input type={type} {...common} />
+      )}
+    </label>
+  );
+}
+export function Title({ title, back, action, sub }) {
+  return (
+    <header className="pagehead">
+      <div>
+        {back && (
+          <Link className="back" to={back}>
+            <ChevronLeft size={16} /> 돌아가기
+          </Link>
+        )}
+        <h1>{title}</h1>
+        {sub && <p>{sub}</p>}
+      </div>
+      {action}
+    </header>
+  );
+}
+export function Section({ title, to, children }) {
+  return (
+    <section className="section">
+      <header>
+        <h2>{title}</h2>
+        {to && (
+          <Link className="more" to={to}>
+            전체보기 <ChevronRight size={15} />
+          </Link>
+        )}
+      </header>
+      {children}
+    </section>
+  );
+}
+export function Row({
+  to,
+  title,
+  meta,
+  end,
+  icon: Icon,
+  tone = "mint",
+  children,
+}) {
+  const body = (
+    <>
+      {Icon && (
+        <span className={"tile " + tone}>
+          <Icon size={21} />
+        </span>
+      )}
+      <span className="rowbody">
+        <strong>{title}</strong>
+        {meta && <small>{meta}</small>}
+      </span>
+      {end && <span className="rowend">{end}</span>}
+      {children}
+      {to && <ChevronRight size={16} className="chev" />}
+    </>
+  );
+  return to ? (
+    <Link className="row" to={to}>
+      {body}
+    </Link>
+  ) : (
+    <div className="row">{body}</div>
+  );
+}
+export function SearchBox({
+  value,
+  onChange,
+  label = "검색",
+  placeholder = label,
+}) {
+  return (
+    <label className="search">
+      <Search size={18} />
+      <input
+        aria-label={label}
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </label>
+  );
+}
+export function Pager({ page, set, more }) {
+  return page > 0 || more ? (
+    <nav className="pager" aria-label="페이지">
+      <button disabled={!page} onClick={() => set(page - 1)}>
+        이전
+      </button>
+      <span>{page + 1}페이지</span>
+      <button disabled={!more} onClick={() => set(page + 1)}>
+        다음
+      </button>
+    </nav>
+  ) : null;
+}
+export const fmt = (n) =>
+  n == null ? "미확인" : Number(n).toLocaleString("ko-KR");
+export const date = (v) =>
+  v
+    ? new Date(v).toLocaleDateString("ko-KR", {
+        month: "short",
+        day: "numeric",
+      })
+    : "";
+export function Extras({ children, title = "더 보기" }) {
+  return (
+    <details className="extra">
+      <summary>{title}</summary>
+      <div>{children}</div>
+    </details>
+  );
+}
+export function SecureImage({ load, label, download = false }) {
+  const [url, set] = useState(""),
+    [error, fail] = useState(false);
+  useEffect(() => {
+    const c = new AbortController();
+    let uri;
+    load(c.signal).then(
+      (blob) => {
+        if (!c.signal.aborted) {
+          uri = URL.createObjectURL(blob);
+          set(uri);
+        }
+      },
+      () => {
+        if (!c.signal.aborted) fail(true);
+      },
+    );
+    return () => {
+      c.abort();
+      if (uri) URL.revokeObjectURL(uri);
+    };
+  }, []);
+  return error ? (
+    <span>사진을 열 수 없어요.</span>
+  ) : url ? (
+    <figure>
+      <a href={url} target="_blank" rel="noopener noreferrer">
+        <img src={url} alt={label} />
+      </a>
+      {download && (
+        <a href={url} download="haazy-photo.jpg">
+          사진 저장
+        </a>
+      )}
+    </figure>
+  ) : (
+    <span role="status">사진 불러오는 중…</span>
+  );
+}
+export async function asset(file) {
+  if (
+    !file ||
+    !["image/png", "image/jpeg"].includes(file.type) ||
+    file.size <= 0 ||
+    file.size > 5 * 1024 * 1024
+  )
+    throw Error("5 MiB 이하 JPEG·PNG를 선택해주세요.");
+  const im = await createImageBitmap(file);
+  const { width, height } = im;
+  im.close();
+  if (width * height > 20000000)
+    throw Error("2천만 화소 이하 사진을 선택해주세요.");
+  return {
+    file,
+    uri: file.name,
+    width,
+    height,
+    fileSize: file.size,
+    mimeType: file.type,
+  };
+}
+export function FilePick({ onFiles, multiple = true, disabled = false }) {
+  return (
+    <label className="upload">
+      <ImagePlus size={19} />
+      사진 선택
+      <input
+        type="file"
+        aria-label="사진 선택"
+        accept="image/png,image/jpeg"
+        disabled={disabled}
+        multiple={multiple}
+        onChange={(e) => {
+          onFiles(Array.from(e.target.files));
+          e.target.value = "";
+        }}
+      />
+    </label>
+  );
+}
+export const uuid = () => crypto.randomUUID();
+export function useRequestKey() {
+  const keys = useRef(new Map());
+  return (value) => {
+    if (!keys.current.has(value)) keys.current.set(value, uuid());
+    return keys.current.get(value);
+  };
+}

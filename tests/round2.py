@@ -18,7 +18,7 @@ def login(p):
     email.fill("demo@dgsw.hs.kr")
     password=p.get_by_label("비밀번호",exact=True)
     password.fill("wrong-demo-password");p.get_by_role("button",name="로그인",exact=True).click()
-    expect(p.locator("[role=alert]")).to_be_visible()
+    expect(p.locator("form [role=alert]")).to_be_visible()
     password.fill("demo-only")
     login_wait=[]
     p.route("**/auth/user/login",lambda route:login_wait.append(route))

@@ -26,7 +26,6 @@ def run(p):
  p.route("**/auth/user/signup",lambda route:reply(route,{}))
  p.get_by_role("button",name="가입하기").click();p.wait_for_url(URL+"/login")
  print("PASS mock 이메일 인증·회원가입",flush=True)
- p.get_by_role("button",name="Google 계정으로 계속").click()
  expect(p.get_by_text("Google 연결이 설정되지 않았습니다.")).to_be_visible()
  p.reload();p.get_by_label("학교 이메일").fill("demo@dgsw.hs.kr")
  p.get_by_label("비밀번호",exact=True).fill("demo-only");p.get_by_role("button",name="로그인",exact=True).click()

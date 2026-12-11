@@ -789,6 +789,7 @@ function GoogleLink() {
               undefined,
               s,
             );
+            if (s.aborted) return;
             set("");
             announce("Google 계정을 연결했어요.");
           }}

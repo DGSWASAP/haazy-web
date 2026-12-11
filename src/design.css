@@ -532,6 +532,18 @@ a.primary:hover {
   min-height: 40px;
   min-width: 0;
 }
+.google-signin-mount iframe[data-google-button-loaded] {
+  display: block;
+  width: 100%;
+  max-width: 400px;
+  height: 44px;
+}
+/* GIS renders a text button while its iframe is loading. If it remains
+   visible, hide only that sibling once the Google button frame loads. */
+:is(.google-signin-mount, .google-signin-mount *):has(> iframe[data-google-button-loaded])
+  > :is(button, [role="button"], div:has(button, [role="button"])):not(:has(iframe)) {
+  display: none;
+}
 .google-signin > [role="status"] {
   display: grid;
   place-items: center;

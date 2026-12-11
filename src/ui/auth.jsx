@@ -4,6 +4,7 @@ import { REGEX } from "../constants/regex";
 import { Form, Field, Action, Link, go } from "./common";
 
 const googleLoadError = "Google 인증 화면을 열 수 없습니다.";
+const googleButtonUrl = "https://accounts.google.com/gsi/button";
 let googleSdk, initializedClientId;
 let nextButtonId = 0;
 const googleCredentials = new Map();
@@ -55,6 +56,12 @@ export function Google({ onCredential }) {
     const container = node.current;
     const state = `haazy-google-${++nextButtonId}`;
     let observer, renderedWidth, submitting = false;
+    container.addEventListener("load", ({ target }) => {
+      if (target instanceof HTMLIFrameElement &&
+          (target.src === googleButtonUrl || target.src.startsWith(`${googleButtonUrl}?`))) {
+        target.dataset.googleButtonLoaded = "";
+      }
+    }, { capture: true, signal });
     const fail = (error) => {
       if (signal.aborted) return;
       observer?.disconnect();
@@ -138,7 +145,7 @@ export function Google({ onCredential }) {
   return (
     <div className="google-signin">
       {phase === "loading" && <p role="status">Google 로그인 준비 중…</p>}
-      <div ref={node} />
+      <div className="google-signin-mount" ref={node} />
       {message && <p className="error" role="alert">{message}</p>}
       {phase === "error" && (
         <button type="button" onClick={retry}>

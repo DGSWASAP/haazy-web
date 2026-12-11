@@ -1,6 +1,7 @@
 import { getSession, signOut } from "../session";
 import { hideDeniedLists, invalidateAfterWrite } from "../listCache.js";
 import { ApiError, sendRequest } from "./http";
+import { forgetChangedPhotoReads, isShareablePhotoRead, sharePhotoRead } from "./photoRequests.js";
 export { ApiError, apiUrl } from "./http";
 export function retryPreviousSessionLogouts() {}
 export async function getValidAccessToken() {
@@ -14,8 +15,13 @@ export async function request(path, expected, options={}) {
   const session = getSession(expected);
   if (!session) throw new ApiError("다시 로그인해주세요.",401);
   try {
-    const value = await sendRequest(path,session.accessToken,options);
+    const value = isShareablePhotoRead(path, options)
+      ? await sharePhotoRead(path, session, options.signal, signal =>
+          sendRequest(path, session.accessToken, { ...options, signal }),
+        )
+      : await sendRequest(path,session.accessToken,options);
     if (getSession()?.revision !== session.revision) throw Object.assign(new ApiError("계정이 변경되었습니다.",401), {code:"SESSION_CHANGED"});
+    forgetChangedPhotoReads(path, options.method);
     invalidateAfterWrite(path, options.method);
     return value;
   } catch(e) {

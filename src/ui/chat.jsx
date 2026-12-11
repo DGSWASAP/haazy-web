@@ -489,9 +489,7 @@ function Room({ id }) {
           {messages
             .filter((m) => m.text.includes(q))
             .map((m) => {
-              const own =
-                m.senderId === String(user.id) ||
-                m.senderUsername === user.email;
+              const own = m.senderId === String(user.id);
               const shared = readSharedPost(m.text);
               const dest =
                 shared &&
@@ -504,7 +502,7 @@ function Room({ id }) {
               return (
                 <div key={m.id} className={"msg " + (own ? "mine" : "")}>
                   <small>
-                    {m.senderNickname || m.senderUsername || "사용자"}
+                    {m.senderNickname || "발신자 정보 없음"}
                   </small>
                   <div className="bubble">
                     {m.photo && !m.photo.deletedAt ? (

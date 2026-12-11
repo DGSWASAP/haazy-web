@@ -527,7 +527,7 @@
      "lastMessage": {
       "id": 12,
       "chatRoomId": 5,
-      "username": "demo@dgsw.hs.kr",
+      "username": "",
       "content": "저는 같이 읽을 책을 가져갈게요.",
       "createdAt": "2026-12-10T09:21:03.544261",
       "senderId": 101,
@@ -556,7 +556,7 @@
    {
     "id": 10,
     "chatRoomId": 5,
-    "username": "demo@dgsw.hs.kr",
+    "username": "",
     "content": "이번 모임은 목요일 방과 후에 할까요?",
     "createdAt": "2026-12-10T09:21:02.796126",
     "senderId": 101,
@@ -571,7 +571,7 @@
    {
     "id": 11,
     "chatRoomId": 5,
-    "username": "classmate@dgsw.hs.kr",
+    "username": "",
     "content": "좋아요! 도서관 창가 쪽에 자리 잡아둘게요.",
     "createdAt": "2026-12-10T09:21:03.199736",
     "senderId": 102,
@@ -586,7 +586,7 @@
    {
     "id": 12,
     "chatRoomId": 5,
-    "username": "demo@dgsw.hs.kr",
+    "username": "",
     "content": "저는 같이 읽을 책을 가져갈게요.",
     "createdAt": "2026-12-10T09:21:03.544261",
     "senderId": 101,
@@ -653,7 +653,7 @@
    "lastMessage": {
     "id": 12,
     "chatRoomId": 5,
-    "username": "demo@dgsw.hs.kr",
+    "username": "",
     "content": "저는 같이 읽을 책을 가져갈게요.",
     "createdAt": "2026-12-10T09:21:03.544261",
     "senderId": 101,
@@ -1542,7 +1542,7 @@
    {
     "id": 7,
     "chatRoomId": 4,
-    "username": "demo@dgsw.hs.kr",
+    "username": "",
     "content": "이번 모임은 목요일 방과 후에 할까요?",
     "createdAt": "2026-12-10T09:19:14.862637",
     "senderId": 101,
@@ -1557,7 +1557,7 @@
    {
     "id": 8,
     "chatRoomId": 4,
-    "username": "classmate@dgsw.hs.kr",
+    "username": "",
     "content": "좋아요! 도서관 창가 쪽에 자리 잡아둘게요.",
     "createdAt": "2026-12-10T09:19:15.348255",
     "senderId": 102,
@@ -1572,7 +1572,7 @@
    {
     "id": 9,
     "chatRoomId": 4,
-    "username": "demo@dgsw.hs.kr",
+    "username": "",
     "content": "저는 같이 읽을 책을 가져갈게요.",
     "createdAt": "2026-12-10T09:19:15.900072",
     "senderId": 101,
@@ -1639,7 +1639,7 @@
    "lastMessage": {
     "id": 9,
     "chatRoomId": 4,
-    "username": "demo@dgsw.hs.kr",
+    "username": "",
     "content": "저는 같이 읽을 책을 가져갈게요.",
     "createdAt": "2026-12-10T09:19:15.900072",
     "senderId": 101,
@@ -1661,7 +1661,7 @@
    {
     "id": 1,
     "chatRoomId": 1,
-    "username": "demo@dgsw.hs.kr",
+    "username": "",
     "content": "실시간 05286117",
     "createdAt": "2026-12-10T08:52:55.402228",
     "senderId": 101,
@@ -1676,7 +1676,7 @@
    {
     "id": 2,
     "chatRoomId": 1,
-    "username": "demo@dgsw.hs.kr",
+    "username": "",
     "content": "",
     "createdAt": "2026-12-10T08:52:55.801004",
     "senderId": 101,
@@ -1698,7 +1698,7 @@
    {
     "id": 3,
     "chatRoomId": 1,
-    "username": "demo@dgsw.hs.kr",
+    "username": "",
     "content": "합성 사진 글 05286117\nhaazyrn:///features/home/Home?postId=4",
     "createdAt": "2026-12-10T08:52:56.907682",
     "senderId": 101,
@@ -1713,7 +1713,7 @@
    {
     "id": 4,
     "chatRoomId": 1,
-    "username": "demo@dgsw.hs.kr",
+    "username": "",
     "content": "실시간 64918555",
     "createdAt": "2026-12-10T09:11:21.358818",
     "senderId": 101,
@@ -1728,7 +1728,7 @@
    {
     "id": 5,
     "chatRoomId": 1,
-    "username": "demo@dgsw.hs.kr",
+    "username": "",
     "content": "",
     "createdAt": "2026-12-10T09:11:21.639793",
     "senderId": 101,
@@ -1750,7 +1750,7 @@
    {
     "id": 6,
     "chatRoomId": 1,
-    "username": "demo@dgsw.hs.kr",
+    "username": "",
     "content": "합성 사진 글 64918555\nhaazyrn:///features/home/Home?postId=5",
     "createdAt": "2026-12-10T09:11:22.537649",
     "senderId": 101,
@@ -1799,7 +1799,7 @@
    "lastMessage": {
     "id": 6,
     "chatRoomId": 1,
-    "username": "demo@dgsw.hs.kr",
+    "username": "",
     "content": "합성 사진 글 64918555\nhaazyrn:///features/home/Home?postId=5",
     "createdAt": "2026-12-10T09:11:22.537649",
     "senderId": 101,

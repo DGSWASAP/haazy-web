@@ -30,14 +30,20 @@ export async function request(path, expected, options={}) {
     throw e;
   }
 }
-export async function logoutCurrentSession() {
-  const session = getSession();
-  let remoteConfirmed = false;
-  try {
-    if (session?.refreshToken) {
-      await sendRequest("/auth/user/logout",null,{authenticated:false,method:"POST",body:{refreshToken:session.refreshToken}});
-      remoteConfirmed = true;
-    }
-  } finally { if (getSession()?.revision === session?.revision) signOut(); }
-  return {remoteConfirmed,localCleared:true};
+export function logoutCurrentSession(expected) {
+  const session = getSession(expected);
+  if (!session) return;
+
+  // Clear the UI and caches now. The request uses only the captured credentials,
+  // and its response never clears or modifies a subsequent login.
+  const revision = signOut();
+  const revoke = session.refreshToken
+    ? sendRequest("/auth/user/logout", null, {
+        authenticated: false, method: "POST", body: { refreshToken: session.refreshToken },
+      })
+    : sendRequest("/auth/user/logout/current", session.accessToken, { method: "POST" });
+  return revoke.then(
+    () => ({ revision, remoteConfirmed: true }),
+    () => ({ revision, remoteConfirmed: false }),
+  );
 }

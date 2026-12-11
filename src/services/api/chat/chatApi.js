@@ -106,7 +106,6 @@ export function toMessage(raw, conversationId) {
     chatRoomId: conversationId,
     kind: raw.kind ?? "TEXT",
     text: raw.kind === "PHOTO" ? (raw.photo?.deletedAt ? "삭제된 사진" : "사진") : raw.content,
-    senderUsername: raw.username || "",
     senderId: raw.senderId == null ? null : roomId(raw.senderId),
     senderNickname: raw.senderNickname || null,
     senderAvatarId: raw.senderAvatarId || "default",

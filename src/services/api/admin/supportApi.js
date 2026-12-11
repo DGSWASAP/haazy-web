@@ -7,6 +7,13 @@ export const REPORT_STATUSES = { PENDING: "대기", RESOLVED: "해결", DISMISSE
 export const INQUIRY_STATUSES = { OPEN: "접수", ANSWERED: "답변 완료", CLOSED: "종료" };
 const validId = value => Number.isSafeInteger(value) && value > 0;
 const text = value => typeof value === "string";
+function optionalUserId(value) {
+  try {
+    return positiveId(value);
+  } catch {
+    return null;
+  }
+}
 function invalid() {
   throw new Error("신고·문의 정보를 확인해주세요.");
 }
@@ -34,8 +41,8 @@ function report(value) {
   return {
     ...item,
     targetId: positiveId(item.targetId),
-    reporterId: value.reporterId,
-    targetAuthorId: value.targetAuthorId,
+    reporterId: optionalUserId(value.reporterId),
+    targetAuthorId: optionalUserId(value.targetAuthorId),
     processedBy: value.processedBy,
     resolutionNote: value.resolutionNote ?? "",
   };

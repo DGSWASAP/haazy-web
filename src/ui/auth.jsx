@@ -1,70 +1,150 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Auth } from "../data";
 import { REGEX } from "../constants/regex";
-import { Form, Field, Action, Link, go, Feedback, useTask } from "./common";
+import { Form, Field, Action, Link, go } from "./common";
+
+const googleLoadError = "Google 인증 화면을 열 수 없습니다.";
+let googleSdk, initializedClientId;
+let nextButtonId = 0;
+const googleCredentials = new Map();
+
+function getGoogleIdentity() {
+  const identity = window.google?.accounts?.id;
+  return typeof identity?.initialize === "function" &&
+    typeof identity.renderButton === "function" ? identity : null;
+}
+
+function loadGoogleSdk() {
+  const identity = getGoogleIdentity();
+  if (identity) return Promise.resolve(identity);
+  googleSdk ??= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    const fail = (message) => {
+      clearTimeout(timer);
+      script.remove();
+      reject(Error(message));
+    };
+    const timer = setTimeout(() => fail("Google 연결 시간이 초과되었습니다."), 15000);
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.onload = () => {
+      const loaded = getGoogleIdentity();
+      if (!loaded) return fail(googleLoadError);
+      clearTimeout(timer);
+      resolve(loaded);
+    };
+    script.onerror = () => fail(googleLoadError);
+    document.head.append(script);
+  }).catch((error) => {
+    googleSdk = undefined;
+    throw error;
+  });
+  return googleSdk;
+}
+
 export function Google({ onCredential }) {
-  const node = useRef(),
+  const node = useRef(null),
     cb = useRef(onCredential),
-    [status, set] = useState(""),
-    [enabled, start] = useState(false);
+    [phase, setPhase] = useState("loading"),
+    [message, setMessage] = useState(""),
+    [attempt, setAttempt] = useState(0);
   cb.current = onCredential;
   useEffect(() => {
-    if (!enabled) return;
-    const c = new AbortController();
-    let script, timer;
-    (async () => {
-      const cfg = await Auth.getGoogleConfig(c.signal);
-      if (!cfg?.clientId) throw Error("Google 연결이 설정되지 않았습니다.");
-      if (!window.google?.accounts?.id)
-        await new Promise((resolve, reject) => {
-          script = document.createElement("script");
-          script.src = "https://accounts.google.com/gsi/client";
-          script.async = true;
-          script.onload = resolve;
-          script.onerror = () =>
-            reject(Error("Google 인증 화면을 열 수 없습니다."));
-          timer = setTimeout(
-            () => reject(Error("Google 연결 시간이 초과되었습니다.")),
-            15000,
-          );
-          document.head.append(script);
-        });
-      if (c.signal.aborted) return;
-      const g = window.google.accounts.id;
-      g.initialize({
-        client_id: cfg.clientId,
-        auto_select: false,
-        callback: (r) => {
-          if (!c.signal.aborted)
-            Promise.resolve(cb.current(r.credential, c.signal)).catch((e) => {
-              if (!c.signal.aborted) set(e.message);
-            });
-        },
-      });
-      g.renderButton(node.current, {
-        theme: "outline",
-        size: "large",
-        locale: "ko",
-      });
-    })().catch((e) => {
-      if (!c.signal.aborted) set(e.message);
-    });
-    return () => {
-      c.abort();
-      clearTimeout(timer);
-      script?.remove();
+    const controller = new AbortController();
+    const { signal } = controller;
+    const container = node.current;
+    const state = `haazy-google-${++nextButtonId}`;
+    let observer, renderedWidth, submitting = false;
+    const fail = (error) => {
+      if (signal.aborted) return;
+      observer?.disconnect();
+      googleCredentials.delete(state);
+      container.replaceChildren();
+      setMessage(error.message || googleLoadError);
+      setPhase("error");
     };
-  }, [enabled]);
+
+    (async () => {
+      const config = await Auth.getGoogleConfig(signal);
+      if (signal.aborted) return;
+      const clientId = typeof config?.clientId === "string" && config.clientId.trim();
+      if (!clientId) throw Error("Google 연결이 설정되지 않았습니다.");
+      const identity = await loadGoogleSdk();
+      if (signal.aborted || !container.isConnected) return;
+
+      // GIS shares one callback per page. Its button state identifies the
+      // mounted button that started the flow, even after a route change.
+      if (initializedClientId !== clientId) {
+        identity.initialize({
+          client_id: clientId,
+          auto_select: false,
+          callback: ({ state, credential }) => googleCredentials.get(state)?.(credential),
+        });
+        initializedClientId = clientId;
+      }
+      googleCredentials.set(state, async (credential) => {
+        if (signal.aborted || !container.isConnected || submitting) return;
+        submitting = true;
+        setMessage("");
+        try {
+          await cb.current(credential, signal);
+        } catch (error) {
+          if (!signal.aborted) setMessage(error.message || "Google 인증을 다시 진행해주세요.");
+        } finally {
+          submitting = false;
+        }
+      });
+
+      const render = () => {
+        const width = Math.min(container.clientWidth, 400);
+        if (signal.aborted || !width || width === renderedWidth) return;
+        try {
+          container.replaceChildren();
+          identity.renderButton(container, {
+            theme: "outline",
+            size: "large",
+            shape: "pill",
+            text: "continue_with",
+            logo_alignment: "center",
+            locale: "ko",
+            width: String(width),
+            state,
+          });
+          renderedWidth = width;
+          setPhase("ready");
+        } catch (error) {
+          fail(error);
+        }
+      };
+      observer = new ResizeObserver(render);
+      observer.observe(container);
+      render();
+    })().catch(fail);
+
+    return () => {
+      controller.abort();
+      observer?.disconnect();
+      googleCredentials.delete(state);
+      container.replaceChildren();
+    };
+  }, [attempt]);
+
+  function retry() {
+    setPhase("loading");
+    setMessage("");
+    setAttempt((value) => value + 1);
+  }
+
   return (
-    <div>
-      {!enabled && (
-        <button className="googlebtn" onClick={() => start(true)}>
-          <img alt="" src="/brand/google-logo.webp" />
-          Google 계정으로 계속
+    <div className="google-signin">
+      {phase === "loading" && <p role="status">Google 로그인 준비 중…</p>}
+      <div ref={node} />
+      {message && <p className="error" role="alert">{message}</p>}
+      {phase === "error" && (
+        <button type="button" onClick={retry}>
+          다시 시도
         </button>
       )}
-      <div ref={node} />
-      {status && <p role="alert">{status}</p>}
     </div>
   );
 }
@@ -229,9 +309,10 @@ export function AuthPage({ route }) {
               </small>
             )}
             <Google
+              key={route}
               onCredential={async (t, s) => {
                 await Auth.googleLogin(t, s);
-                next();
+                if (!s.aborted) next();
               }}
             />
             <p className="joinline">

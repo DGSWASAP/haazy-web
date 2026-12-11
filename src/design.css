@@ -520,21 +520,24 @@ a.primary:hover {
   border-radius: 0;
   padding: 10px 1px;
 }
-.authform .form .primary,
-.authform .googlebtn {
+.authform .form .primary {
   width: 100%;
   min-height: 47px;
   border-radius: 100px;
-}
-.authform .form .primary {
   margin: 8px 0 0;
   background: #080809;
   box-shadow: 0 3px 4px #0002;
 }
-.googlebtn img {
-  width: 19px;
-  height: 19px;
-  object-fit: contain;
+.google-signin {
+  min-height: 40px;
+  min-width: 0;
+}
+.google-signin > [role="status"] {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  font-size: 14px;
+  color: var(--muted);
 }
 .joinline {
   text-align: center;

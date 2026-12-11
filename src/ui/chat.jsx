@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { Chat, Media } from "../data";
 import { watchChatRooms } from "../services/api/chat/chatRealtime";
+import { chatPageSize, takeChatPage } from "../services/initialChatPage";
 import { readSharedPost } from "../routes/sharedPost";
 import { ROUTES } from "../routes/routes";
 import {
@@ -73,7 +74,9 @@ function Rooms({ active }) {
   const [page, setPage] = useState(0),
     [q, search] = useState(""),
     state = useData(
-      (s) => Chat.fetchConversationPage({ page, size: 20, signal: s }),
+      (s) =>
+        (!active && page === 0 ? takeChatPage(s) : undefined) ??
+        Chat.fetchConversationPage({ page, size: chatPageSize, signal: s }),
       [page],
     );
   const reload = useRef(state.reload);

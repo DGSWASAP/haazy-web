@@ -167,20 +167,8 @@ export function AuthPage({ route }) {
         <img src="/brand/wordmark-deco.svg" alt="Haazy" />
       </div>
       <div className="authart" aria-hidden="true">
-        <img
-          className="authheart"
-          src="/brand/blue-heart.webp"
-          srcSet="/brand/blue-heart-220.webp 220w, /brand/blue-heart-440.webp 440w, /brand/blue-heart.webp 550w"
-          sizes="(max-width: 700px) 205px, 550px"
-          alt=""
-        />
-        <img
-          className="authflower"
-          src="/brand/green-flower.webp"
-          srcSet="/brand/green-flower-220.webp 220w, /brand/green-flower-440.webp 440w, /brand/green-flower.webp 550w"
-          sizes="(max-width: 700px) 208px, 550px"
-          alt=""
-        />
+        <img className="authheart" src="/brand/blue-heart.webp" alt="" />
+        <img className="authflower" src="/brand/green-flower.webp" alt="" />
         <img className="authmascot" src="/brand/logo-char.svg" alt="" />
       </div>
       <div className="authform">

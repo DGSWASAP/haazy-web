@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -31,10 +31,47 @@ import {
   SearchBox,
 } from "./common";
 
-export function ItemPicture({ url, load, alt = "", kind }) {
+function useHomeImage(defer, layoutReady) {
+  const mobileQuery = "(max-width: 700px)";
+  const margin = 120;
+  const ref = useRef(null);
+  const [near, setNear] = useState(() =>
+    defer && (!matchMedia(mobileQuery).matches || typeof IntersectionObserver !== "function"),
+  );
+  const ready = !defer || near;
+  const reveal = () => setNear(true);
+
+  useLayoutEffect(() => {
+    const target = ref.current;
+    if (ready || !layoutReady || !target) return;
+    const mobile = matchMedia(mobileQuery);
+    const { top, bottom } = target.getBoundingClientRect();
+    if (!mobile.matches || typeof IntersectionObserver !== "function" ||
+        (top < innerHeight + margin && bottom > -margin)) {
+      setNear(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setNear(true);
+    }, { rootMargin: `${margin}px 0px` });
+    const resize = () => {
+      if (!mobile.matches) setNear(true);
+    };
+    observer.observe(target);
+    mobile.addEventListener("change", resize);
+    return () => {
+      observer.disconnect();
+      mobile.removeEventListener("change", resize);
+    };
+  }, [ready, layoutReady]);
+
+  return { ref, ready, reveal };
+}
+
+export function ItemPicture({ url, load, alt = "", kind, ready = true }) {
   const [src, setSrc] = useState(null);
   useEffect(() => {
-    if (!url) return;
+    if (!url || !ready) return;
     const controller = new AbortController();
     let local;
     load(controller.signal)
@@ -49,7 +86,7 @@ export function ItemPicture({ url, load, alt = "", kind }) {
       controller.abort();
       if (local) URL.revokeObjectURL(local);
     };
-  }, [url]);
+  }, [url, ready]);
   if (kind && (!url || src?.url !== url)) {
     const Icon = { errand: HandHelping, lost: ScanSearch, found: PackageCheck }[kind];
     return <span aria-hidden="true" className={"photohint " + kind}><Icon size={24} strokeWidth={1.55} /></span>;
@@ -101,15 +138,18 @@ export function ErrandCard({ item, compact = false, board = false }) {
     </Link>
   );
 }
-export function PostRow({ p }) {
+export function PostRow({ p, deferPhoto = false, layoutReady = true }) {
+  const photo = p.imageUrls?.[0];
+  const image = useHomeImage(deferPhoto && Boolean(photo), layoutReady);
   return (
-    <Link to={"/community/" + p.id} className="postrow">
+    <Link to={"/community/" + p.id} className="postrow" onFocus={deferPhoto && photo ? image.reveal : undefined}>
       {p.imageUrls?.length > 0 && (
-        <span className="postthumb">
+        <span className="postthumb" ref={image.ref}>
           <ItemPicture
-            url={p.imageUrls[0]}
-            load={(s) => C.getCommunityPhoto(p.id, p.imageUrls[0], s)}
+            url={photo}
+            load={(s) => C.getCommunityPhoto(p.id, photo, s)}
             alt={p.title + " 사진"}
+            ready={image.ready}
           />
         </span>
       )}
@@ -135,15 +175,16 @@ export function PostRow({ p }) {
     </Link>
   );
 }
-function PosterGallery() {
+function PosterGallery({ layoutReady }) {
   const [index, select] = useState(2),
     [open, setOpen] = useState(false),
     dialog = useRef(null);
+  const image = useHomeImage(true, layoutReady);
   useEffect(() => {
     if (open) dialog.current.showModal();
   }, [open]);
   return (
-    <section className="posterpanel">
+    <section className="posterpanel" onFocus={image.reveal}>
       <header>
         <h2>
           사용자와 만드는 <img src="/brand/wordmark-deco.svg" alt="haazy" />
@@ -151,11 +192,15 @@ function PosterGallery() {
       </header>
       <button
         className="posterthumb"
+        ref={image.ref}
         aria-label="포스터 크게 보기"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          image.reveal();
+          setOpen(true);
+        }}
       >
         <img
-          src={"/brand/poster-" + (index + 1) + ".webp"}
+          src={image.ready ? "/brand/poster-" + (index + 1) + ".webp" : undefined}
           alt={"Haazy 홍보 포스터 " + (index + 1)}
         />
         <span>
@@ -298,6 +343,9 @@ export function Home() {
   );
   const lost = useListData("lost", ["items"], (s) => L.listLostItems(undefined, s)),
     points = useData((s) => Me.getMyPointSummary(undefined, s));
+  // The mobile sections stack. Wait for the preceding placeholders to settle
+  // before testing where an image falls relative to the viewport.
+  const communityPositionReady = !errands.busy && !lost.busy;
   const matches = (x) =>
     [x.title, x.body, x.location, x.name].some((v) =>
       v?.toLowerCase().includes(search.trim().toLowerCase()),
@@ -393,7 +441,9 @@ export function Home() {
                     d
                       .filter(matches)
                       .slice(0, 3)
-                      .map((p) => <PostRow key={p.id} p={p} />)
+                      .map((p) => (
+                        <PostRow key={p.id} p={p} deferPhoto layoutReady={communityPositionReady} />
+                      ))
                   ) : (
                     <Empty />
                   )
@@ -423,7 +473,7 @@ export function Home() {
               </Result>
             </Link>
           </div>
-          <PosterGallery />
+          <PosterGallery layoutReady={communityPositionReady && !community.busy} />
           <Section title="공지사항" to="/notices">
             <div className="panel">
               <Result state={notices}>

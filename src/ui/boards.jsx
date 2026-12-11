@@ -16,6 +16,7 @@ import { getLostStatusLabel } from "../constants/lostFound";
 import { ROUTES } from "../routes/routes";
 import { sharedPostMessage } from "../routes/sharedPost";
 import { request } from "../services/api/api";
+import { communityBoardQuery, communityPageSize, readCommunityBoard } from "../services/communityBoard";
 import {
   useApp,
   Link,
@@ -80,13 +81,11 @@ export function Boards({ parts: [kind, id, op] }) {
 }
 function BoardList({ kind }) {
   const [{page, q, type}, update] = useBoardView({page:0, q:"", type:""});
-  const size = 12;
-  const state = useListData(kind, ["board", page, size, kind === "errands" ? q : ""],
+  const size = communityPageSize;
+  const query = kind === "community" ? communityBoardQuery(page) : ["board", page, size, kind === "errands" ? q : ""];
+  const state = useListData(kind, query,
     async (s) => {
-      if (kind === "community") {
-        const items = await C.listPosts(undefined, s, { page, size });
-        return { items, more: items.length === size };
-      }
+      if (kind === "community") return readCommunityBoard(page, s);
       if (kind === "errands") {
         const d = await E.listErrands({ page, size, keyword: q }, undefined, s);
         return { items: d.content, more: page + 1 < d.totalPages };

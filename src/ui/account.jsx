@@ -524,6 +524,36 @@ function ReportForm() {
     </Simple>
   );
 }
+function reportPartyLabel(userId, nickname) {
+  if (!userId) return "확인할 수 없음";
+  return nickname ? `${nickname} (회원 ID ${userId})` : `회원 ID ${userId}`;
+}
+
+function AdminReportParties({ reporterId, targetAuthorId }) {
+  const [nicknames, setNicknames] = useState({});
+  useEffect(() => {
+    const controller = new AbortController();
+    for (const userId of new Set([reporterId, targetAuthorId].filter(Boolean))) {
+      Me.getPublicProfile(userId, { size: 1 }, undefined, controller.signal)
+        .then(({ nickname }) => {
+          if (!controller.signal.aborted) {
+            setNicknames((current) => ({ ...current, [userId]: nickname }));
+          }
+        })
+        .catch(() => {}); // The report remains available with the saved ID.
+    }
+    return () => controller.abort();
+  }, [reporterId, targetAuthorId]);
+  return (
+    <dl className="admin-report-identities">
+      <dt>신고자</dt>
+      <dd>{reportPartyLabel(reporterId, nicknames[reporterId])}</dd>
+      <dt>신고 대상</dt>
+      <dd>{reportPartyLabel(targetAuthorId, nicknames[targetAuthorId])}</dd>
+    </dl>
+  );
+}
+
 function Tickets({ kind, id, admin = false }) {
   const report = kind === "reports",
     base = (admin ? "/admin/" : "/me/") + kind,
@@ -598,7 +628,17 @@ function Tickets({ kind, id, admin = false }) {
           <Row
             to={base + "/" + x.id}
             title={x.title || x.reason}
-            meta={date(x.createdAt)}
+            meta={
+              report && admin ? (
+                <span className="admin-report-identities">
+                  <span>신고자: {reportPartyLabel(x.reporterId)}</span>
+                  <span>신고 대상: {reportPartyLabel(x.targetAuthorId)}</span>
+                  <span>{date(x.createdAt)}</span>
+                </span>
+              ) : (
+                date(x.createdAt)
+              )
+            }
             end={
               (report ? Safety.REPORT_LABELS : Member.INQUIRY_LABELS)[x.status]
             }
@@ -635,6 +675,13 @@ function TicketDetail({ id, report, admin, base }) {
               }
             </span>
             <h2>{x.title || Safety.REPORT_TARGETS[x.targetType]}</h2>
+            {admin && report && (
+              <AdminReportParties
+                key={x.id}
+                reporterId={x.reporterId}
+                targetAuthorId={x.targetAuthorId}
+              />
+            )}
             <p className="prose">{x.content || x.reason}</p>
             {x.answer && <p>답변 · {x.answer}</p>}
             {admin && x.target && (

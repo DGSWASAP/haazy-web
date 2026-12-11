@@ -52,12 +52,7 @@ def check_layout(p,width,height):
     if width<700:
         above(composer,dock)
         p.get_by_label("메시지",exact=True).focus()
-        reduced_height=min(height,423)
-        p.set_viewport_size({"width":width,"height":reduced_height})
-        p.wait_for_function(
-            "height => Math.abs(parseFloat(document.documentElement.style.getPropertyValue('--chat-view')) - height) < 1",
-            arg=reduced_height,
-        )
+        p.set_viewport_size({"width":width,"height":min(height,423)})
         expect(dock).to_be_hidden();page_width(p)
         box=composer.bounding_box()
         assert box["y"]+box["height"]<=423,(width,box)

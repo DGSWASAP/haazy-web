@@ -1,4 +1,4 @@
-import React, { lazy, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   House,
@@ -29,7 +29,10 @@ import { prepareChatPage } from "./services/initialChatPage";
 import { Context, Link, go, useData, Result, Action } from "./ui/common";
 import { Home } from "./ui/home";
 import { AuthPage } from "./ui/auth";
-import { RouteContent } from "./ui/routeContent";
+import { Explore } from "./ui/explore";
+import { Boards } from "./ui/boards";
+import { ChatPages } from "./ui/chat";
+import { Account, AdminPages, GuidesPage } from "./ui/account";
 import "./style.css";
 import "./design.css";
 
@@ -259,7 +262,7 @@ function Layout({ user, route, onProfile }) {
             </div>
           </header>
           <main data-page={key} id="main" tabIndex="-1" key={route}>
-            {key === "home" ? content : <RouteContent>{content}</RouteContent>}
+            {content}
           </main>
           <nav className="dock" aria-label="빠른 이동">
             {links([
@@ -331,7 +334,7 @@ function Main() {
     return route.split("?")[0] === "/guides" ? (
       <div className="publicpage">
         <Link to="/login">로그인</Link>
-        <RouteContent><GuidesPage /></RouteContent>
+        <GuidesPage />
       </div>
     ) : (
       <AuthPage route={route} />

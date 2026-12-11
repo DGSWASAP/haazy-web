@@ -148,7 +148,7 @@ export function Google({ onCredential }) {
     </div>
   );
 }
-export function AuthPage({ route }) {
+export function AuthPage({ route, logoutWarning }) {
   const signup = route.startsWith("/signup"),
     [step, setStep] = useState(0),
     [email, setEmail] = useState(""),
@@ -201,6 +201,11 @@ export function AuthPage({ route }) {
           )}
         </h1>
         {(["connected", "vercel"].includes(import.meta.env.MODE)) && <p className="offlinenote">Haazy 서버 연동 · 실제 학교 계정을 사용하세요.</p>}
+        {!signup && logoutWarning && (
+          <p className="error" role="alert">
+            이 브라우저에서는 로그아웃했지만 서버 세션 종료를 확인하지 못했습니다.
+          </p>
+        )}
         {signup ? (
           <>
             {step === 0 ? (

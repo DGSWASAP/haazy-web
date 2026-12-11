@@ -5,16 +5,18 @@ let refreshToken = null;
 let revision = 0;
 let timer;
 function change(reason) {
-  revision++;
+  const changedRevision = ++revision;
   for (const listener of listeners)
     listener(getSession()?.accessToken, { reason });
+  return changedRevision;
 }
 export function signOut() {
   sessionStorage.removeItem(key);
   clearTimeout(timer);
   refreshToken = null;
-  change("logout");
+  return change("logout");
 }
+export const getSessionRevision = () => revision;
 export function subscribeSession(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);

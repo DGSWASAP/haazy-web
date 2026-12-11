@@ -13,6 +13,21 @@ export class ListCache {
     return this.entries.get(key)?.state ?? loading;
   }
 
+  prepare(domain, key, load) {
+    if (this.disposed || this.entries.has(key)) return () => {};
+    const notify = () => {};
+    const release = this.watch(domain, key, load, notify);
+    const entry = this.entries.get(key);
+    if (!entry) return release;
+    entry.prepared = notify;
+    return () => {
+      if (entry.prepared !== notify) return;
+      entry.prepared = undefined;
+      release();
+      if (this.entries.get(key) === entry) this.entries.delete(key);
+    };
+  }
+
   watch(domain, key, load, notify) {
     if (this.disposed) return () => {};
     let entry = this.entries.get(key);
@@ -24,7 +39,14 @@ export class ListCache {
     this.entries.set(key, entry);
     entry.subscribers.set(notify, load);
     this.trim();
-    if (!entry.updated || performance.now() - entry.updated >= freshMs) this.fetch(entry);
+    if (entry.prepared) {
+      // The first screen subscriber takes over the in-flight read or its result,
+      // including an error that the screen can retry through its normal UI.
+      entry.subscribers.delete(entry.prepared);
+      entry.prepared = undefined;
+    } else if (!entry.updated || performance.now() - entry.updated >= freshMs) {
+      this.fetch(entry);
+    }
     return () => {
       entry.subscribers.delete(notify);
       if (!entry.subscribers.size) {

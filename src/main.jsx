@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { lazy, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   House,
@@ -24,15 +24,25 @@ import {
 } from "lucide-react";
 import { Auth, Me, Inbox } from "./data";
 import { getSession, subscribeSession } from "./services/session";
+import { prepareCommunityBoard } from "./services/communityBoard";
+import { prepareChatPage } from "./services/initialChatPage";
 import { Context, Link, go, useData, Result, Action } from "./ui/common";
 import { Home } from "./ui/home";
 import { AuthPage } from "./ui/auth";
-import { Explore } from "./ui/explore";
-import { Boards } from "./ui/boards";
-import { ChatPages } from "./ui/chat";
-import { Account, AdminPages, GuidesPage } from "./ui/account";
+import { RouteContent } from "./ui/routeContent";
 import "./style.css";
 import "./design.css";
+
+const Explore = lazy(() => import("./ui/explore").then(({ Explore }) => ({ default: Explore })));
+let boardsModule, chatModule;
+const loadBoards = () => boardsModule ??= import("./ui/boards");
+const loadChat = () => chatModule ??= import("./ui/chat");
+const Boards = lazy(() => loadBoards().then(({ Boards }) => ({ default: Boards })));
+const ChatPages = lazy(() => loadChat().then(({ ChatPages }) => ({ default: ChatPages })));
+const AdminPages = lazy(() => import("./ui/admin").then(({ AdminPages }) => ({ default: AdminPages })));
+const Account = lazy(() => import("./ui/account").then(({ Account }) => ({ default: Account })));
+const GuidesPage = lazy(() => import("./ui/account").then(({ GuidesPage }) => ({ default: GuidesPage })));
+
 const nav = [
   ["/", "홈", House],
   ["/explore", "전체보기", Compass],
@@ -249,7 +259,7 @@ function Layout({ user, route, onProfile }) {
             </div>
           </header>
           <main data-page={key} id="main" tabIndex="-1" key={route}>
-            {content}
+            {key === "home" ? content : <RouteContent>{content}</RouteContent>}
           </main>
           <nav className="dock" aria-label="빠른 이동">
             {links([
@@ -278,11 +288,35 @@ function Main() {
     [route, setRoute] = useState(location.pathname + location.search),
     [profileRev, refresh] = useState(0);
   useEffect(() => {
-    const changed = () => setRoute(location.pathname + location.search);
+    let currentRoute = location.pathname + location.search;
+    let cancelEntry;
+    const changed = (event) => {
+      const next = location.pathname + location.search;
+      if (next === currentRoute) return;
+      currentRoute = next;
+      cancelEntry?.();
+      cancelEntry = undefined;
+      const session = event.detail?.fromLink && getSession();
+      if (session && next === "/community" && !boardsModule) {
+        const load = loadBoards();
+        cancelEntry = prepareCommunityBoard();
+        load.catch(cancelEntry);
+      } else if (session && next === "/chats" && !chatModule) {
+        const load = loadChat();
+        cancelEntry = prepareChatPage(session);
+        load.catch(cancelEntry);
+      }
+      setRoute(next);
+    };
     window.addEventListener("popstate", changed);
-    const unsub = subscribeSession((t) => setToken(t));
+    const unsub = subscribeSession((t) => {
+      cancelEntry?.();
+      cancelEntry = undefined;
+      setToken(t);
+    });
     return () => {
       window.removeEventListener("popstate", changed);
+      cancelEntry?.();
       unsub();
     };
   }, []);
@@ -297,7 +331,7 @@ function Main() {
     return route.split("?")[0] === "/guides" ? (
       <div className="publicpage">
         <Link to="/login">로그인</Link>
-        <GuidesPage />
+        <RouteContent><GuidesPage /></RouteContent>
       </div>
     ) : (
       <AuthPage route={route} />

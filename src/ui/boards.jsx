@@ -15,7 +15,7 @@ import { getErrandStatusLabel } from "../constants/errands";
 import { getLostStatusLabel } from "../constants/lostFound";
 import { ROUTES } from "../routes/routes";
 import { sharedPostMessage } from "../routes/sharedPost";
-import { request } from "../services/api/api";
+import { requestPhoto } from "../services/api/photoResponse";
 import { communityBoardQuery, communityPageSize, readCommunityBoard } from "../services/communityBoard";
 import {
   useApp,
@@ -300,10 +300,7 @@ function Gallery({ kind, item, remove }) {
               kind === "community"
                 ? C.getCommunityPhoto(item.id, p.url, s)
                 : kind === "errands"
-                  ? request(p.url, undefined, {
-                      responseType: "blob",
-                      signal: s,
-                    })
+                  ? requestPhoto(p.url, undefined, s)
                   : L.getLostPhoto(item.id, p.id, undefined, s)
             }
           />

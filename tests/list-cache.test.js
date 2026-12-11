@@ -5,6 +5,64 @@ import { ListCache } from "../src/services/listCache.js";
 const turn = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => Promise.withResolvers();
 
+test("a prepared read hands off its response or error without repeating the request", async () => {
+  const store = new ListCache();
+  const denied = Object.assign(new Error("denied"), { status: 403 });
+  const cancel = store.prepare("community", "page", async () => { throw denied; });
+  await turn();
+  assert.deepEqual(store.snapshot("page"), { error: denied });
+  let reads = 0;
+  store.watch("community", "page", async () => {
+    reads++;
+    return ["fresh"];
+  }, () => {});
+  cancel();
+  assert.equal(reads, 0);
+  assert.deepEqual(store.snapshot("page"), { error: denied });
+  await store.retry("page");
+  assert.equal(reads, 1);
+  assert.deepEqual(store.snapshot("page"), { data: ["fresh"] });
+});
+
+test("canceling a prepared navigation discards completed and late data", async () => {
+  const store = new ListCache();
+  const done = store.prepare("community", "complete", async () => ["unseen"]);
+  await turn();
+  done();
+  assert.deepEqual(store.snapshot("complete"), { busy: true });
+
+  const response = deferred();
+  let signal;
+  const cancel = store.prepare("community", "pending", s => {
+    signal = s;
+    return response.promise;
+  });
+  cancel();
+  assert.equal(signal.aborted, true);
+  response.resolve(["late"]);
+  await turn();
+  assert.deepEqual(store.snapshot("pending"), { busy: true });
+});
+
+test("a write invalidates a prepared community read through the same list cache", async () => {
+  const store = new ListCache();
+  const old = deferred();
+  let oldSignal, reads = 0;
+  const cancel = store.prepare("community", "page", signal => {
+    if (++reads > 1) return ["after write"];
+    oldSignal = signal;
+    return old.promise;
+  });
+  store.invalidate("community");
+  store.watch("community", "page", () => assert.fail("extra request"), () => {});
+  await turn();
+  assert.equal(oldSignal.aborted, true);
+  old.resolve(["before write"]);
+  await turn();
+  cancel();
+  assert.deepEqual(store.snapshot("page"), { data: ["after write"] });
+});
+
 test("an active list reloads after a write; an aborted read resolving last cannot replace it", async () => {
   const store = new ListCache();
   const old = deferred(), latest = deferred();

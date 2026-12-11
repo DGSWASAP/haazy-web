@@ -12,10 +12,10 @@ import { currentListCache, watchListSession } from "../services/listCache.js";
 
 export const Context = React.createContext(null);
 export const useApp = () => useContext(Context);
-export function go(path, replace = false) {
+export function go(path, replace = false, fromLink = false) {
   if (!path.startsWith("/") || path.startsWith("//")) return;
   history[replace ? "replaceState" : "pushState"]({}, "", path);
-  window.dispatchEvent(new Event("popstate"));
+  window.dispatchEvent(new CustomEvent("popstate", { detail: { fromLink } }));
 }
 export function Link({ to, children, ...other }) {
   return (
@@ -32,7 +32,7 @@ export function Link({ to, children, ...other }) {
           !e.altKey
         ) {
           e.preventDefault();
-          go(to);
+          go(to, false, true);
         }
       }}
     >

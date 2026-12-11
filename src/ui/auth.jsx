@@ -5,6 +5,7 @@ import { Form, Field, Action, Link, go } from "./common";
 
 const googleLoadError = "Google 인증 화면을 열 수 없습니다.";
 const googleButtonUrl = "https://accounts.google.com/gsi/button";
+const googleButtonSelector = `iframe[src="${googleButtonUrl}"],iframe[src^="${googleButtonUrl}?"]`;
 let googleSdk, initializedClientId;
 let nextButtonId = 0;
 const googleCredentials = new Map();
@@ -43,7 +44,19 @@ function loadGoogleSdk() {
   return googleSdk;
 }
 
-export function Google({ onCredential }) {
+function hasVisibleButtonBox(frame, container) {
+  const box = frame.getBoundingClientRect();
+  const slot = container.getBoundingClientRect();
+  if (Math.min(box.right, slot.right) - Math.max(box.left, slot.left) < 32 ||
+      Math.min(box.bottom, slot.bottom) - Math.max(box.top, slot.top) < 24) return false;
+  for (let el = frame; el !== container; el = el.parentElement) {
+    const style = getComputedStyle(el);
+    if (style.visibility !== "visible" || Number(style.opacity) === 0) return false;
+  }
+  return true;
+}
+
+export function Google({ onCredential, emailAlternative = false }) {
   const node = useRef(null),
     cb = useRef(onCredential),
     [phase, setPhase] = useState("loading"),
@@ -55,21 +68,47 @@ export function Google({ onCredential }) {
     const { signal } = controller;
     const container = node.current;
     const state = `haazy-google-${++nextButtonId}`;
-    let observer, renderedWidth, submitting = false;
-    container.addEventListener("load", ({ target }) => {
-      if (target instanceof HTMLIFrameElement &&
-          (target.src === googleButtonUrl || target.src.startsWith(`${googleButtonUrl}?`))) {
-        target.dataset.googleButtonLoaded = "";
-      }
-    }, { capture: true, signal });
+    let observer, frameObserver, deadline, renderedWidth, submitting = false;
+    const loaded = new WeakSet();
+    function stopWatching() {
+      clearTimeout(deadline);
+      observer?.disconnect();
+      frameObserver?.disconnect();
+    }
     const fail = (error) => {
       if (signal.aborted) return;
-      observer?.disconnect();
+      controller.abort();
+      stopWatching();
       googleCredentials.delete(state);
       container.replaceChildren();
       setMessage(error.message || googleLoadError);
       setPhase("error");
     };
+
+    // A cross-origin frame's load event also fires for some error pages.
+    // Check the visible box and keep manual recovery available even after load.
+    function checkFrame() {
+      if (signal.aborted) return;
+      const frame = container.querySelector(googleButtonSelector);
+      const ready = frame && loaded.has(frame) && hasVisibleButtonBox(frame, container);
+      setPhase(ready ? "ready" : "loading");
+      if (ready) {
+        clearTimeout(deadline);
+        deadline = undefined;
+      } else {
+        deadline ??= setTimeout(() => fail(Error("Google 버튼을 표시할 수 없습니다.")), 15000);
+      }
+    }
+    container.addEventListener("load", ({ target }) => {
+      if (target instanceof HTMLIFrameElement && target.matches(googleButtonSelector)) {
+        loaded.add(target);
+        observer?.observe(target);
+        checkFrame();
+      }
+    }, { capture: true, signal });
+
+    container.addEventListener("transitionend", checkFrame, { signal });
+    container.addEventListener("animationend", checkFrame, { signal });
 
     (async () => {
       const config = await Auth.getGoogleConfig(signal);
@@ -118,19 +157,27 @@ export function Google({ onCredential }) {
             state,
           });
           renderedWidth = width;
-          setPhase("ready");
+          checkFrame();
         } catch (error) {
           fail(error);
         }
       };
-      observer = new ResizeObserver(render);
+      frameObserver = new MutationObserver(checkFrame);
+      frameObserver.observe(container, {
+        childList: true, subtree: true, attributes: true,
+        attributeFilter: ["style", "class", "hidden", "width", "height"],
+      });
+      observer = new ResizeObserver(() => {
+        render();
+        checkFrame();
+      });
       observer.observe(container);
       render();
     })().catch(fail);
 
     return () => {
       controller.abort();
-      observer?.disconnect();
+      stopWatching();
       googleCredentials.delete(state);
       container.replaceChildren();
     };
@@ -144,13 +191,23 @@ export function Google({ onCredential }) {
 
   return (
     <div className="google-signin">
-      {phase === "loading" && <p role="status">Google 로그인 준비 중…</p>}
-      <div className="google-signin-mount" ref={node} />
+      <div className="google-signin-slot" hidden={phase === "error"}>
+        <div className="google-signin-mount" inert={phase !== "ready"} ref={node} />
+        {phase === "loading" && <p role="status">Google 로그인 준비 중…</p>}
+      </div>
       {message && <p className="error" role="alert">{message}</p>}
       {phase === "error" && (
-        <button type="button" onClick={retry}>
-          다시 시도
-        </button>
+        <>
+          {emailAlternative && <p>위의 이메일과 비밀번호로 로그인할 수 있습니다.</p>}
+          <button type="button" onClick={retry}>다시 시도</button>
+        </>
+      )}
+      {phase === "ready" && (
+        <details className="google-signin-help">
+          <summary>Google 버튼이 보이지 않거나 작동하지 않나요?</summary>
+          {emailAlternative && <p>위의 이메일과 비밀번호로 로그인할 수 있습니다.</p>}
+          <button type="button" onClick={retry}>다시 시도</button>
+        </details>
       )}
     </div>
   );
@@ -333,6 +390,7 @@ export function AuthPage({ route, logoutWarning }) {
               </small>
             )}
             <Google
+              emailAlternative
               key={route}
               onCredential={async (t, s) => {
                 await Auth.googleLogin(t, s);

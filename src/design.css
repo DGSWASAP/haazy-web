@@ -532,24 +532,46 @@ a.primary:hover {
   min-height: 40px;
   min-width: 0;
 }
-.google-signin-mount iframe[data-google-button-loaded] {
-  display: block;
-  width: 100%;
+.google-signin-slot {
+  position: relative;
   max-width: 400px;
-  height: 44px;
 }
-/* GIS renders a text button while its iframe is loading. If it remains
-   visible, hide only that sibling once the Google button frame loads. */
-:is(.google-signin-mount, .google-signin-mount *):has(> iframe[data-google-button-loaded])
-  > :is(button, [role="button"], div:has(button, [role="button"])):not(:has(iframe)) {
+.google-signin-mount {
+  min-width: 0;
+  height: 44px;
+  overflow: hidden;
+}
+.google-signin-mount[inert] {
+  opacity: 0;
+}
+/* Only the official iframe is interactive. The inline GIS preview can
+   otherwise paint its text and gradient before its stylesheet arrives. */
+.google-signin-mount :not(iframe):not(:has(iframe)) {
   display: none;
 }
-.google-signin > [role="status"] {
+/* Give unsized frames the requested slot width if GIS inline sizing is blocked. */
+:where(.google-signin-mount iframe:not([width])) {
+  width: 100%;
+}
+.google-signin-mount iframe {
+  max-width: 100%;
+  max-height: 44px;
+}
+.google-signin-slot > [role="status"] {
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
-  min-height: 40px;
+  margin: 0;
   font-size: 14px;
   color: var(--muted);
+}
+.google-signin-help {
+  margin-top: 4px;
+  font-size: 13px;
+}
+.google-signin-help summary {
+  cursor: pointer;
 }
 .joinline {
   text-align: center;

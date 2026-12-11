@@ -34,6 +34,9 @@ MOCK_SDK = """
         '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><defs>' +
         '<linearGradient id="g"><stop stop-color="blue"/></linearGradient></defs>' +
         '<rect width="16" height="16" fill="url(#g)"/></svg>');
+      mockLogo.width = 240;
+      mockLogo.height = 240;
+      preview.prepend(mockLogo);
       const frame = document.createElement('iframe');
       frame.title = '모의 Google 계정 선택';
       frame.setAttribute('frameborder', '0');
@@ -95,7 +98,8 @@ def probe(browser, width, height, output=OUTPUT, override_csp=None, click=False)
         response = page.goto(BASE + "/login", wait_until="domcontentloaded")
     assert response.headers[HEADER.lower()] == headers[HEADER]
     preview = page.locator("#gis-preview")
-    expect(preview).to_be_visible()
+    expect(preview).to_be_hidden()
+    expect(page.get_by_role("status")).to_have_text("Google 로그인 준비 중…")
     expect(page.get_by_label("학교 이메일")).to_be_visible()
     expect(page.get_by_role("button", name="로그인", exact=True)).to_be_enabled()
 
@@ -140,7 +144,7 @@ def probe(browser, width, height, output=OUTPUT, override_csp=None, click=False)
 if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN", "/usr/bin/chromium"))
-        for width, height in ((320, 568), (390, 844), (1440, 960)):
+        for width, height in ((320, 568), (390, 844), (768, 800), (1440, 960)):
             observed = probe(browser, width, height, click=True)
             assert observed["logo_width"] == 16, observed
             assert observed["violations"] == ["style-src-attr"], observed

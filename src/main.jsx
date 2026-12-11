@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { lazy, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   House,
@@ -27,12 +27,17 @@ import { getSession, subscribeSession } from "./services/session";
 import { Context, Link, go, useData, Result, Action } from "./ui/common";
 import { Home } from "./ui/home";
 import { AuthPage } from "./ui/auth";
-import { Explore } from "./ui/explore";
-import { Boards } from "./ui/boards";
-import { ChatPages } from "./ui/chat";
-import { Account, AdminPages, GuidesPage } from "./ui/account";
+import { RouteContent } from "./ui/routeContent";
 import "./style.css";
 import "./design.css";
+
+const Explore = lazy(() => import("./ui/explore").then(({ Explore }) => ({ default: Explore })));
+const Boards = lazy(() => import("./ui/boards").then(({ Boards }) => ({ default: Boards })));
+const ChatPages = lazy(() => import("./ui/chat").then(({ ChatPages }) => ({ default: ChatPages })));
+const AdminPages = lazy(() => import("./ui/admin").then(({ AdminPages }) => ({ default: AdminPages })));
+const Account = lazy(() => import("./ui/account").then(({ Account }) => ({ default: Account })));
+const GuidesPage = lazy(() => import("./ui/account").then(({ GuidesPage }) => ({ default: GuidesPage })));
+
 const nav = [
   ["/", "홈", House],
   ["/explore", "전체보기", Compass],
@@ -249,7 +254,7 @@ function Layout({ user, route, onProfile }) {
             </div>
           </header>
           <main data-page={key} id="main" tabIndex="-1" key={route}>
-            {content}
+            {key === "home" ? content : <RouteContent>{content}</RouteContent>}
           </main>
           <nav className="dock" aria-label="빠른 이동">
             {links([
@@ -297,7 +302,7 @@ function Main() {
     return route.split("?")[0] === "/guides" ? (
       <div className="publicpage">
         <Link to="/login">로그인</Link>
-        <GuidesPage />
+        <RouteContent><GuidesPage /></RouteContent>
       </div>
     ) : (
       <AuthPage route={route} />

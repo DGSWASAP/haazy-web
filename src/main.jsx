@@ -23,7 +23,7 @@ import {
   Send,
 } from "lucide-react";
 import { Auth, Me, Inbox } from "./data";
-import { getSession, subscribeSession } from "./services/session";
+import { getSession, getSessionRevision, subscribeSession } from "./services/session";
 import { prepareCommunityBoard } from "./services/communityBoard";
 import { prepareChatPage } from "./services/initialChatPage";
 import { Context, Link, go, useData, Result, Action } from "./ui/common";
@@ -57,7 +57,7 @@ const personal = [
   ["/me", "마이페이지", UserRound],
   ["/settings", "설정", Settings],
 ];
-function Layout({ user, route, onProfile }) {
+function Layout({ user, route, onProfile, onLogout }) {
   const [open, setOpen] = useState(false),
     [notice, announce] = useState(""),
     [tick, bump] = useState(0);
@@ -144,10 +144,6 @@ function Layout({ user, route, onProfile }) {
       document.querySelector(".menubtn")?.focus({ preventScroll: true });
     };
   }, [open]);
-  const logout = async () => {
-    await Auth.logoutCurrentSession();
-    go("/login", true);
-  };
   let content;
   if (key === "home") content = <Home />;
   else if (key === "explore") content = <Explore />;
@@ -216,7 +212,7 @@ function Layout({ user, route, onProfile }) {
             <Link to="/guides">
               <BookOpen size={17} /> 이용 안내
             </Link>
-            <Action fn={logout}>
+            <Action fn={onLogout}>
               로그아웃 <LogOut size={15} />
             </Action>
           </div>
@@ -286,7 +282,8 @@ function Layout({ user, route, onProfile }) {
 function Main() {
   const [token, setToken] = useState(() => getSession()?.accessToken),
     [route, setRoute] = useState(location.pathname + location.search),
-    [profileRev, refresh] = useState(0);
+    [profileRev, refresh] = useState(0),
+    [logoutWarning, setLogoutWarning] = useState(false);
   useEffect(() => {
     let currentRoute = location.pathname + location.search;
     let cancelEntry;
@@ -312,6 +309,7 @@ function Main() {
     const unsub = subscribeSession((t) => {
       cancelEntry?.();
       cancelEntry = undefined;
+      setLogoutWarning(false);
       setToken(t);
     });
     return () => {
@@ -327,6 +325,13 @@ function Main() {
     (s) => (token ? Me.getMyProfile(token, s) : null),
     [token, profileRev],
   );
+  const logout = async () => {
+    const pending = Auth.logoutCurrentSession(token);
+    if (!pending) return;
+    go("/login", true);
+    const { revision, remoteConfirmed } = await pending;
+    if (!remoteConfirmed && revision === getSessionRevision()) setLogoutWarning(true);
+  };
   if (!token)
     return route.split("?")[0] === "/guides" ? (
       <div className="publicpage">
@@ -334,7 +339,7 @@ function Main() {
         <RouteContent><GuidesPage /></RouteContent>
       </div>
     ) : (
-      <AuthPage route={route} />
+      <AuthPage route={route} logoutWarning={logoutWarning} />
     );
   return (
     <Result state={profile}>
@@ -344,6 +349,7 @@ function Main() {
             key={token}
             route={route}
             user={user}
+            onLogout={logout}
             onProfile={() => refresh((x) => x + 1)}
           />
         ) : null

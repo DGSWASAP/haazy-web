@@ -160,6 +160,15 @@ export function AuthPage({ route, logoutWarning }) {
     [step, setStep] = useState(0),
     [email, setEmail] = useState(""),
     [proof, setProof] = useState(null);
+  const emailRequest = useRef(null);
+  useEffect(() => () => emailRequest.current?.abort(), [route]);
+
+  async function loginWithEmail(email, password) {
+    emailRequest.current?.abort();
+    const controller = new AbortController();
+    emailRequest.current = controller;
+    if (await Auth.login(email, password, controller.signal)) next();
+  }
   const next = () => {
     if (["/", "/login", "/signup"].includes(location.pathname)) go("/", true);
   };
@@ -307,10 +316,7 @@ export function AuthPage({ route, logoutWarning }) {
           <>
             <Form
               label="로그인"
-              onSave={async (d) => {
-                await Auth.login(d.email, d.password);
-                next();
-              }}
+              onSave={(d) => loginWithEmail(d.email, d.password)}
             >
               <Field
                 name="email"
@@ -335,8 +341,7 @@ export function AuthPage({ route, logoutWarning }) {
             <Google
               key={route}
               onCredential={async (t, s) => {
-                await Auth.googleLogin(t, s);
-                if (!s.aborted) next();
+                if (await Auth.googleLogin(t, s)) next();
               }}
             />
             <p className="joinline">
@@ -349,11 +354,10 @@ export function AuthPage({ route, logoutWarning }) {
                   <Action
                     key={n}
                     fn={async () => {
-                      await Auth.login(
+                      await loginWithEmail(
                         i ? "admin@dgsw.hs.kr" : "demo@dgsw.hs.kr",
                         "demo-only",
                       );
-                      next();
                     }}
                   >
                     {n} 계정으로 둘러보기

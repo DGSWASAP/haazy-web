@@ -1,0 +1,119 @@
+name: Haazy 웹 자동 배포
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: haazy-web-${{ github.event_name == 'push' && 'production' || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 웹 테스트 및 빌드
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.24.0'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build:vercel
+      - name: 배포 파일 보관
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: haazy-vercel-output
+          path: .vercel/output
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    name: Vercel 운영 배포
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: haazy-web-production
+      url: https://haazy-web.vercel.app
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.24.0'
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: haazy-vercel-output
+          path: ${{ runner.temp }}/haazy-release/.vercel/output
+      - name: 배포 CLI 준비
+        run: npm install --prefix "$RUNNER_TEMP/haazy-vercel-cli" --ignore-scripts --no-audit --no-fund vercel@68.9.0
+      - name: 검증한 빌드 운영 배포
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: team_EhUkl0k9UI0K09uIAwrREVyb
+          VERCEL_PROJECT_ID: prj_oHtqMftSStFsU11J7PN3zySQZnND
+          VERCEL_TELEMETRY_DISABLED: '1'
+        run: |
+          if [[ -z "$VERCEL_TOKEN" ]]; then
+            echo "::error::haazy-web-production 환경에 VERCEL_TOKEN을 먼저 등록하세요."
+            exit 1
+          fi
+
+          is_current_main() {
+            local head_sha
+            head_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" || return 2
+            [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]] || return 2
+            [[ "$head_sha" == "$GITHUB_SHA" ]]
+          }
+
+          ensure_current_main() {
+            local result=0
+            is_current_main || result=$?
+            case "$result" in
+              0) ;;
+              1) echo "main에 더 새로운 변경이 있어 이 배포를 건너뜁니다."; exit 0 ;;
+              *) echo "::error::GitHub에서 main의 최신 커밋을 확인하지 못했습니다."; exit 1 ;;
+            esac
+          }
+
+          cli="$RUNNER_TEMP/haazy-vercel-cli/node_modules/.bin/vercel"
+          cd "$RUNNER_TEMP/haazy-release"
+          test -f .vercel/output/config.json
+          test -f .vercel/output/static/index.html
+          asset="$(grep -oE '/assets/index-[A-Za-z0-9_-]+\.js' .vercel/output/static/index.html | sort -u)"
+          [[ "$asset" =~ ^/assets/index-[[:alnum:]_-]+\.js$ ]]
+          test -f ".vercel/output/static$asset"
+
+          ensure_current_main
+          deployment_url="$("$cli" deploy --prebuilt --prod --yes --scope wjdals0314 --token "$VERCEL_TOKEN")"
+          if [[ ! "$deployment_url" =~ ^https://[a-z0-9-]+\.vercel\.app$ ]]; then
+            echo "::error::Vercel에서 운영 배포 주소를 확인하지 못했습니다."
+            exit 1
+          fi
+          printf "Vercel 배포: %s\n" "$deployment_url"
+
+          for attempt in {1..8}; do
+            if curl --fail --silent --show-error --max-time 10 \
+              "https://haazy-web.vercel.app/login?deploy=$GITHUB_SHA" \
+              -o "$RUNNER_TEMP/haazy-login.html" \
+              && grep -Fq -- "$asset" "$RUNNER_TEMP/haazy-login.html"; then
+              echo "운영 로그인 페이지에 새 빌드가 반영됐습니다."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::운영 주소에서 새 빌드를 확인하지 못했습니다. Vercel 배포 상태를 점검하세요."
+          exit 1

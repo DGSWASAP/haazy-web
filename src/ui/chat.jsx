@@ -274,8 +274,9 @@ function Members({ id }) {
                 icon={Users}
               />
             ))}
-            {!room.members.length &&
-              room.participants?.map((n) => <Row key={n} title={n} />)}
+            {!room.members.length && room.participantCount > 0 && (
+              <p>참여자 {room.participantCount}명 · 닉네임 정보 없음</p>
+            )}
             {room.canInvite && <Invite id={id} />}
             <Action
               ask="채팅방에서 나갈까요?"

@@ -57,7 +57,9 @@ function toConversation(raw) {
     ...(typeof raw.canInvite === "boolean" ? { canInvite: raw.canInvite } : {}),
     contextId: raw.contextId == null ? null : roomId(raw.contextId),
     name: raw.name || "채팅방",
-    participants: raw.participants == null ? null : [...raw.participants],
+    // Legacy identifiers may be email addresses. The UI only needs a count
+    // when an older response doesn't include displayable member profiles.
+    participantCount: raw.members?.length || raw.participants?.length || 0,
     createdAt: timestamp(raw.createdAt),
     avatar: null,
     lastMessage: raw.lastMessage

@@ -1,5 +1,5 @@
 import { API_ENDPOINTS } from "../../../constants/api";
-import { saveSession } from "../../session";
+import { getSessionRevision, saveSession } from "../../session";
 import { request, retryPreviousSessionLogouts } from "../api";
 export { logoutCurrentSession } from "../api";
 
@@ -22,9 +22,22 @@ export function normalizeAccessToken(value) {
   return token;
 }
 
+let latestLogin = 0;
+
 async function authenticate(path, body, signal) {
-  const response = await publicRequest(path, { method: "POST", body, signal });
   if (signal?.aborted) return null;
+  const attempt = ++latestLogin;
+  const revision = getSessionRevision();
+  const isCurrent = () =>
+    attempt === latestLogin && revision === getSessionRevision() && !signal?.aborted;
+  let response;
+  try {
+    response = await publicRequest(path, { method: "POST", body, signal });
+  } catch (error) {
+    if (!isCurrent()) return null;
+    throw error;
+  }
+  if (!isCurrent()) return null;
   const accessToken = normalizeAccessToken(response?.accessToken || "");
   if (!(await saveSession({ ...response, accessToken }, signal))) return null;
   retryPreviousSessionLogouts();

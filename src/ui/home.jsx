@@ -15,7 +15,7 @@ import {
   Play,
 } from "lucide-react";
 import { C, E, L, Me, Notices } from "../data";
-import { request } from "../services/api/api";
+import { requestPhoto } from "../services/api/photoResponse";
 import { getErrandStatusLabel } from "../constants/errands";
 import {
   Link,
@@ -112,9 +112,7 @@ export function ErrandCard({ item, compact = false, board = false }) {
         <ItemPicture
           kind={board ? "errand" : undefined}
           url={photo?.url}
-          load={(signal) =>
-            request(photo.url, undefined, { responseType: "blob", signal })
-          }
+          load={(signal) => requestPhoto(photo.url, undefined, signal)}
         />
       </div>
       <div className="offerbody">

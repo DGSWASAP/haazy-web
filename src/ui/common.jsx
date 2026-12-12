@@ -8,7 +8,7 @@ import {
   ArrowUpRight,
   ImagePlus,
 } from "lucide-react";
-import { currentListCache, watchListSession } from "../services/listCache.js";
+import { currentListCache, listKey, watchListSession } from "../services/listCache.js";
 
 export const Context = React.createContext(null);
 export const useApp = () => useContext(Context);
@@ -93,7 +93,7 @@ export function useBoardView(defaults) {
 // Identity includes every server query parameter and the shape returned by load.
 export function useListData(domain, parameters, load) {
   const cache = useSyncExternalStore(watchListSession, currentListCache);
-  const key = JSON.stringify([domain, ...parameters]);
+  const key = listKey(domain, parameters);
   const subscribe = useCallback(notify => cache.watch(domain, key, load, notify), [cache, domain, key]);
   const state = useSyncExternalStore(subscribe, () => cache.snapshot(key));
   return { ...state, reload: () => cache.retry(key) };

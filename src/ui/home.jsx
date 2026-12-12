@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { matchesBoardText } from "../services/boardSearch";
 import {
   ArrowLeft,
   ArrowRight,
@@ -361,12 +362,10 @@ export function Home() {
   // The mobile sections stack. Wait for the preceding placeholders to settle
   // before testing where an image falls relative to the viewport.
   const communityPositionReady = !errands.busy && !lost.busy;
-  const matches = (x) =>
-    [x.title, x.body, x.location, x.name].some((v) =>
-      v?.toLowerCase().includes(search.trim().toLowerCase()),
-    );
+  const matches = (x) => matchesBoardText(x, search);
   const available = (d) =>
-    d.content.filter((x) => x.status === "MATCHING" && matches(x)).slice(0, 3);
+    d.content.filter((x) => (x.workflowStatus || x.status) === "MATCHING" && matches(x)).slice(0, 3);
+  const noResults = search.trim() ? "검색 결과가 없어요." : undefined;
   return (
     <div className="homeview">
       <header className="homeheading">
@@ -393,27 +392,15 @@ export function Home() {
                 available(d).length ? (
                   <FeaturedErrands items={available(d)} />
                 ) : (
-                  <Empty>모집 중인 심부름이 없어요.</Empty>
+                  <Empty>{noResults ?? "모집 중인 심부름이 없어요."}</Empty>
                 )
               }
             </Result>
           </Section>
-          <Section title="모집중인 심부름" to="/errands">
+          <Section title="모집 중인 심부름" to="/errands">
             <Result state={errands}>
               {(d) => {
-                const items = d.content
-                  .filter(
-                    (x) =>
-                      [
-                        "MATCHING",
-                        "MATCHED",
-                        "IN_PROGRESS",
-                        "COMPLETION_PENDING",
-                        "CANCELLATION_PENDING",
-                        "UNDER_REVIEW",
-                      ].includes(x.status) && matches(x),
-                  )
-                  .slice(0, 3);
+                const items = available(d);
                 return items.length ? (
                   <div className="offerlist">
                     {items.map((x) => (
@@ -421,7 +408,7 @@ export function Home() {
                     ))}
                   </div>
                 ) : (
-                  <Empty />
+                  <Empty>{noResults}</Empty>
                 );
               }}
             </Result>
@@ -443,7 +430,7 @@ export function Home() {
                     ))}
                   </div>
                 ) : (
-                  <Empty />
+                  <Empty>{noResults}</Empty>
                 );
               }}
             </Result>
@@ -460,7 +447,7 @@ export function Home() {
                         <PostRow key={p.id} p={p} deferPhoto layoutReady={communityPositionReady} />
                       ))
                   ) : (
-                    <Empty />
+                    <Empty>{noResults}</Empty>
                   )
                 }
               </Result>

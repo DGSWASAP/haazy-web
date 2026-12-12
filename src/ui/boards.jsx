@@ -48,6 +48,7 @@ import {
   fmt,
   date,
 } from "./common";
+import { matchesBoardText, readErrandPage } from "../services/boardSearch";
 import { ErrandCard, PostRow } from "./home";
 import { FoundCard } from "./explore";
 import { Workflow } from "./workflow";
@@ -85,15 +86,16 @@ export function Boards({ parts: [kind, id, op] }) {
 function BoardList({ kind }) {
   const [{page, q, type}, update] = useBoardView({page:0, q:"", type:""});
   const size = communityPageSize;
-  const query = kind === "community" ? communityBoardQuery(page) : ["board", page, size, kind === "errands" ? q : ""];
+  const query = kind === "community" ? communityBoardQuery(page)
+    : kind === "lost" ? ["items"] : ["board", page, size, q];
   const state = useListData(kind, query,
     async (s) => {
       if (kind === "community") return readCommunityBoard(page, s);
       if (kind === "errands") {
-        const d = await E.listErrands({ page, size, keyword: q }, undefined, s);
+        const d = await readErrandPage(page, size, q, s);
         return { items: d.content, more: page + 1 < d.totalPages };
       }
-      return { items: await L.listLostItems(undefined, s), more: false };
+      return L.listLostItems(undefined, s);
     },
   );
   return (
@@ -110,7 +112,7 @@ function BoardList({ kind }) {
         <SearchBox
           value={q}
           onChange={(v) => {
-            update({page:0, q:v});
+            update({page: kind === "community" ? page : 0, q:v});
           }}
           placeholder={
             kind === "community"
@@ -131,14 +133,10 @@ function BoardList({ kind }) {
         )}
       </div>
       <Result state={state}>
-        {({ items, more }) => {
+        {(data) => {
+          const { items, more } = kind === "lost" ? { items: data, more: false } : data;
           const rows = items.filter(
-            (x) =>
-              (!type || x.type === type) &&
-              (kind === "errands" ||
-                [x.title, x.body, x.location, x.name].some((v) =>
-                  v?.includes(q),
-                )),
+            (x) => (!type || x.type === type) && (kind === "errands" || matchesBoardText(x, q)),
           );
           return (
             <>
@@ -159,7 +157,7 @@ function BoardList({ kind }) {
                   )}
                 </div>
               ) : (
-                <Empty />
+                <Empty>{q.trim() || type ? "검색 결과가 없어요." : undefined}</Empty>
               )}
               <Pager page={page} set={page => update({page})} more={more} />
             </>

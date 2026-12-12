@@ -41,8 +41,11 @@ MOCK_SDK = """
         // Reproduce the inline style restriction separately from the logo CSP.
         preview.setAttribute('style', 'display: none');
         frame.setAttribute('style', `width: ${width}px; height: 44px`);
+        // The production frame has 10px gutters and a negative inline margin.
+        frame.style.width = (Number(width) + 20) + 'px';
+        frame.style.marginInline = '-10px';
       });
-      frame.src = 'https://accounts.google.com/gsi/button?state=' + encodeURIComponent(state);
+      frame.src = 'https://accounts.google.com/gsi/button?state=' + encodeURIComponent(state) + '&width=' + width;
       wrapper.append(preview, frame);
       node.append(wrapper);
     }
@@ -80,6 +83,11 @@ def probe(browser, width, height, output=OUTPUT, override_csp=None, click=False)
             return route.fulfill(path=output / "static/index.html", content_type="text/html", headers=headers)
         if request.url == BASE + "/auth/user/google-config":
             return route.fulfill(json={"clientId": "synthetic.apps.googleusercontent.com"})
+        if request.url == BASE + "/api/info/public":
+            return route.fulfill(json={
+                key: {"status": "CONFIGURED", "url": f"https://docs.example.test/{key}"}
+                for key in ("terms", "privacy")
+            })
         if request.url == LOGIN_REQUEST:
             return route.fulfill(status=400, json={"message": "모의 인증 응답"})
         if request.url.startswith((BASE + "/assets/", BASE + "/brand/")):
@@ -100,8 +108,14 @@ def probe(browser, width, height, output=OUTPUT, override_csp=None, click=False)
     expect(page.get_by_role("button", name="로그인", exact=True)).to_be_enabled()
 
     route = frames.pop()
-    state = json.dumps(parse_qs(urlsplit(route.request.url).query)["state"][0])
+    query = parse_qs(urlsplit(route.request.url).query)
+    state = json.dumps(query["state"][0])
+    requested_width = int(query["width"][0])
     route.fulfill(content_type="text/html; charset=utf-8", body=f"""
+      <style>
+        body {{ margin: 2px 10px }}
+        button {{ width: {requested_width}px; height: 40px; box-sizing: border-box; border-radius: 20px }}
+      </style>
       <button>Google 계정으로 계속</button>
       <script>
         document.querySelector('button').addEventListener('click', () =>
@@ -123,14 +137,41 @@ def probe(browser, width, height, output=OUTPUT, override_csp=None, click=False)
 
     box = frame.bounding_box()
     form = page.locator(".authform").bounding_box()
+    pill = button.bounding_box()
+    def right(rect):
+        return rect["x"] + rect["width"]
+    legal = page.get_by_role("link", name="이용약관 · 개인정보처리방침")
+    legal.scroll_into_view_if_needed()
+    assert legal.get_attribute("href") == "/guides"
+    for label in ("이용약관", "개인정보처리방침"):
+        assert legal.get_by_text(label, exact=True).evaluate("""span => {
+          const r = span.getBoundingClientRect();
+          return document.elementFromPoint(r.x + r.width/2, r.y + r.height/2) === span;
+        }""")
+    assert legal.evaluate("""link => {
+      const [terms, privacy] = link.querySelectorAll('span');
+      const left = terms.getBoundingClientRect(), right = privacy.getBoundingClientRect();
+      const y = left.y + left.height/2;
+      return [left.left - 2, (left.right + right.left)/2, right.right + 2].every(
+        x => !document.elementFromPoint(x, y)?.closest('a'));
+    }""")
     observations = {
         "duplicate": preview.is_visible(),
         "logo_width": page.evaluate("mockLogo.naturalWidth"),
         "violations": sorted(set(page.evaluate("policyViolations"))),
         "frame_size": (box["width"], box["height"]),
-        "frame_fits_form": form["x"] <= box["x"] and box["x"] + box["width"] <= form["x"] + form["width"],
+        "button_fits_frame": box["x"] <= pill["x"] and right(pill) <= right(box),
+        "button_fits_form": abs(form["x"] - pill["x"]) < 1 and abs(right(form) - right(pill)) < 1,
         "page_overflow": page.evaluate("document.documentElement.scrollWidth > innerWidth"),
     }
+    page.get_by_role("link", name="회원가입", exact=True).focus()
+    page.keyboard.press("Tab")
+    expect(legal).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(page).to_have_url(BASE + "/guides")
+    for key, label in [("terms", "이용약관"), ("privacy", "개인정보처리방침")]:
+        document_link = page.locator(".row").filter(has_text=label).get_by_role("link")
+        expect(document_link).to_have_attribute("href", f"https://docs.example.test/{key}")
     assert not frames
     assert not unexpected
     context.close()
@@ -140,11 +181,12 @@ def probe(browser, width, height, output=OUTPUT, override_csp=None, click=False)
 if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN", "/usr/bin/chromium"))
-        for width, height in ((320, 568), (390, 844), (1440, 960)):
+        for width, height in ((320, 568), (390, 844), (550, 800), (768, 800), (1024, 800), (1440, 960)):
             observed = probe(browser, width, height, click=True)
             assert observed["logo_width"] == 16, observed
             assert observed["violations"] == ["style-src-attr"], observed
             assert observed["frame_size"][1] == 44, observed
-            assert observed["frame_fits_form"] and not observed["page_overflow"], observed
+            assert observed["button_fits_frame"] and observed["button_fits_form"], observed
+            assert not observed["page_overflow"], observed
             print(f"PASS {width}px: {observed}", flush=True)
         browser.close()

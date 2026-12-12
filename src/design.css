@@ -534,8 +534,8 @@ a.primary:hover {
 }
 .google-signin-mount iframe[data-google-button-loaded] {
   display: block;
-  width: 100%;
-  max-width: 400px;
+  /* Fallback only: GIS supplies an inline width that includes its own gutters. */
+  width: min(100%, 400px);
   height: 44px;
 }
 /* GIS renders a text button while its iframe is loading. If it remains
@@ -561,9 +561,14 @@ a.primary:hover {
   margin-left: 4px;
 }
 .authlegal {
+  justify-self: center;
+  pointer-events: none;
   font-size: 12px;
   text-align: center;
   color: var(--muted);
+}
+.authlegal > span {
+  pointer-events: auto;
 }
 .demologin {
   display: block;
@@ -821,9 +826,6 @@ a.primary:hover {
   }
   .authform .form .primary {
     margin-top: 13px;
-  }
-  .authlegal {
-    justify-self: center;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -691,16 +691,22 @@ function TicketDetail({ id, report, admin, base }) {
                 <Field
                   label="처리 상태"
                   name="status"
-                  options={Object.entries(
+                  value={x.status === "PENDING" ? "" : x.status}
+                  options={
                     report
-                      ? { RESOLVED: "해결", DISMISSED: "기각" }
-                      : Member.INQUIRY_LABELS,
-                  )}
+                      ? [
+                          ...(x.status === "PENDING" ? [["", "처리 상태 선택"]] : []),
+                          ["RESOLVED", "해결"],
+                          ["DISMISSED", "기각"],
+                        ]
+                      : Object.entries(Member.INQUIRY_LABELS)
+                  }
                 />
                 <Field
                   label={report ? "처리 메모" : "답변"}
                   name={report ? "resolutionNote" : "answer"}
                   type="textarea"
+                  maxLength={report ? 1000 : 5000}
                   value={report ? x.resolutionNote : x.answer}
                 />
               </Form>

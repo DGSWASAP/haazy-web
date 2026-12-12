@@ -152,6 +152,7 @@ export function Form({
   label = "저장",
   danger = false,
   disabled = false,
+  resetOnSuccess = false,
 }) {
   const t = useTask();
   return (
@@ -159,8 +160,13 @@ export function Form({
       className="form"
       onSubmit={(e) => {
         e.preventDefault();
-        const data = Object.fromEntries(new FormData(e.currentTarget));
-        t.run(() => onSave(data));
+        if (disabled) return;
+        const form = e.currentTarget;
+        const data = Object.fromEntries(new FormData(form));
+        t.run(async () => {
+          const saved = await onSave(data);
+          if (resetOnSuccess && saved !== false) form.reset();
+        });
       }}
     >
       <fieldset disabled={t.busy || disabled}>

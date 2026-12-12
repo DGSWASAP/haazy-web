@@ -1,10 +1,10 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ClipboardCheck, Flag, Megaphone, MessageSquare, UserRound } from "lucide-react";
 import { Admin, Reviews } from "../data";
 import { BASE_URL } from "../constants/api";
 import { submitCharge } from "../services/pointCharge";
 import { getSession } from "../services/session";
-import { Action, Extras, Field, Form, Link, Row, Title, fmt, useApp } from "./common";
+import { Action, Empty, Extras, Field, Form, Link, Row, Title, fmt, useApp } from "./common";
 import { Menu, PageList, Simple, Tickets } from "./account";
 import { Opinions } from "./workflow";
 
@@ -66,64 +66,77 @@ export function AdminPages({ parts: [_, kind, id] }) {
 }
 const grades = ["BRONZE", "SILVER", "GOLD", "VIP", "ADMIN"];
 function UsersAdmin() {
-  const [results, set] = useState([]),
+  const [results, setResults] = useState(null),
     [who, pick] = useState(null),
+    selection = useRef(null),
     { announce } = useApp();
+  useEffect(() => () => selection.current?.abort(), []);
+
+  // Only the latest search or selection may open a member's controls.
+  function beginSelection() {
+    selection.current?.abort();
+    selection.current = new AbortController();
+    pick(null);
+    return selection.current.signal;
+  }
+  async function read(load, apply) {
+    const signal = beginSelection();
+    try {
+      const value = await load(signal);
+      if (!signal.aborted) apply(value);
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    }
+  }
+  async function update(data) {
+    const { signal } = selection.current;
+    const original = results?.find((row) => row.id === String(who.id));
+    const saved = await Admin.updateUser(who.email, data);
+    if (original) {
+      setResults((rows) => rows?.map((row) =>
+        row === original ? { ...row, name: saved.name } : row,
+      ) ?? null);
+    }
+    if (signal.aborted) return;
+    pick(saved);
+    announce("회원 정보를 저장했어요.");
+  }
+  async function remove() {
+    const { signal } = selection.current;
+    await Admin.deleteUser(who.email);
+    setResults((rows) => rows?.filter((row) => row.id !== String(who.id)) ?? null);
+    if (!signal.aborted) pick(null);
+  }
   return (
     <Simple title="회원 · 포인트 관리" back="/admin">
       <Form
         label="회원 검색"
-        onSave={async (d) => {
-          set(await Admin.searchUsers(d.email));
-          pick(null);
+        onSave={(d) => {
+          setResults(null);
+          return read((signal) => Admin.searchUsers(d.email, undefined, signal), setResults);
         }}
       >
-        <Field name="email" label="이메일 검색어" minLength={2} />
+        <Field name="email" label="이메일 검색어" minLength={2} maxLength={254} />
       </Form>
-      {results.map((r) => (
+      {results?.length === 0 && <Empty>검색 결과가 없어요.</Empty>}
+      {results?.map((r) => (
         <Row key={r.id} title={r.name} meta={r.email}>
-          <Action fn={async () => pick(await Admin.getUser(r.email))}>
+          <Action fn={() => read((signal) => Admin.getUser(r.email, undefined, signal), pick)}>
             회원 선택
           </Action>
         </Row>
       ))}
-      {who && (
-        <div className="inset" key={who.id}>
-          <strong>{who.email}</strong>
-          <Form
-            onSave={async (d) => {
-              pick(await Admin.updateUser(who.email, d));
-              announce("회원 정보를 저장했어요.");
-            }}
-          >
-            <Field label="이름" name="name" value={who.name} />
-            <Field label="닉네임" name="nickname" value={who.nickname} />
-            <Field
-              label="등급"
-              name="grade"
-              options={grades}
-              value={who.grade}
-            />
-          </Form>
-          <Charge key={who.id} who={who} />
-          <Action
-            ask={"회원을 삭제할까요? " + who.email}
-            kind="danger"
-            fn={async () => {
-              await Admin.deleteUser(who.email);
-              pick(null);
-              set([]);
-            }}
-          >
-            회원 삭제
-          </Action>
-        </div>
-      )}
+      {who && <MemberControls key={who.id} who={who} update={update} remove={remove} />}
       <Extras title="회원 생성">
         <Form
           label="회원 생성"
+          resetOnSuccess
           onSave={async (d) => {
-            pick(await Admin.createUser(d));
+            const signal = beginSelection();
+            const created = await Admin.createUser(d);
+            if (signal.aborted) return;
+            setResults(null);
+            pick(created);
             announce("회원을 생성했어요.");
           }}
         >
@@ -142,7 +155,36 @@ function UsersAdmin() {
     </Simple>
   );
 }
-function Charge({ who }) {
+function MemberControls({ who, update, remove }) {
+  const [busy, setBusy] = useState(false);
+  async function run(task) {
+    setBusy(true);
+    try {
+      return await task();
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <fieldset className="inset" disabled={busy}>
+      <strong>{who.email}</strong>
+      <Form onSave={(data) => run(() => update(data))}>
+        <Field label="이름" name="name" value={who.name} />
+        <Field label="닉네임" name="nickname" value={who.nickname} />
+        <Field label="등급" name="grade" options={grades} value={who.grade} />
+      </Form>
+      <Charge who={who} run={run} />
+      <Action
+        ask={"회원을 삭제할까요? " + who.email}
+        kind="danger"
+        fn={() => run(remove)}
+      >
+        회원 삭제
+      </Action>
+    </fieldset>
+  );
+}
+function Charge({ who, run }) {
   const { user, announce } = useApp();
   const save = async (d) => {
     const amount = Number(d.amount),
@@ -155,7 +197,7 @@ function Charge({ who }) {
     )
       throw Error("충전 금액과 계정을 확인해주세요.");
     if (!confirm(who.nickname + "에게 " + fmt(amount) + " P를 충전할까요?"))
-      return;
+      return false;
     await submitCharge({
       origin: BASE_URL,
       admin: user.id,
@@ -169,10 +211,10 @@ function Charge({ who }) {
           snapshot.accessToken,
         ),
     });
-    announce("충전을 완료했어요.");
+    announce(who.nickname + "에게 " + fmt(amount) + " P 충전을 완료했어요.");
   };
   return (
-    <Form label="포인트 충전" onSave={save}>
+    <Form label="포인트 충전" onSave={(d) => run(() => save(d))} resetOnSuccess>
       <Field
         name="amount"
         label="충전 포인트"

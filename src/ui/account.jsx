@@ -129,11 +129,12 @@ function ProfileCard({ u, own = false }) {
     </section>
   );
 }
-export function PageList({ load, render, empty, extra }) {
+export function PageList({ load, render, empty, extra, keepOnReload = false }) {
   const [page, set] = useState(0),
     s = useData(
       (sig) => load({ page, size: 20 }, undefined, sig),
       [page, extra],
+      { keepOnReload },
     );
   return <PageRows s={s} page={page} set={set} render={render} empty={empty} />;
 }
@@ -144,7 +145,7 @@ function PageRows({s, page, set, render, empty}) {
         <div className="panel">
           {r.content.length ? (
             r.content.map((x) => (
-              <React.Fragment key={x.id ?? x.actionId ?? x.userId}>
+              <React.Fragment key={x.source ? x.source + "/" + x.id : x.id ?? x.actionId ?? x.userId}>
                 {render(x, s.reload)}
               </React.Fragment>
             ))
@@ -1022,6 +1023,7 @@ function InboxPage() {
       <Title title="알림함" />
       <PageList
         load={Inbox.listNotifications}
+        keepOnReload
         render={(x, reload) => (
           <InboxRow
             x={x}
@@ -1036,7 +1038,10 @@ function InboxPage() {
   );
 }
 function InboxRow({ x, reload }) {
-  const [show, set] = useState(false);
+  const [show, set] = useState(false),
+    [marked, setMarked] = useState(false),
+    { refreshInbox } = useApp();
+  const read = marked || !!x.readAt;
   const task = useTask();
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
@@ -1046,10 +1051,15 @@ function InboxRow({ x, reload }) {
       <span className="action"><button type="button" aria-busy={task.busy} onClick={() => task.run(async () => {
           if (invite && x.invitationStatus === "PENDING") {
             set(true);
-            if (!x.readAt) await Inbox.markNotificationRead(x);
+            if (!read) {
+              await Inbox.markNotificationRead(x);
+              if (!live.current) return;
+              setMarked(true);
+              refreshInbox();
+            }
             return;
           }
-          if (!x.readAt) await Inbox.markNotificationRead(x);
+          if (!read) await Inbox.markNotificationRead(x);
           if (!live.current) return;
           const url =
             x.type === "NOTICE"
@@ -1076,15 +1086,15 @@ function InboxRow({ x, reload }) {
           </b>
           <small>
             {invite ? "채팅 초대 · " : ""}
-            {date(x.createdAt)} · {x.readAt ? "읽음" : "읽지 않음"}
+            {date(x.createdAt)} · {read ? "읽음" : "읽지 않음"}
           </small>
         </span>
-      </button><Feedback task={task} /></span>
-      {show && <Invitation item={x} after={reload} close={() => set(false)} />}
+      </button>{!show && <Feedback task={task} />}</span>
+      {show && <Invitation item={x} readError={task.error} after={reload} close={() => set(false)} />}
     </div>
   );
 }
-function Invitation({ item: x, after, close }) {
+function Invitation({ item: x, readError, after, close }) {
   const dialog = useRef(null);
   const active = useRef(true);
   const decision = useTask();
@@ -1110,6 +1120,7 @@ function Invitation({ item: x, after, close }) {
   return (
     <dialog ref={dialog} className="invite-dialog" aria-label="채팅 초대" onCancel={(event) => { event.preventDefault(); close(); }}>
       <header><h2>채팅 초대</h2><button type="button" onClick={close}>닫기</button></header>
+      {readError && <p role="alert">읽음 표시를 저장하지 못했어요.</p>}
       <Result state={s}>{(v) => <div>
         <strong>{v.roomName}</strong>
         <p>{v.members.map((m) => m.nickname).join(", ")}</p>

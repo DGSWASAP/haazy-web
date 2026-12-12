@@ -57,6 +57,16 @@ const personal = [
   ["/me", "마이페이지", UserRound],
   ["/settings", "설정", Settings],
 ];
+function NewNotification({ until }) {
+  const [now, setNow] = useState(Date.now);
+  const deadline = Date.parse(until);
+  useEffect(() => {
+    if (!(deadline > now)) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(deadline - Date.now(), 2147483647));
+    return () => clearTimeout(timer);
+  }, [deadline, now]);
+  return deadline > now ? <i /> : null;
+}
 function revealTextarea({ target }) {
   // Native focus scrolling can reveal just the caret behind the bottom menu.
   if (!target.matches("textarea") || !matchMedia("(max-width: 900px)").matches) return;
@@ -71,6 +81,8 @@ function Layout({ user, route, onProfile, onLogout }) {
   const path = route.split("?")[0],
     parts = path.split("/").filter(Boolean),
     key = parts[0] || "home";
+  // The desktop chat rail stays mounted when only the selected room changes.
+  const pageKey = /^\/chats(?:\/\d+)?$/.test(path) ? "chats" : route;
   const inbox = useData(
     (s) => Inbox.listNotifications({ page: 0, size: 1 }, undefined, s),
     [tick, path],
@@ -252,7 +264,7 @@ function Layout({ user, route, onProfile, onLogout }) {
                 className="iconbtn bell"
               >
                 <Bell size={20} />
-                {Date.parse(inbox.data?.newUntil) > Date.now() && <i />}
+                {inbox.data?.newUntil && <NewNotification key={inbox.data.newUntil} until={inbox.data.newUntil} />}
               </Link>
               <Link
                 className="accountlink"
@@ -264,7 +276,7 @@ function Layout({ user, route, onProfile, onLogout }) {
               </Link>
             </div>
           </header>
-          <main data-page={key} id="main" tabIndex="-1" key={route} onFocus={revealTextarea}>
+          <main data-page={key} id="main" tabIndex="-1" key={pageKey} onFocus={revealTextarea}>
             {key === "home" ? content : <RouteContent>{content}</RouteContent>}
           </main>
           <nav className="dock" aria-label="빠른 이동">

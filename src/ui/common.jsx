@@ -8,7 +8,7 @@ import {
   ArrowUpRight,
   ImagePlus,
 } from "lucide-react";
-import { currentListCache, listKey, watchListSession } from "../services/listCache.js";
+import { currentListCache, isTemporaryReadError, listKey, watchListSession } from "../services/listCache.js";
 
 export const Context = React.createContext(null);
 export const useApp = () => useContext(Context);
@@ -52,24 +52,43 @@ export function Link({ to, children, onNavigate, ...other }) {
     </a>
   );
 }
-export function useData(load, deps = []) {
+export function useData(load, deps = [], { keepOnReload = false } = {}) {
   const [attempt, retry] = useState(0),
-    [state, set] = useState({ busy: true });
+    [state, set] = useState({ busy: true }),
+    previous = useRef(null);
   useEffect(() => {
     let active = true;
     const c = new AbortController();
-    set({ busy: true });
+    const saved = previous.current;
+    const same = keepOnReload && saved && saved.deps.length === deps.length &&
+      deps.every((value, i) => Object.is(value, saved.deps[i]));
+    if (!same) {
+      previous.current = null;
+      set({ busy: true });
+    }
     Promise.resolve()
       .then(() => load(c.signal))
       .then(
-        (data) => active && set({ data }),
-        (error) => active && set({ error }),
+        (data) => {
+          if (!active) return;
+          if (keepOnReload) previous.current = { data, deps };
+          set({ data });
+        },
+        (error) => {
+          if (!active) return;
+          if (same && isTemporaryReadError(error)) {
+            set({ data: saved.data, refreshError: error });
+          } else {
+            previous.current = null;
+            set({ error });
+          }
+        },
       );
     return () => {
       active = false;
       c.abort();
     };
-  }, [...deps, attempt]);
+  }, [...deps, attempt, keepOnReload]);
   return { ...state, reload: () => retry((x) => x + 1) };
 }
 // History carries only an opaque id. Search text and pagination stay in this login's memory.
@@ -113,11 +132,17 @@ export function Result({ state, children }) {
         <button onClick={state.reload}>다시 시도</button>
       </div>
     );
-  if (state.refreshError) return <>
-    <div role="status" className="actions"><small>최신 목록을 불러오지 못했어요.</small><button onClick={state.reload}>다시 시도</button></div>
-    {children(state.data)}
-  </>;
-  return children(state.data);
+  return (
+    <>
+      {state.refreshError && (
+        <div role="status" className="actions">
+          <small>최신 목록을 불러오지 못했어요.</small>
+          <button onClick={state.reload}>다시 시도</button>
+        </div>
+      )}
+      {children(state.data)}
+    </>
+  );
 }
 export function Empty({ children = "아직 등록된 항목이 없어요." }) {
   return (

@@ -3,6 +3,8 @@ import { subscribeSession } from "./session.js";
 const loading = Object.freeze({ busy: true });
 const freshMs = 3000;
 const capacity = 32;
+export const isTemporaryReadError = (error) =>
+  [0, 408, 429].includes(error.status) || error.status >= 500;
 export const listKey = (domain, parameters) => JSON.stringify([domain, ...parameters]);
 
 // One store per login. Only explicitly opted-in list projections enter this map.
@@ -96,7 +98,7 @@ export class ListCache {
       entry.updated = 0;
       if (error.status === 401 || error.status === 403) {
         this.invalidate(entry.domain, error);
-      } else if ("data" in entry.state && (error.status === 0 || error.status === 408 || error.status === 429 || error.status >= 500)) {
+      } else if ("data" in entry.state && isTemporaryReadError(error)) {
         this.publish(entry, { data: entry.state.data, refreshError: error });
       } else {
         this.publish(entry, { error });

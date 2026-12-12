@@ -76,33 +76,32 @@ function Rooms({ active }) {
         (!active && page === 0 ? takeChatPage(s) : undefined) ??
         Chat.fetchConversationPage({ page, size: chatPageSize, signal: s }),
       [page],
+      { keepOnReload: true },
     );
   const reload = useRef(state.reload);
   reload.current = state.reload;
-  const ids = state.data?.content?.map((r) => r.id).join(",");
-  const last = useRef("");
-  if (ids !== undefined) last.current = ids;
+  const ids = state.data?.content?.map((r) => r.id).sort().join(",") || "";
   useEffect(() => {
     let timer;
     const tick = () => {
       clearTimeout(timer);
       timer = setTimeout(() => reload.current(), 250);
     };
-    const live = watchChatRooms({
+    const live = ids && watchChatRooms({
       onUpdate: tick,
       onReady: () => {},
       onUnavailable: () => {},
     });
-    live.setRooms(last.current.split(",").filter(Boolean));
+    if (live) live.setRooms(ids.split(","));
     const poll = setInterval(() => {
       if (!document.hidden) tick();
     }, 10000);
     return () => {
-      live.close();
+      if (live) live.close();
       clearTimeout(timer);
       clearInterval(poll);
     };
-  }, [last.current]);
+  }, [ids]);
   return (
     <>
       <Title
@@ -147,7 +146,9 @@ function Rooms({ active }) {
                     )}
                   </Link>
                 ))}
-              {!r.content.some((x) => x.name.includes(q)) && <Empty />}
+              {!r.content.some((x) => x.name.includes(q)) && (
+                <Empty>{q ? "검색 결과가 없어요." : "참여 중인 대화방이 없어요."}</Empty>
+              )}
               <Pager page={page} set={setPage} more={r.hasNext} />
             </>
           )}

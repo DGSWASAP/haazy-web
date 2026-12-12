@@ -17,6 +17,7 @@ import { ROUTES } from "../routes/routes";
 import { sharedPostMessage } from "../routes/sharedPost";
 import { requestPhoto } from "../services/api/photoResponse";
 import { currentListCache } from "../services/listCache";
+import { roomOptions } from "../services/chatLabels";
 import { communityBoardQuery, communityPageSize, readCommunityBoard } from "../services/communityBoard";
 import {
   useApp,
@@ -354,12 +355,13 @@ function Share({ kind, item }) {
 function SharePicker({ kind, item }) {
   const rooms = useData((s) => Chat.fetchConversations({ signal: s })),
     key = useRequestKey(),
+    sharing = useRequestScope(),
     { announce } = useApp();
   return (
     <div className="inset">
       <Action
         fn={async () => {
-          await navigator.clipboard.writeText(location.href);
+          await navigator.clipboard.writeText(location.origin + location.pathname);
           announce("웹 링크를 복사했어요.");
         }}
       >
@@ -371,6 +373,7 @@ function SharePicker({ kind, item }) {
             <Form
               label="채팅으로 공유"
               onSave={async (d) => {
+                const view = sharing.start();
                 const path = {
                   errands: ROUTES.ERRAND_DETAIL,
                   lost: ROUTES.LOST_FOUND_DETAIL,
@@ -385,13 +388,14 @@ function SharePicker({ kind, item }) {
                   }),
                   requestId: key(d.room),
                 });
-                go("/chats/" + d.room);
+                if (!view.aborted) go("/chats/" + d.room);
               }}
             >
               <Field
                 name="room"
                 label="공유할 대화방"
-                options={list.map((r) => [r.id, r.name])}
+                value=""
+                options={[["", "대화방 선택"], ...roomOptions(list)]}
               />
             </Form>
           ) : (

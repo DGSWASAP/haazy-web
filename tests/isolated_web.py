@@ -32,6 +32,13 @@ def login(page, path):
     button(page, "로그인").click()
 
 
+def local_socket(socket):
+    def reply(frame):
+        if frame.startswith(("STOMP", "CONNECT")):
+            socket.send("CONNECTED\nversion:1.2\nheart-beat:0,0\n\n\0")
+    socket.on_message(reply)
+
+
 def run(*scenarios, admin=False):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM", "/usr/bin/chromium"))
@@ -78,7 +85,7 @@ def run(*scenarios, admin=False):
                     return route.fulfill(status=404, json={})
 
                 context.route("**/*", respond)
-                context.route_web_socket("**/*", lambda ws: ws.close())
+                context.route_web_socket("**/*", local_socket)
                 try:
                     case(page, handlers)
                     expect(page.locator("body")).to_be_visible()

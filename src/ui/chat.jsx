@@ -50,13 +50,15 @@ export function ChatPages({ parts: [_, id, mode] }) {
   }, []);
   if (id === "new") return <NewRoom />;
   if (mode === "members") return <Members id={id} />;
-  if (!wide) return id ? <Room key={id} id={id} /> : <Rooms />;
+  if (!wide && !id) return <Rooms />;
   return (
-    <div className="chatdesk">
-      <aside className="roomrail">
-        <Rooms active={id} />
-      </aside>
-      <div className="roomdetail">
+    <div className={wide ? "chatdesk" : "chatmobile"}>
+      {wide && (
+        <aside className="roomrail">
+          <Rooms active={id} />
+        </aside>
+      )}
+      <div key="conversation" className={wide ? "roomdetail" : undefined}>
         {id ? (
           <Room key={id} id={id} />
         ) : (
@@ -379,8 +381,15 @@ function Room({ id }) {
   }
   useEffect(() => {
     const view = window.visualViewport;
-    const resize = () => document.documentElement.style.setProperty("--chat-view", (view?.height ?? innerHeight) + "px");
+    const root = document.documentElement;
+    const resize = () => {
+      const height = view?.height ?? innerHeight;
+      root.style.setProperty("--chat-view", height + "px");
+      // Focus also changes on a button press. Only resize for a shorter viewport.
+      root.toggleAttribute("data-compact-chat", height < 460 || innerHeight - height > 90);
+    };
     resize();
+    window.addEventListener("resize", resize);
     view?.addEventListener("resize", resize);
     const observer = new ResizeObserver(() => {
       if (follow.current && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
@@ -388,8 +397,10 @@ function Room({ id }) {
     observer.observe(flow.current);
     observer.observe(scroller.current);
     return () => {
+      window.removeEventListener("resize", resize);
       view?.removeEventListener("resize", resize);
-      document.documentElement.style.removeProperty("--chat-view");
+      root.style.removeProperty("--chat-view");
+      root.removeAttribute("data-compact-chat");
       observer.disconnect();
     };
   }, []);
@@ -475,7 +486,7 @@ function Room({ id }) {
     requestKey.current = uuid();
     if (!photo) write("");
     setPhoto(null);
-    await reload.current();
+    reload.current();
   }
   return (
     <>
@@ -488,22 +499,27 @@ function Room({ id }) {
           </Link>
         }
       />
-      {room.error && <p role="alert">{room.error.message}</p>}
+      {room.error && (
+        <div className="chatnotice" role="alert">
+          대화방 정보를 불러오지 못했어요.
+          <button onClick={room.reload}>다시 시도</button>
+        </div>
+      )}
       <section className="chatbox">
         <div className="tools">
           <span className="statuspill" data-live={connection === "실시간 연결"}>{connection}</span>
           <SearchBox label="대화 내용 검색" value={q} onChange={search} />
         </div>
+        {err && (
+          <div className="chatnotice" role="alert">
+            {err} <button onClick={() => reload.current()}>다시 확인</button>
+          </div>
+        )}
         <div className="messages" ref={scroller} aria-label="대화 내용" tabIndex={0} onScroll={({currentTarget: el}) => {
           follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
           if (follow.current) setUnseen(false);
         }}>
           <div className="messageflow" ref={flow}>
-          {err && (
-            <p role="alert">
-              {err} <button onClick={() => reload.current()}>다시 확인</button>
-            </p>
-          )}
           {!ready && !err && <p>대화를 불러오는 중…</p>}
           {ready && !messages.some((m) => m.text.includes(q)) && (
             <Empty>
@@ -583,6 +599,8 @@ function Room({ id }) {
           {photo && (
             <button
               type="button"
+              disabled={task.busy}
+              aria-label={photo.file.name + " 선택 취소"}
               onClick={() => {
                 setPhoto(null);
                 requestKey.current = uuid();
@@ -606,7 +624,8 @@ function Room({ id }) {
           <input
             aria-label="메시지"
             placeholder="메시지를 입력하세요"
-            disabled={!!photo || task.busy}
+            disabled={!!photo}
+            readOnly={task.busy}
             maxLength={1000}
             onCompositionStart={() => { composing.current = true; }}
             onCompositionEnd={() => { composing.current = false; }}

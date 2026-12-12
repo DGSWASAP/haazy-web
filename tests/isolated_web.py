@@ -41,7 +41,7 @@ def local_socket(socket):
 
 def run(*scenarios, admin=False):
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM", "/usr/bin/chromium"))
+        browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN", "/usr/bin/chromium"))
         for width, height in [(320, 568), (390, 844), (1440, 900)]:
             for case in scenarios:
                 context = browser.new_context(

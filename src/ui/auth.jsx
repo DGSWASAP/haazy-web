@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Auth } from "../data";
 import { REGEX } from "../constants/regex";
-import { Form, Field, Action, Link, go } from "./common";
+import { validateNewPassword } from "../constants/password";
+import { Form, Field, Action, Link, go, useRequestScope } from "./common";
 import { PasswordReset } from "./passwordReset";
 
 const googleLoadError = "Google 인증 화면을 열 수 없습니다.";
@@ -161,23 +162,24 @@ export function AuthPage({ route, logoutWarning }) {
   const signup = route.startsWith("/signup"),
     [step, setStep] = useState(0),
     [email, setEmail] = useState(""),
+    [expired, setExpired] = useState(false),
     [proof, setProof] = useState(null);
-  const emailRequest = useRef(null);
-  useEffect(() => () => emailRequest.current?.abort(), [route]);
+  const emailRequest = useRequestScope();
 
   async function loginWithEmail(email, password) {
-    emailRequest.current?.abort();
-    const controller = new AbortController();
-    emailRequest.current = controller;
-    if (await Auth.login(email, password, controller.signal)) next();
+    if (await Auth.login(email, password, emailRequest.start())) next();
+  }
+  function restartSignup(hasExpired) {
+    emailRequest.cancel();
+    setProof(null);
+    setExpired(hasExpired);
+    setStep(0);
   }
   const next = () => {
     if (["/", "/login", "/signup"].includes(location.pathname)) go("/", true);
   };
   useEffect(() => {
     document.title = (reset ? "비밀번호 찾기" : signup ? "회원가입" : "로그인") + " · Haazy";
-    setStep(0);
-    setProof(null);
   }, [signup, reset]);
   return (
     <main className="auth">
@@ -228,19 +230,27 @@ export function AuthPage({ route, logoutWarning }) {
           <>
             {step === 0 ? (
               <Form
+                key="send"
                 label="인증번호 보내기"
                 onSave={async (d) => {
-                  if (!REGEX.EMAIL.test(d.email))
+                  const address = d.email.trim().replace(/@dgsw\.hs\.kr$/i, "@dgsw.hs.kr");
+                  if (!REGEX.EMAIL.test(address))
                     throw Error("학교 이메일을 입력해주세요.");
-                  await Auth.sendEmailVerification(d.email);
-                  setEmail(d.email);
+                  const signal = emailRequest.start();
+                  setExpired(false);
+                  await Auth.sendEmailVerification(address, signal);
+                  if (signal.aborted) return;
+                  setEmail(address);
                   setStep(1);
                 }}
               >
+                {expired && <p role="alert">인증 시간이 만료됐어요. 다시 인증해주세요.</p>}
                 <Field
                   name="email"
                   label="학교 이메일"
                   type="email"
+                  value={email}
+                  maxLength={254}
                   autoComplete="email"
                 />
               </Form>
@@ -248,12 +258,16 @@ export function AuthPage({ route, logoutWarning }) {
               <>
                 <p>{email}</p>
                 <Form
+                  key="verify"
                   label="인증하기"
                   onSave={async (d) => {
+                    const signal = emailRequest.start();
                     const v = await Auth.confirmEmailVerification(
                       email,
                       d.code,
+                      signal,
                     );
+                    if (signal.aborted) return;
                     if (!v?.verificationToken || !(v.expiresIn > 0))
                       throw Error("인증 응답을 확인해주세요.");
                     setProof({
@@ -270,29 +284,26 @@ export function AuthPage({ route, logoutWarning }) {
                     autoComplete="one-time-code"
                   />
                 </Form>
-                <button onClick={() => setStep(0)}>이메일 다시 입력</button>
+                <button onClick={() => restartSignup(false)}>이메일 다시 입력</button>
               </>
             ) : (
               <Form
+                key="signup"
                 label="가입하기"
                 onSave={async (d) => {
                   if (Date.now() >= proof.expires) {
-                    setStep(0);
-                    throw Error("다시 인증해주세요.");
+                    restartSignup(true);
+                    return;
                   }
-                  if (
-                    d.password !== d.confirm ||
-                    !REGEX.PASSWORD.test(d.password)
-                  )
-                    throw Error(
-                      "영문·숫자·특수문자를 포함한 비밀번호를 확인해주세요.",
-                    );
+                  validateNewPassword(d.password);
+                  if (d.password !== d.confirm) throw Error("비밀번호가 서로 다릅니다.");
+                  const signal = emailRequest.start();
                   await Auth.signup({
                     ...d,
                     email,
                     emailVerificationToken: proof.token,
-                  });
-                  go("/login");
+                  }, signal);
+                  if (!signal.aborted) go("/login");
                 }}
               >
                 <Field name="name" label="이름" maxLength={30} />
@@ -303,7 +314,9 @@ export function AuthPage({ route, logoutWarning }) {
                   type="password"
                   autoComplete="new-password"
                   minLength={8}
+                  aria-describedby="signup-password-rule"
                 />
+                <small id="signup-password-rule">영문·숫자·특수문자 포함 8~72자, UTF-8 최대 72바이트</small>
                 <Field
                   name="confirm"
                   label="비밀번호 확인"

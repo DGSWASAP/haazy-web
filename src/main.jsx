@@ -339,7 +339,15 @@ function Main() {
         <RouteContent><GuidesPage /></RouteContent>
       </div>
     ) : (
-      <AuthPage route={route} logoutWarning={logoutWarning} />
+      <AuthPage key={route} route={route} logoutWarning={logoutWarning} />
+    );
+  if (profile.error)
+    return (
+      <main className="state">
+        <p role="alert">회원 정보를 불러오지 못했어요.</p>
+        <button onClick={profile.reload}>다시 시도</button>
+        <button onClick={logout}>로그아웃</button>
+      </main>
     );
   return (
     <Result state={profile}>

@@ -23,7 +23,7 @@ import {
   Send,
 } from "lucide-react";
 import { Auth, Me, Inbox } from "./data";
-import { getSession, getSessionRevision, subscribeSession } from "./services/session";
+import { getSession, getSessionRevision, sessionCleanupFailed, subscribeSession } from "./services/session";
 import { prepareCommunityBoard } from "./services/communityBoard";
 import { prepareChatPage } from "./services/initialChatPage";
 import { Context, Link, go, useData, Result, Action } from "./ui/common";
@@ -361,7 +361,12 @@ function Main() {
         <RouteContent><GuidesPage /></RouteContent>
       </div>
     ) : (
-      <AuthPage key={route} route={route} logoutWarning={logoutWarning} />
+      <AuthPage
+        key={route}
+        route={route}
+        logoutWarning={logoutWarning}
+        storageWarning={sessionCleanupFailed()}
+      />
     );
   if (profile.error)
     return (

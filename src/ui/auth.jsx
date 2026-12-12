@@ -157,7 +157,7 @@ export function Google({ onCredential }) {
     </div>
   );
 }
-export function AuthPage({ route, logoutWarning }) {
+export function AuthPage({ route, logoutWarning, storageWarning }) {
   const reset = route.split("?")[0] === "/login/reset-password";
   const signup = route.startsWith("/signup"),
     [step, setStep] = useState(0),
@@ -221,7 +221,14 @@ export function AuthPage({ route, logoutWarning }) {
           )}
         </h1>
         {(["connected", "vercel"].includes(import.meta.env.MODE)) && <p className="offlinenote">Haazy 서버 연동 · 실제 학교 계정을 사용하세요.</p>}
-        {!signup && !reset && logoutWarning && (
+        {!signup && !reset && storageWarning && (
+          <p className="error" role="alert">
+            브라우저에 남은 로그인 정보를 지우지 못했어요.
+            {logoutWarning && " 서버 세션 종료도 확인하지 못했어요."}
+            {" "}공용 기기라면 이 탭을 닫고 사이트 데이터를 지워 주세요.
+          </p>
+        )}
+        {!signup && !reset && !storageWarning && logoutWarning && (
           <p className="error" role="alert">
             이 브라우저에서는 로그아웃했지만 서버 세션 종료를 확인하지 못했습니다.
           </p>

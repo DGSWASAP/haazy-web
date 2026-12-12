@@ -1,10 +1,10 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
 import { ClipboardCheck, Flag, Megaphone, MessageSquare, UserRound } from "lucide-react";
 import { Admin, Reviews } from "../data";
 import { BASE_URL } from "../constants/api";
 import { submitCharge } from "../services/pointCharge";
 import { getSession } from "../services/session";
-import { Action, Empty, Extras, Field, Form, Link, Row, Title, fmt, useApp } from "./common";
+import { Action, Empty, Extras, Field, Form, Link, Row, Title, fmt, useApp, useRequestScope } from "./common";
 import { Menu, PageList, Simple, Tickets } from "./account";
 import { Opinions } from "./workflow";
 
@@ -68,16 +68,13 @@ const grades = ["BRONZE", "SILVER", "GOLD", "VIP", "ADMIN"];
 function UsersAdmin() {
   const [results, setResults] = useState(null),
     [who, pick] = useState(null),
-    selection = useRef(null),
+    selection = useRequestScope(),
     { announce } = useApp();
-  useEffect(() => () => selection.current?.abort(), []);
 
   // Only the latest search or selection may open a member's controls.
   function beginSelection() {
-    selection.current?.abort();
-    selection.current = new AbortController();
     pick(null);
-    return selection.current.signal;
+    return selection.start();
   }
   async function read(load, apply) {
     const signal = beginSelection();
@@ -89,7 +86,7 @@ function UsersAdmin() {
     }
   }
   async function update(data) {
-    const { signal } = selection.current;
+    const signal = selection.start();
     const original = results?.find((row) => row.id === String(who.id));
     const saved = await Admin.updateUser(who.email, data);
     if (original) {
@@ -102,7 +99,7 @@ function UsersAdmin() {
     announce("회원 정보를 저장했어요.");
   }
   async function remove() {
-    const { signal } = selection.current;
+    const signal = selection.start();
     await Admin.deleteUser(who.email);
     setResults((rows) => rows?.filter((row) => row.id !== String(who.id)) ?? null);
     if (!signal.aborted) pick(null);

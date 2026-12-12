@@ -16,6 +16,7 @@ import { getLostStatusLabel } from "../constants/lostFound";
 import { ROUTES } from "../routes/routes";
 import { sharedPostMessage } from "../routes/sharedPost";
 import { requestPhoto } from "../services/api/photoResponse";
+import { currentListCache } from "../services/listCache";
 import { communityBoardQuery, communityPageSize, readCommunityBoard } from "../services/communityBoard";
 import {
   useApp,
@@ -41,6 +42,7 @@ import {
   FilePick,
   asset,
   useRequestKey,
+  useRequestScope,
   uuid,
   fmt,
   date,
@@ -283,7 +285,7 @@ function Existing({ kind, id, edit }) {
     </Result>
   );
 }
-function Gallery({ kind, item, remove }) {
+function Gallery({ kind, item, remove, disabled }) {
   const photos =
     kind === "community"
       ? item.imageUrls.map((url, i) => ({ url, id: i + 1 }))
@@ -305,7 +307,7 @@ function Gallery({ kind, item, remove }) {
             }
           />
           {remove && (
-            <Action ask="이 사진을 삭제할까요?" fn={() => remove(p.id)}>
+            <Action disabled={disabled} ask="이 사진을 삭제할까요?" fn={() => remove(p.id)}>
               사진 삭제
             </Action>
           )}
@@ -535,29 +537,34 @@ function Editor({ kind, item }) {
     [saved, setSaved] = useState(null),
     [pending, setPending] = useState([]),
     [ctx, setCtx] = useState(""),
+    [submitting, setSubmitting] = useState(false),
+    draft = useRequestScope(),
+    locationRequest = useRequestScope(),
+    submission = useRequestScope(),
     t = useTask(),
     idRef = useRef(null);
+  const locked = !!saved || uncertain || submitting || t.busy;
+  const editingPost = kind === "community" && !!item;
   const category = useData(
-    async (s) =>
-      kind === "lost"
-        ? await L.getLostCategories(undefined, s)
-        : kind === "community"
-          ? Array.from(
-              new Map([
-                [4, "카테고리 4"],
-                [1, "카테고리 1"],
-                [2, "카테고리 2"],
-                ...(await C.listPosts(undefined, s, { page: 0, size: 50 })).map(
-                  (p) => [p.categoryId, p.category],
-                ),
-              ]),
-              ([id, name]) => ({ id, name }),
-            )
-          : [{ id: item?.categoryId || 1, name: "심부름" }],
-    [kind],
+    async (s) => {
+      if (kind === "lost") return L.getLostCategories(undefined, s);
+      if (kind === "errands") return [{ id: item?.categoryId || 1, name: "심부름" }];
+      if (editingPost) return [{ id: item.categoryId, name: item.category }];
+      const posts = await C.listPosts(undefined, s, { page: 0, size: 50 });
+      return Array.from(
+        new Map([
+          [4, "카테고리 4"],
+          [1, "카테고리 1"],
+          [2, "카테고리 2"],
+          ...posts.map((p) => [p.categoryId, p.category]),
+        ]),
+        ([id, name]) => ({ id, name }),
+      );
+    },
+    [kind, item],
   );
   const back = "/" + kind + (item ? "/" + item.id : "");
-  const attach = async (id, list) => {
+  const attach = async (id, list, view) => {
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
       try {
@@ -570,10 +577,14 @@ function Editor({ kind, item }) {
         );
       }
     }
-    go("/" + kind + "/" + id);
+    if (!view.aborted) go("/" + kind + "/" + id);
   };
   const save = async (d) => {
-    if (uncertain || idRef.current) return;
+    if (locked || idRef.current) return;
+    const view = submission.start();
+    const cache = currentListCache();
+    draft.cancel();
+    locationRequest.cancel();
     const body = {
       ...d,
       type,
@@ -583,6 +594,9 @@ function Editor({ kind, item }) {
       categoryId: Number(d.categoryId),
       price: Number(d.price || 0),
     };
+    // The time control displays minutes, but an existing record may include seconds.
+    if (kind === "lost" && d.occurredTime && d.occurredTime === item?.occurredTime?.slice(0, 5))
+      body.occurredTime = item.occurredTime;
     let r;
     try {
       r =
@@ -607,6 +621,7 @@ function Editor({ kind, item }) {
               : await E.createErrand(body);
     } catch (e) {
       if (!item && C.isUncertainCreate(e)) {
+        cache.invalidate(kind);
         block(true);
         throw Error(C.UNCERTAIN_CREATE_MESSAGE);
       }
@@ -617,54 +632,50 @@ function Editor({ kind, item }) {
       r?.id ||
       (kind === "errands" && /^[1-9]\d*$/.test(String(r)) ? String(r) : null);
     if (!id) {
+      cache.invalidate(kind);
       block(true);
       throw Error(C.UNCERTAIN_CREATE_MESSAGE);
     }
     idRef.current = id;
     setSaved(id);
-    if (kind !== "community" && photos.length) await attach(id, photos);
-    else go("/" + kind + "/" + id);
+    if (kind !== "community" && photos.length) await attach(id, photos, view);
+    else if (!view.aborted) go("/" + kind + "/" + id);
   };
   return (
     <>
       <Title title={names[kind] + (item ? " 수정" : " 글쓰기")} back={back} />
-      <div className="panel editor posteditor">
+      <div className="panel editor posteditor" onChangeCapture={draft.cancel}>
         {old && (
           <Gallery
             kind={kind}
             item={old}
+            disabled={locked}
             remove={
               kind === "community"
                 ? undefined
-                : async (photo) => {
+                : (photo) => t.run(async () => {
                     await (
                       kind === "lost" ? L.deleteLostPhoto : E.deleteErrandPhoto
                     )(item.id, photo);
                     setOld(await detail[kind](item.id));
-                  }
+                  })
             }
           />
         )}
-        {kind === "community" && item ? (
-          <p>등록한 게시글의 사진은 수정할 수 없어요.</p>
+        {editingPost ? (
+          <p>등록한 게시글의 카테고리와 사진은 수정할 수 없어요.</p>
         ) : (
           <>
             <FilePick
-              disabled={!!saved || uncertain || t.busy}
+              disabled={locked}
               onFiles={(files) =>
                 t.run(async () => {
-                  const next = [
-                    ...photos,
-                    ...(await Promise.all(
-                      files.map(async (f) => ({
-                        ...(await asset(f)),
-                        key: uuid(),
-                      })),
-                    )),
-                  ];
-                  if (next.length + (old?.photos?.length || 0) > 5)
+                  if (files.length + photos.length + (old?.photos?.length || 0) > 5)
                     throw Error("사진은 최대 5장입니다.");
-                  if (kind === "community") C.validateCommunityPhotos(next);
+                  if (kind === "community")
+                    C.validateCommunityPhotos([...photos, ...files.map((file) => ({ file, uri: file.name }))]);
+                  const next = [...photos];
+                  for (const file of files) next.push({ ...(await asset(file)), key: uuid() });
                   setPhotos(next);
                 })
               }
@@ -677,8 +688,11 @@ function Editor({ kind, item }) {
                 <div key={a.key}>
                   <Preview file={a.file} />
                   <button
-                    disabled={!!saved || uncertain}
-                    onClick={() => setPhotos(photos.filter((_, j) => i !== j))}
+                    disabled={locked}
+                    onClick={() => {
+                      draft.cancel();
+                      setPhotos(photos.filter((_, j) => i !== j));
+                    }}
                   >
                     {i + 1}번 삭제
                   </button>
@@ -693,28 +707,34 @@ function Editor({ kind, item }) {
               추가 설명
               <input
                 value={ctx}
+                disabled={locked}
                 onChange={(e) => setCtx(e.target.value)}
                 maxLength={1000}
               />
             </label>
             <Action
+              disabled={locked}
               ask={
                 title || content
                   ? "작성한 제목과 본문을 초안으로 바꿀까요?"
                   : null
               }
               fn={async () => {
-                const d = await AI.generatePostDraft(
-                  photos[0],
-                  kind === "lost"
-                    ? type
-                    : kind === "errands"
-                      ? "ERRAND"
-                      : "COMMUNITY",
-                  ctx,
-                );
-                setTitle(d.title);
-                setBody(d.content);
+                const signal = draft.start();
+                try {
+                  const d = await AI.generatePostDraft(
+                    photos[0],
+                    kind === "lost" ? type : kind === "errands" ? "ERRAND" : "COMMUNITY",
+                    ctx,
+                    undefined,
+                    signal,
+                  );
+                  if (signal.aborted) return;
+                  setTitle(d.title);
+                  setBody(d.content);
+                } catch (error) {
+                  if (!signal.aborted) throw error;
+                }
               }}
             >
               첫 사진으로 초안 만들기
@@ -725,13 +745,21 @@ function Editor({ kind, item }) {
         <Result state={category}>
           {(cats) => (
             <Form
-              disabled={!!saved || uncertain || t.busy}
-              onSave={save}
+              disabled={locked}
+              onSave={async (data) => {
+                setSubmitting(true);
+                try {
+                  await save(data);
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
               label={item ? "수정 저장" : "게시글 등록"}
             >
               <Field
                 label="카테고리"
                 name="categoryId"
+                disabled={editingPost}
                 value={item?.categoryId}
                 options={cats.map((x) => [x.id, x.name])}
               />
@@ -776,14 +804,19 @@ function Editor({ kind, item }) {
                       value={loc}
                       required={kind === "lost"}
                       maxLength={255}
-                      onChange={(e) => setLoc(e.target.value)}
+                      onChange={(e) => {
+                        locationRequest.cancel();
+                        setLoc(e.target.value);
+                      }}
                     />
                   </label>
                   <Action
                     fn={() =>
-                      new Promise((resolve, reject) =>
+                      new Promise((resolve, reject) => {
+                        const signal = locationRequest.start();
                         navigator.geolocation.getCurrentPosition(
                           (p) => {
+                            if (signal.aborted) return resolve();
                             setLoc(
                               "위도 " +
                                 p.coords.latitude.toFixed(3) +
@@ -792,15 +825,12 @@ function Editor({ kind, item }) {
                             );
                             resolve();
                           },
-                          () =>
-                            reject(
-                              Error(
-                                "위치를 확인할 수 없습니다. 직접 입력해주세요.",
-                              ),
-                            ),
+                          () => signal.aborted
+                            ? resolve()
+                            : reject(Error("위치를 확인할 수 없습니다. 직접 입력해주세요.")),
                           { timeout: 10000 },
-                        ),
-                      )
+                        );
+                      })
                     }
                   >
                     현재 위치 사용
@@ -845,7 +875,7 @@ function Editor({ kind, item }) {
           )}
         </Result>
         {saved && pending.length > 0 && (
-          <Action fn={() => attach(saved, pending)}>
+          <Action fn={() => attach(saved, pending, submission.start())}>
             남은 사진 {pending.length}장 다시 첨부
           </Action>
         )}

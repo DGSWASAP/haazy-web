@@ -115,6 +115,21 @@ export function Empty({ children = "아직 등록된 항목이 없어요." }) {
     </div>
   );
 }
+// A superseded request and an unmounted view both relinquish their result.
+export function useRequestScope() {
+  const current = useRef(null);
+  const cancel = useCallback(() => {
+    current.current?.abort();
+    current.current = null;
+  }, []);
+  useEffect(() => cancel, [cancel]);
+  function start() {
+    cancel();
+    current.current = new AbortController();
+    return current.current.signal;
+  }
+  return { start, cancel };
+}
 export function useTask() {
   const gate = useRef(false),
     alive = useRef(true),
@@ -186,14 +201,14 @@ export function Feedback({ task }) {
     </p>
   ) : null;
 }
-export function Action({ children, fn, ask, kind = "", ...attrs }) {
+export function Action({ children, fn, ask, kind = "", disabled = false, ...attrs }) {
   const t = useTask();
   return (
     <span className="action">
       <button
         type="button"
         className={kind}
-        disabled={t.busy}
+        disabled={disabled || t.busy}
         {...attrs}
         onClick={() => {
           if (!ask || window.confirm(ask)) t.run(fn);

@@ -33,20 +33,23 @@ MOCK_SDK = f"""
     }},
     renderButton(node, options) {{
       mockGoogle.rendered++;
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = 'Google 계정으로 계속';
-      button.dataset.googleSdk = '';
-      button.style.width = options.width + 'px';
-      button.onclick = () => {{
-        mockGoogle.clicks++;
-        mockGoogle.clickedState = options.state;
-        if (!mockGoogle.defer) mockGoogle.respond(options.state);
-      }};
-      node.append(button);
+      const frame = document.createElement('iframe');
+      frame.dataset.googleSdk = '';
+      frame.title = '모의 Google 로그인';
+      frame.width = options.width;
+      frame.height = '44';
+      frame.style.border = '0';
+      frame.src = 'https://accounts.google.com/gsi/button?state=' + encodeURIComponent(options.state);
+      node.append(frame);
     }},
     prompt() {{ throw Error('One Tap must not be called'); }},
   }} }} }};
+  window.addEventListener('message', event => {{
+    if (event.origin !== 'https://accounts.google.com' || event.data.type !== 'mock-click') return;
+    mockGoogle.clicks++;
+    mockGoogle.clickedState = event.data.state;
+    if (!mockGoogle.defer) mockGoogle.respond(event.data.state);
+  }});
 """
 
 
@@ -66,6 +69,12 @@ def page_context(browser):
     page = context.new_page()
     page.route(CONFIG, lambda route: route.fulfill(json={"clientId": CLIENT_ID}))
     page.route(SDK, fulfill_sdk)
+    page.route("https://accounts.google.com/gsi/button?*", lambda route: route.fulfill(
+        content_type="text/html; charset=utf-8", body=f"""
+        <button data-google-sdk>Google 계정으로 계속</button>
+        <script>document.querySelector('button').onclick = () => parent.postMessage(
+          {{ type: 'mock-click', state: new URLSearchParams(location.search).get('state') }},
+          {json.dumps(BASE)});</script>"""))
     return context, page
 
 
@@ -78,7 +87,7 @@ def button(page, name):
 
 
 def google_button(page):
-    return button(page, "Google 계정으로 계속")
+    return page.frame_locator("iframe[data-google-sdk]").get_by_role("button", name="Google 계정으로 계속")
 
 
 def login_once(browser):
@@ -90,15 +99,15 @@ def login_once(browser):
     # The only Google button is already rendered by the SDK, before any click.
     google = google_button(page)
     expect(google).to_have_attribute("data-google-sdk", "")
-    expect(page.get_by_role("button").filter(has_text="Google")).to_have_count(1)
+    expect(page.locator("iframe[data-google-sdk]")).to_have_count(1)
     assert page.evaluate("mockGoogle.clicks") == 0
 
-    for width, height in [(1440, 960), (390, 844), (320, 568)]:
+    for width, height in [(1440, 960), (768, 800), (390, 844), (320, 568)]:
         page.set_viewport_size({"width": width, "height": height})
         page.wait_for_function("""() => {
             const button = document.querySelector('[data-google-sdk]');
             const form = document.querySelector('.authform');
-            return button.getBoundingClientRect().width === form.clientWidth;
+            return button && Math.abs(button.getBoundingClientRect().width - form.clientWidth) < 1;
         }""")
         expect(google).to_be_in_viewport()
         expect(google).to_have_count(1)
@@ -111,7 +120,7 @@ def login_once(browser):
     expect(page.get_by_role("heading", name="홈", exact=True)).to_be_visible()
     assert page.evaluate("mockGoogle.clicks") == 1
     context.close()
-    print("PASS initial official button, one click through callback, 1440/390/320px", flush=True)
+    print("PASS initial official button, one click through callback, 1440/768/390/320px", flush=True)
 
 
 def setup_retries(browser):
@@ -144,7 +153,7 @@ def setup_retries(browser):
         "Google 인증 화면을 열 수 없습니다.",
     ]:
         expect(alert).to_have_text(message)
-        expect(google_button(page)).to_have_count(0)
+        expect(page.locator("iframe[data-google-sdk]")).to_have_count(0)
         expect(button(page, "로그인")).to_be_enabled()
         assert len(sdk_requests) == int(message == "Google 인증 화면을 열 수 없습니다.")
         retry.click()
@@ -156,6 +165,62 @@ def setup_retries(browser):
     expect(page.locator(f'script[src="{SDK}"]')).to_have_count(1)
     context.close()
     print("PASS missing config, network error and SDK load failure recover on retry", flush=True)
+
+
+def frame_recovery(browser):
+    context, page = page_context(browser)
+    page.clock.install()
+    posts = []
+    page.on("request", lambda r: posts.append(r) if r.url == GOOGLE_LOGIN else None)
+    page.route(GOOGLE_LOGIN, lambda r: r.fulfill(json={"accessToken": "mock-google-session"}))
+    page.goto(BASE + "/login")
+    frame = page.locator("iframe[data-google-sdk]")
+    help_link = page.locator(".google-signin-help summary")
+    status = page.get_by_role("status")
+    expect(help_link).to_be_visible()
+
+    # GIS may set these independently, even after the frame's load event.
+    for prop, value in [("width", "0px"), ("visibility", "hidden"), ("opacity", "0")]:
+        frame.evaluate("(f, pair) => f.style.setProperty(...pair)", [prop, value])
+        expect(status).to_be_visible()
+        expect(page.locator(".google-signin-mount")).to_have_attribute("inert", "")
+        frame.evaluate("(f, prop) => f.style.removeProperty(prop)", prop)
+        expect(help_link).to_be_visible()
+
+    # No credential callback is sent when the synthetic chooser is dismissed.
+    page.evaluate("mockGoogle.defer = true")
+    google_button(page).click()
+    page.wait_for_function("mockGoogle.clicks === 1")
+    expect(help_link).to_be_visible()
+    assert not posts
+
+    # A removed frame should not leave a permanently blank login surface.
+    frame.evaluate("f => f.remove()")
+    expect(status).to_be_visible()
+    page.clock.fast_forward(16000)
+    expect(page.get_by_role("alert")).to_have_text("Google 버튼을 표시할 수 없습니다.")
+    expect(page.get_by_text("위의 이메일과 비밀번호로 로그인할 수 있습니다.")).to_be_visible()
+
+    # Even a failed cross-origin response can have normal geometry and emit load.
+    pattern = "https://accounts.google.com/gsi/button?*"
+    def blank(route):
+        route.fulfill(status=403, content_type="text/html", body="<html></html>")
+    page.route(pattern, blank)
+    button(page, "다시 시도").click()
+    expect(help_link).to_be_visible()
+    help_link.focus()
+    help_link.press("Enter")
+    expect(page.get_by_text("위의 이메일과 비밀번호로 로그인할 수 있습니다.")).to_be_visible()
+    assert not posts
+    page.unroute(pattern, blank)
+    button(page, "다시 시도").click()
+    expect(google_button(page)).to_be_visible()
+    page.evaluate("mockGoogle.defer = false")
+    google_button(page).click()
+    expect(page.get_by_role("heading", name="홈", exact=True)).to_be_visible()
+    assert len(posts) == 1
+    context.close()
+    print("PASS zero/hidden/removed frame, cancel, blank response, keyboard retry and sign-in", flush=True)
 
 
 def navigation_and_email(browser):
@@ -218,7 +283,7 @@ def navigation_and_email(browser):
     }""")
     password = page.get_by_label("현재 비밀번호")
     expect(password).to_be_visible()
-    expect(google_button(page)).to_have_count(0)
+    expect(page.locator("iframe[data-google-sdk]")).to_have_count(0)
     assert not config_requests
     password.fill("old-password")
     expect(google_button(page)).to_be_visible()
@@ -231,7 +296,7 @@ def navigation_and_email(browser):
         "googleIdToken": CREDENTIAL,
     }
     expect(password).to_have_value("")
-    expect(google_button(page)).to_have_count(0)
+    expect(page.locator("iframe[data-google-sdk]")).to_have_count(0)
     assert len(pending_sdk) == 1
     assert page.evaluate("mockGoogle.initialized") == 1
     assert not google_posts
@@ -244,4 +309,5 @@ with sync_playwright() as playwright:
     login_once(browser)
     setup_retries(browser)
     navigation_and_email(browser)
+    frame_recovery(browser)
     browser.close()

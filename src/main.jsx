@@ -304,7 +304,6 @@ function Layout({ user, route, onProfile, onLogout }) {
 function Main() {
   const [token, setToken] = useState(() => getSession()?.accessToken),
     [route, setRoute] = useState(location.pathname + location.search),
-    [profileRev, refresh] = useState(0),
     [logoutWarning, setLogoutWarning] = useState(false);
   useEffect(() => {
     let currentRoute = location.pathname + location.search;
@@ -345,7 +344,8 @@ function Main() {
   }, [token, route]);
   const profile = useData(
     (s) => (token ? Me.getMyProfile(token, s) : null),
-    [token, profileRev],
+    [token],
+    { keepOnReload: true, keepOnError: false },
   );
   const logout = async () => {
     const pending = Auth.logoutCurrentSession(token);
@@ -356,10 +356,10 @@ function Main() {
   };
   if (!token)
     return route.split("?")[0] === "/guides" ? (
-      <div className="publicpage">
+      <main className="publicpage" tabIndex="-1">
         <Link to="/login">로그인</Link>
         <RouteContent><GuidesPage /></RouteContent>
-      </div>
+      </main>
     ) : (
       <AuthPage
         key={route}
@@ -385,7 +385,7 @@ function Main() {
             route={route}
             user={user}
             onLogout={logout}
-            onProfile={() => refresh((x) => x + 1)}
+            onProfile={profile.reload}
           />
         ) : null
       }

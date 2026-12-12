@@ -404,6 +404,11 @@ function SharePicker({ kind, item }) {
     </div>
   );
 }
+function commentText(value) {
+  const content = value.trim();
+  if (!content) throw Error("내용을 입력해 주세요.");
+  return content;
+}
 function Comments({ id }) {
   const s = useData((signal) => C.listComments(id, undefined, signal));
   return (
@@ -411,8 +416,9 @@ function Comments({ id }) {
       <div className="panel article">
         <Form
           label="댓글 등록"
+          resetOnSuccess
           onSave={async (d) => {
-            await C.createComment(id, d.content.trim());
+            await C.createComment(id, commentText(d.content));
             s.reload();
           }}
         >
@@ -458,7 +464,7 @@ function Comment({ x, post, parent, after }) {
             <Extras title="내용 수정">
               <Form
                 onSave={async (d) => {
-                  await C.updateComment(post, x.id, d.content);
+                  await C.updateComment(post, x.id, commentText(d.content));
                   after();
                 }}
               >
@@ -509,8 +515,9 @@ function Replies({ id, parent }) {
       </Result>
       <Form
         label="답글 등록"
+        resetOnSuccess
         onSave={async (d) => {
-          await C.createReply(id, parent, d.content.trim());
+          await C.createReply(id, parent, commentText(d.content));
           s.reload();
         }}
       >

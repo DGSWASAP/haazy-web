@@ -52,7 +52,7 @@ export function Link({ to, children, onNavigate, ...other }) {
     </a>
   );
 }
-export function useData(load, deps = [], { keepOnReload = false } = {}) {
+export function useData(load, deps = [], { keepOnReload = false, keepOnError = keepOnReload } = {}) {
   const [attempt, retry] = useState(0),
     [state, set] = useState({ busy: true }),
     previous = useRef(null);
@@ -76,7 +76,7 @@ export function useData(load, deps = [], { keepOnReload = false } = {}) {
         },
         (error) => {
           if (!active) return;
-          if (same && isTemporaryReadError(error)) {
+          if (same && keepOnError && isTemporaryReadError(error)) {
             set({ data: saved.data, refreshError: error });
           } else {
             previous.current = null;
@@ -88,7 +88,7 @@ export function useData(load, deps = [], { keepOnReload = false } = {}) {
       active = false;
       c.abort();
     };
-  }, [...deps, attempt, keepOnReload]);
+  }, [...deps, attempt, keepOnReload, keepOnError]);
   return { ...state, reload: () => retry((x) => x + 1) };
 }
 // History carries only an opaque id. Search text and pagination stay in this login's memory.

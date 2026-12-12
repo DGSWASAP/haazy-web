@@ -57,6 +57,13 @@ const personal = [
   ["/me", "마이페이지", UserRound],
   ["/settings", "설정", Settings],
 ];
+function revealTextarea({ target }) {
+  // Native focus scrolling can reveal just the caret behind the bottom menu.
+  if (!target.matches("textarea") || !matchMedia("(max-width: 900px)").matches) return;
+  requestAnimationFrame(() => {
+    if (document.activeElement === target) target.scrollIntoView({ block: "nearest" });
+  });
+}
 function Layout({ user, route, onProfile, onLogout }) {
   const [open, setOpen] = useState(false),
     [notice, announce] = useState(""),
@@ -93,11 +100,13 @@ function Layout({ user, route, onProfile, onLogout }) {
     document.addEventListener("keydown", cb);
     return () => document.removeEventListener("keydown", cb);
   }, []);
+  const closeMenu = () => setOpen(false);
   const links = (items) =>
     items.map(([p, label, Icon]) => (
       <Link
         to={p}
         key={p}
+        onNavigate={closeMenu}
         aria-current={
           (p === "/" ? path === "/" : path === p || path.startsWith(p + "/"))
             ? "page"
@@ -141,7 +150,8 @@ function Layout({ user, route, onProfile, onLogout }) {
       document.body.style.overflow = previous;
       document.removeEventListener("keydown", trap);
       media.removeEventListener("change", resize);
-      document.querySelector(".menubtn")?.focus({ preventScroll: true });
+      if (route === location.pathname + location.search)
+        document.querySelector(".menubtn")?.focus({ preventScroll: true });
     };
   }, [open]);
   let content;
@@ -187,7 +197,7 @@ function Layout({ user, route, onProfile, onLogout }) {
           aria-modal={open || undefined}
           aria-label={open ? "탐색 메뉴" : undefined}
         >
-          <Link to="/" className="brand">
+          <Link to="/" className="brand" onNavigate={closeMenu}>
             <img src="/brand/wordmark-deco.svg" alt="Haazy" />
           </Link>
           <button
@@ -199,7 +209,7 @@ function Layout({ user, route, onProfile, onLogout }) {
           </button>
           <nav aria-label="주 메뉴">
             {links(nav)}
-            <Link to="/write" className="navwrite">
+            <Link to="/write" className="navwrite" onNavigate={closeMenu}>
               <CirclePlus size={20} />
               글쓰기
             </Link>
@@ -209,7 +219,7 @@ function Layout({ user, route, onProfile, onLogout }) {
               links([["/admin", "운영 관리", ShieldCheck]])}
           </nav>
           <div className="sidefooter">
-            <Link to="/guides">
+            <Link to="/guides" onNavigate={closeMenu}>
               <BookOpen size={17} /> 이용 안내
             </Link>
             <Action fn={onLogout}>
@@ -254,7 +264,7 @@ function Layout({ user, route, onProfile, onLogout }) {
               </Link>
             </div>
           </header>
-          <main data-page={key} id="main" tabIndex="-1" key={route}>
+          <main data-page={key} id="main" tabIndex="-1" key={route} onFocus={revealTextarea}>
             {key === "home" ? content : <RouteContent>{content}</RouteContent>}
           </main>
           <nav className="dock" aria-label="빠른 이동">

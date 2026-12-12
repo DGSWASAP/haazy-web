@@ -25,6 +25,7 @@ import {
   Empty,
   useData,
   useListData,
+  useMediaQuery,
   useApp,
   fmt,
   date,
@@ -224,13 +225,13 @@ function PosterGallery({ layoutReady }) {
         </div>
       </div>
       {open && (
-        <dialog ref={dialog} onCancel={() => setOpen(false)}>
+        <dialog ref={dialog} onClose={() => setOpen(false)}>
           <img
             className="posterlarge"
             src={"/brand/poster-" + (index + 1) + ".webp"}
             alt={"Haazy 홍보 포스터 " + (index + 1)}
           />
-          <button autoFocus onClick={() => setOpen(false)}>
+          <button autoFocus onClick={() => dialog.current.close()}>
             닫기
           </button>
         </dialog>
@@ -329,9 +330,26 @@ function FeaturedErrands({ items }) {
     </div>
   );
 }
+function Balance() {
+  const points = useData((s) => Me.getMyPointSummary(undefined, s));
+  const content = (
+    <>
+      <span><Coins size={17} /> 내 포인트</span>
+      <Result state={points}>
+        {(p) => <b>{fmt(p.availableBalance)} P</b>}
+      </Result>
+    </>
+  );
+  return points.error ? (
+    <div className="balance">{content}</div>
+  ) : (
+    <Link className="balance" to="/me/points">{content}</Link>
+  );
+}
 export function Home() {
   const { user } = useApp(),
-    [search, setSearch] = useState("");
+    [search, setSearch] = useState(""),
+    showBalance = !useMediaQuery("(max-width: 700px)");
   const errands = useListData("errands", ["home", 0, 20], (s) => E.listErrands({ size: 20 }, undefined, s));
   const community = useListData("community", ["home", 0, 8], (s) =>
     C.listPosts(undefined, s, { page: 0, size: 8 }),
@@ -339,8 +357,7 @@ export function Home() {
   const notices = useListData("notices", ["home", 0, 2], (s) =>
     Notices.listNotices({ size: 2 }, undefined, s),
   );
-  const lost = useListData("lost", ["items"], (s) => L.listLostItems(undefined, s)),
-    points = useData((s) => Me.getMyPointSummary(undefined, s));
+  const lost = useListData("lost", ["items"], (s) => L.listLostItems(undefined, s));
   // The mobile sections stack. Wait for the preceding placeholders to settle
   // before testing where an image falls relative to the viewport.
   const communityPositionReady = !errands.busy && !lost.busy;
@@ -462,14 +479,7 @@ export function Home() {
                 <ChevronRight size={17} />
               </Link>
             </div>
-            <Link className="balance" to="/me/points">
-              <span>
-                <Coins size={17} /> 내 포인트
-              </span>
-              <Result state={points}>
-                {(p) => <b>{fmt(p.availableBalance)} P</b>}
-              </Result>
-            </Link>
+            {showBalance && <Balance />}
           </div>
           <PosterGallery layoutReady={communityPositionReady && !community.busy} />
           <Section title="공지사항" to="/notices">

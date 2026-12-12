@@ -79,7 +79,7 @@ def run(*scenarios, admin=False):
                     record = DEMO.get(url.path + ("?" + query if query else ""))
                     if record and req.method == "GET":
                         if "media" in record:
-                            return route.fulfill(path=ROOT / "demo" / record["media"], content_type=record["type"])
+                            return route.fulfill(path=ROOT / "demo/media" / Path(record["media"]).name, content_type=record["type"])
                         return route.fulfill(json=record["json"])
                     unexpected.append(req.method + " without fixture")
                     return route.fulfill(status=404, json={})

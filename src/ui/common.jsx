@@ -12,12 +12,23 @@ import { currentListCache, watchListSession } from "../services/listCache.js";
 
 export const Context = React.createContext(null);
 export const useApp = () => useContext(Context);
+export function useMediaQuery(query) {
+  const [matches, setMatches] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const media = matchMedia(query);
+    const update = () => setMatches(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, [query]);
+  return matches;
+}
 export function go(path, replace = false, fromLink = false) {
   if (!path.startsWith("/") || path.startsWith("//")) return;
   history[replace ? "replaceState" : "pushState"]({}, "", path);
   window.dispatchEvent(new CustomEvent("popstate", { detail: { fromLink } }));
 }
-export function Link({ to, children, ...other }) {
+export function Link({ to, children, onNavigate, ...other }) {
   return (
     <a
       href={to}
@@ -32,7 +43,8 @@ export function Link({ to, children, ...other }) {
           !e.altKey
         ) {
           e.preventDefault();
-          go(to, false, true);
+          onNavigate?.();
+          if (to !== location.pathname + location.search) go(to, false, true);
         }
       }}
     >

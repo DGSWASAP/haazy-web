@@ -36,18 +36,12 @@ import {
   SecureImage,
   useRequestKey,
   useRequestScope,
+  useMediaQuery,
   uuid,
   date,
 } from "./common";
 export function ChatPages({ parts: [_, id, mode] }) {
-  const viewport = "(min-width: 1000px)";
-  const [wide, setWide] = useState(() => matchMedia(viewport).matches);
-  useEffect(() => {
-    const mq = matchMedia(viewport);
-    const onChange = () => setWide(mq.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
+  const wide = useMediaQuery("(min-width: 1000px)");
   if (id === "new") return <NewRoom />;
   if (mode === "members") return <Members id={id} />;
   if (!wide && !id) return <Rooms />;

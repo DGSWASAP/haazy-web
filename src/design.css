@@ -612,6 +612,9 @@ a.primary:hover {
   }
 }
 @media (max-width: 900px) {
+  html {
+    scroll-padding-bottom: calc(62px + max(10px, env(safe-area-inset-bottom)));
+  }
   .shell {
     display: block;
   }

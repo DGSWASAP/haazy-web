@@ -368,7 +368,7 @@ export function AuthPage({ route, logoutWarning }) {
           </>
         )}
         <Link className="authlegal" to="/guides">
-          이용약관 · 개인정보처리방침
+          <span>이용약관</span> · <span>개인정보처리방침</span>
         </Link>
       </div>
     </main>

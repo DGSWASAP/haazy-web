@@ -33,36 +33,48 @@ export function AdminPages({ parts: [_, kind, id] }) {
         <Title title="심부름 검토" back="/admin" />
         <PageList
           load={Reviews.listErrandReviews}
-          render={(x, reload) => (
-            <div className="article">
-              <Link to={"/errands/" + x.errandId}>{x.title}</Link>
-              <p>{x.cause === "TIMEOUT" ? "응답 기한 경과" : "이견 접수"}</p>
-              <Opinions id={x.errandId} action={x.actionId} />
+          render={(x, reload) => <ReviewItem item={x} reload={reload} />}
+        />
+      </>
+    );
+  return <p>관리 메뉴를 확인해주세요.</p>;
+}
+function ReviewItem({ item, reload }) {
+  const [requested, request] = useState(false);
+  return (
+    <div className="article">
+      <Link to={"/errands/" + item.errandId}>{item.title}</Link>
+      <p>{item.cause === "TIMEOUT" ? "응답 기한 경과" : "이견 접수"}</p>
+      <details className="extra" onToggle={(e) => { if (e.currentTarget.open) request(true); }}>
+        <summary>의견 확인 및 판정</summary>
+        {requested && (
+          <div>
+            <Opinions id={item.errandId} action={item.actionId}>
               <Form
                 label="판정 확정"
                 onSave={async (d) => {
-                  if (confirm("이 판정으로 심부름을 종결할까요?")) {
-                    await Reviews.resolveErrandReview(x.actionId, d);
-                    reload();
-                  }
+                  if (!confirm("이 판정으로 심부름을 종결할까요?")) return;
+                  await Reviews.resolveErrandReview(item.actionId, d);
+                  reload();
                 }}
               >
                 <Field
                   name="decision"
                   label="판정"
                   options={[
+                    ["", "판정을 선택하세요"],
                     ["COMPLETE", "완료"],
                     ["CANCEL", "취소"],
                   ]}
                 />
-                <Field name="reason" label="판정 사유" type="textarea" />
+                <Field name="reason" label="판정 사유" type="textarea" maxLength={2000} />
               </Form>
-            </div>
-          )}
-        />
-      </>
-    );
-  return <p>관리 메뉴를 확인해주세요.</p>;
+            </Opinions>
+          </div>
+        )}
+      </details>
+    </div>
+  );
 }
 const grades = ["BRONZE", "SILVER", "GOLD", "VIP", "ADMIN"];
 function UsersAdmin() {

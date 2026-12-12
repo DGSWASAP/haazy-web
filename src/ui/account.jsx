@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { getErrandStatusLabel } from "../constants/errands";
 import {
   UserRound,
   Coins,
@@ -396,7 +397,7 @@ function MyErrands() {
             to={"/errands/" + (x.errandId || x.id)}
             title={x.title || x.errandTitle || "심부름 신청"}
             meta={x.message}
-            end={x.price == null ? x.status : fmt(x.price) + " P"}
+            end={x.price == null ? getErrandStatusLabel(x.status) : fmt(x.price) + " P"}
           />
         )}
       />

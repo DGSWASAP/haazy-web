@@ -75,6 +75,16 @@ export function confirmEmailVerification(email, code) {
   });
 }
 
+export function sendPasswordReset(email, signal) {
+  return publicRequest("/auth/user/password-reset/send", { method: "POST", body: { email }, signal });
+}
+
+export function confirmPasswordReset(email, code, newPassword, signal) {
+  return publicRequest("/auth/user/password-reset/confirm", {
+    method: "POST", body: { email, code, newPassword }, signal,
+  });
+}
+
 export function googleLogin(googleIdToken, signal) {
   return authenticate(API_ENDPOINTS.LOGIN.GOOGLE, { googleIdToken }, signal);
 }

@@ -319,7 +319,7 @@ function Main() {
     };
   }, []);
   useEffect(() => {
-    if (token && ["/login", "/signup"].includes(route.split("?")[0])) go("/", true);
+    if (token && ["/login", "/signup", "/login/reset-password"].includes(route.split("?")[0])) go("/", true);
   }, [token, route]);
   const profile = useData(
     (s) => (token ? Me.getMyProfile(token, s) : null),

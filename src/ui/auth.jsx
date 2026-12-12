@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Auth } from "../data";
 import { REGEX } from "../constants/regex";
 import { Form, Field, Action, Link, go } from "./common";
+import { PasswordReset } from "./passwordReset";
 
 const googleLoadError = "Google 인증 화면을 열 수 없습니다.";
 const googleButtonUrl = "https://accounts.google.com/gsi/button";
@@ -156,6 +157,7 @@ export function Google({ onCredential }) {
   );
 }
 export function AuthPage({ route, logoutWarning }) {
+  const reset = route.split("?")[0] === "/login/reset-password";
   const signup = route.startsWith("/signup"),
     [step, setStep] = useState(0),
     [email, setEmail] = useState(""),
@@ -173,10 +175,10 @@ export function AuthPage({ route, logoutWarning }) {
     if (["/", "/login", "/signup"].includes(location.pathname)) go("/", true);
   };
   useEffect(() => {
-    document.title = (signup ? "회원가입" : "로그인") + " · Haazy";
+    document.title = (reset ? "비밀번호 찾기" : signup ? "회원가입" : "로그인") + " · Haazy";
     setStep(0);
     setProof(null);
-  }, [signup]);
+  }, [signup, reset]);
   return (
     <main className="auth">
       <div className="authbrand">
@@ -206,7 +208,7 @@ export function AuthPage({ route, logoutWarning }) {
           alt="Haazy"
         />
         <h1>
-          {signup ? (
+          {reset ? "비밀번호 찾기" : signup ? (
             "Create your account."
           ) : (
             <>
@@ -217,12 +219,12 @@ export function AuthPage({ route, logoutWarning }) {
           )}
         </h1>
         {(["connected", "vercel"].includes(import.meta.env.MODE)) && <p className="offlinenote">Haazy 서버 연동 · 실제 학교 계정을 사용하세요.</p>}
-        {!signup && logoutWarning && (
+        {!signup && !reset && logoutWarning && (
           <p className="error" role="alert">
             이 브라우저에서는 로그아웃했지만 서버 세션 종료를 확인하지 못했습니다.
           </p>
         )}
-        {signup ? (
+        {reset ? <PasswordReset /> : signup ? (
           <>
             {step === 0 ? (
               <Form
@@ -345,7 +347,7 @@ export function AuthPage({ route, logoutWarning }) {
               }}
             />
             <p className="joinline">
-              계정이 없나요? <Link to="/signup">회원가입</Link>
+              <Link to="/login/reset-password">비밀번호 찾기</Link> · 계정이 없나요? <Link to="/signup">회원가입</Link>
             </p>
             {import.meta.env.MODE === "demo" && (
               <details className="demologin">

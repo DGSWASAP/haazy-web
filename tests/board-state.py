@@ -1,4 +1,5 @@
 """Local board requests, page order, partial failures and search across the three layouts."""
+import re
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect
@@ -40,7 +41,7 @@ def pages(page, handlers):
 def local_filters(page, handlers):
     def posts(route):
         n = int(parse_qs(urlsplit(route.request.url).query)["page"][0])
-        route.fulfill(json=[{"id": n * 12 + i + 1, "title": "두 번째" if n else "첫 번째", "content": "본문"}
+        route.fulfill(json=[{"id": 6 if n else 20 + i, "title": "두 번째" if n else "첫 번째", "content": "본문"}
                             for i in range(1 if n else 12)])
 
     handlers["GET", COMMUNITY] = posts
@@ -50,6 +51,19 @@ def local_filters(page, handlers):
     field(page, "검색").fill("  두 번째 ")
     expect(page.locator(".pager span")).to_have_text("2페이지")
     expect(page.locator(".postrow")).to_have_count(1)
+    photo, other = DEMO[COMMUNITY + "/6"]["json"]["imageUrls"]
+    requests = []
+    page.on("request", lambda request: requests.append(urlsplit(request.url).path))
+    handlers["GET", photo] = lambda r: r.fulfill(status=503, json={})
+    page.locator(".postrow").click()
+    expect(page.locator(".gallery img")).to_have_count(1)
+    del handlers["GET", photo]
+    page.get_by_role("button", name=re.compile("사진 1 다시 불러오기")).click()
+    expect(page.locator(".gallery img")).to_have_count(2)
+    assert requests.count(photo) == 2 and requests.count(other) == 1
+    page.locator("main a.back").click()
+    expect(page.locator(".pager span")).to_have_text("2페이지")
+    expect(field(page, "검색")).to_have_value("  두 번째 ")
     field(page, "검색").fill("세 번째")
     expect(page.get_by_text("검색 결과가 없어요.")).to_be_visible()
 

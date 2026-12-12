@@ -25,10 +25,13 @@ export function useMediaQuery(query) {
 }
 export function go(path, replace = false, fromLink = false) {
   if (!path.startsWith("/") || path.startsWith("//")) return;
-  history[replace ? "replaceState" : "pushState"]({}, "", path);
+  // Only a direct list → detail click may use history for the return link.
+  const board = path.match(/^(\/(?:community|errands|lost))\/\d+$/)?.[1];
+  const fromBoard = fromLink && !replace && !location.search && board === location.pathname;
+  history[replace ? "replaceState" : "pushState"](fromBoard ? { fromBoard: true } : {}, "", path);
   window.dispatchEvent(new CustomEvent("popstate", { detail: { fromLink } }));
 }
-export function Link({ to, children, onNavigate, ...other }) {
+export function Link({ to, children, onNavigate, returnToList, ...other }) {
   return (
     <a
       href={to}
@@ -44,7 +47,12 @@ export function Link({ to, children, onNavigate, ...other }) {
         ) {
           e.preventDefault();
           onNavigate?.();
-          if (to !== location.pathname + location.search) go(to, false, true);
+          if (returnToList && history.state?.fromBoard && history.length > 1 &&
+              location.pathname.startsWith(to + "/")) {
+            history.back();
+          } else if (to !== location.pathname + location.search) {
+            go(to, false, true);
+          }
         }
       }}
     >
@@ -294,7 +302,7 @@ export function Title({ title, back, action, sub }) {
     <header className="pagehead">
       <div>
         {back && (
-          <Link className="back" to={back}>
+          <Link className="back" to={back} returnToList>
             <ChevronLeft size={16} /> 돌아가기
           </Link>
         )}
@@ -403,7 +411,8 @@ export function Extras({ children, title = "더 보기" }) {
 }
 export function SecureImage({ load, label, download = false }) {
   const [url, set] = useState(""),
-    [error, fail] = useState(false);
+    [error, fail] = useState(false),
+    [attempt, retry] = useState(0);
   useEffect(() => {
     const c = new AbortController();
     let uri;
@@ -422,9 +431,21 @@ export function SecureImage({ load, label, download = false }) {
       c.abort();
       if (uri) URL.revokeObjectURL(uri);
     };
-  }, []);
+  }, [attempt]);
   return error ? (
-    <span>사진을 열 수 없어요.</span>
+    <span>
+      <span role="alert">사진을 열 수 없어요.</span>
+      <button
+        type="button"
+        aria-label={label + " 다시 불러오기"}
+        onClick={() => {
+          fail(false);
+          retry((n) => n + 1);
+        }}
+      >
+        다시 불러오기
+      </button>
+    </span>
   ) : url ? (
     <figure>
       <a href={url} target="_blank" rel="noopener noreferrer">

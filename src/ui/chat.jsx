@@ -509,25 +509,29 @@ function Room({ id }) {
     }
     reload.current = refresh;
     refresh();
+    const refreshVisible = () => {
+      if (!document.hidden) refresh();
+    };
     live = watchChatRooms({
       onReady: () => {
         setConnection("실시간 연결");
         refresh();
       },
-      onUpdate: refresh,
+      // A read receipt changes the room badge, not the message history.
+      onUpdate: (_, message) => {
+        if (message) refreshVisible();
+      },
       onUnavailable: () => setConnection(document.querySelector('meta[name="haazy-fixture"]') ? "저장된 대화" : "주기 조회"),
     });
     live.setRooms([id]);
-    const timer = setInterval(() => {
-      if (!document.hidden) refresh();
-    }, 10000);
-    document.addEventListener("visibilitychange", refresh);
+    const timer = setInterval(refreshVisible, 10000);
+    document.addEventListener("visibilitychange", refreshVisible);
     return () => {
       reload.current = null;
       c.abort();
       live.close();
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("visibilitychange", refreshVisible);
     };
   }, [id, unavailable]);
   const lastId = messages.at(-1)?.id;

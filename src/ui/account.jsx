@@ -1046,16 +1046,37 @@ function InboxPage() {
 function InboxRow({ x, reload }) {
   const [show, set] = useState(false),
     [marked, setMarked] = useState(false),
+    [confirmed, setConfirmed] = useState(null),
     { refreshInbox } = useApp();
   const read = marked || !!x.readAt;
   const task = useTask();
+  const decision = useTask();
+  const open = useRef(false);
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const invite = x.type === "CHAT_INVITATION";
+  const status = confirmed ?? x.invitationStatus;
+  const disabled = decision.busy || (invite && status === "DECLINED" && read);
+  function close() {
+    open.current = false;
+    set(false);
+  }
+  function decide(choice) {
+    decision.run(async () => {
+      const result = await Chat.decideChatInvitation(x.id, choice);
+      if (!live.current) return;
+      if (result.roomId !== x.targetId) throw Error("초대 대상을 확인해주세요.");
+      setConfirmed(result.status);
+      if (open.current && choice === "ACCEPTED") go("/chats/" + result.roomId);
+      else { close(); reload(); }
+    });
+  }
   return (
     <div className="inboxrow">
-      <span className="action"><button type="button" aria-busy={task.busy} onClick={() => task.run(async () => {
-          if (invite && x.invitationStatus === "PENDING") {
+      <span className="action"><button type="button" aria-busy={task.busy || decision.busy}
+        aria-disabled={disabled} onClick={() => !disabled && task.run(async () => {
+          if (invite && status === "PENDING") {
+            open.current = true;
             set(true);
             if (!read) {
               await Inbox.markNotificationRead(x);
@@ -1071,7 +1092,7 @@ function InboxRow({ x, reload }) {
             x.type === "NOTICE"
               ? "/notices/"
               : x.type === "CHAT_MESSAGE" ||
-                  (invite && x.invitationStatus === "ACCEPTED")
+                  (invite && status === "ACCEPTED")
                 ? "/chats/"
                 : x.type.startsWith("ERRAND_")
                   ? "/errands/"
@@ -1091,38 +1112,29 @@ function InboxRow({ x, reload }) {
               "심부름 알림"}
           </b>
           <small>
-            {invite ? "채팅 초대 · " : ""}
+            {invite && <>채팅 초대 · {decision.busy ? "처리 중" : {
+              PENDING: "응답 대기", ACCEPTED: "수락함", DECLINED: "거절함",
+            }[status]} · </>}
             {date(x.createdAt)} · {read ? "읽음" : "읽지 않음"}
           </small>
         </span>
-      </button>{!show && <Feedback task={task} />}</span>
-      {show && <Invitation item={x} readError={task.error} after={reload} close={() => set(false)} />}
+      </button>{!show && <><Feedback task={task} /><Feedback task={decision} /></>}</span>
+      {show && <Invitation item={x} readError={task.error} decision={decision} decide={decide} close={close} />}
     </div>
   );
 }
-function Invitation({ item: x, readError, after, close }) {
+function Invitation({ item: x, readError, decision, decide, close }) {
   const dialog = useRef(null);
-  const active = useRef(true);
-  const decision = useTask();
   const s = useData((sig) => Chat.getChatInvitation(x.id, undefined, sig), [x.id]);
   useEffect(() => {
     const el = dialog.current;
     const opener = el.closest(".inboxrow")?.querySelector("button");
-    active.current = true;
     el.showModal();
     return () => {
-      active.current = false;
       el.close();
       opener?.focus({preventScroll:true});
     };
   }, []);
-  async function decide(status) {
-    const r = await Chat.decideChatInvitation(x.id, status);
-    if (!active.current) return;
-    if (r.roomId !== x.targetId) throw Error("초대 대상을 확인해주세요.");
-    if (status === "ACCEPTED") go("/chats/" + r.roomId);
-    else { close(); after(); }
-  }
   return (
     <dialog ref={dialog} className="invite-dialog" aria-label="채팅 초대" onCancel={(event) => { event.preventDefault(); close(); }}>
       <header><h2>채팅 초대</h2><button type="button" onClick={close}>닫기</button></header>
@@ -1131,8 +1143,8 @@ function Invitation({ item: x, readError, after, close }) {
         <strong>{v.roomName}</strong>
         <p>{v.members.map((m) => m.nickname).join(", ")}</p>
         <div className="actions">
-          <button disabled={decision.busy} className="primary" onClick={() => decision.run(() => decide("ACCEPTED"))}>초대 수락</button>
-          <button disabled={decision.busy} onClick={() => decision.run(() => decide("DECLINED"))}>초대 거절</button>
+          <button disabled={decision.busy} className="primary" onClick={() => decide("ACCEPTED")}>초대 수락</button>
+          <button disabled={decision.busy} onClick={() => decide("DECLINED")}>초대 거절</button>
         </div>
         <Feedback task={decision} />
       </div>}</Result>

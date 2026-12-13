@@ -112,7 +112,33 @@ def invitation(page, handlers):
     button(page, "초대 거절").click()
     expect(page.locator("dialog")).to_have_count(0)
     expect(row).to_be_focused()
+    expect(row).to_contain_text("거절함")
     assert len(reads) == 1
 
 
-run(refresh, selected_room, invitation)
+def pending_decision(page, handlers):
+    inbox = "/api/users/me/notifications"
+    invitation = "/api/chat/invitations/11"
+    item = {"id": 11, "source": "EVENT", "type": "CHAT_INVITATION", "targetId": 5,
+            "invitationStatus": "PENDING", "createdAt": "2026-12-12T07:00:00Z", "readAt": "2026-12-12T07:00:10Z"}
+    pending = []
+    handlers["GET", inbox] = lambda r: r.fulfill(json={"content": [item], "page": 0, "hasNext": False})
+    handlers["GET", invitation] = lambda r: r.fulfill(json={"roomName": "합성 모임", "members": []})
+    handlers["PUT", invitation + "/decision"] = pending.append
+    login(page, "/inbox")
+    row = page.locator(".inboxrow > .action button")
+    row.click()
+    with page.expect_request(BASE + invitation + "/decision"):
+        button(page, "초대 수락").click()
+    page.keyboard.press("Escape")
+    expect(row).to_be_focused()
+    expect(row).to_contain_text("처리 중")
+    row.press("Enter")
+    expect(page.locator("dialog")).to_have_count(0)
+    assert len(pending) == 1
+    pending.pop().fulfill(json={"id": 11, "roomId": 5, "status": "ACCEPTED"})
+    expect(row).to_contain_text("수락함")
+    expect(page).to_have_url(BASE + "/inbox")
+
+
+run(refresh, selected_room, invitation, pending_decision)

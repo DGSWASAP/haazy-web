@@ -32,6 +32,7 @@ def pages(page, handlers):
             button(page, "다음").click()
         expect(cards.first.locator("h3")).to_have_text("심부름 " + str(12 * i + 1))
         expect(cards).to_have_count(5 if i == 3 else 12)
+        expect(page.get_by_role("heading", level=2)).to_contain_text(f"{i + 1}페이지에 {cards.count()}개")
         if i:
             expect(cards.first).to_be_focused()
             expect(cards.first).to_be_in_viewport()
@@ -65,6 +66,7 @@ def local_filters(page, handlers):
     expect(page.locator(".postrow")).to_be_focused()
     field(page, "검색").fill("  두 번째 ")
     expect(page.locator(".pager span")).to_have_text("2페이지")
+    expect(page.get_by_role("heading", level=2)).to_have_text("검색 결과 · 2페이지에 1개")
     expect(page.locator(".postrow")).to_have_count(1)
     photo, other = DEMO[COMMUNITY + "/6"]["json"]["imageUrls"]
     requests = []

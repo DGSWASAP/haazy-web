@@ -123,6 +123,11 @@ export function Explore() {
           <Result key={name} state={state}>{() => null}</Result>
         ),
       )}
+      {!busy && (!incomplete || items.length > 0) && (
+        <h2 className="sr" aria-live="polite" aria-atomic="true">
+          {keyword || filter !== "all" ? "검색 결과" : "게시글 목록"} · {incomplete ? 1 : page + 1}페이지에 {items.length}개
+        </h2>
+      )}
       {!busy && (items.length ? (
         <>
           {incomplete && <p>불러온 글 중 최신 글만 표시하고 있어요.</p>}

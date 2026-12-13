@@ -367,6 +367,7 @@ function MyPosts() {
         {(a) =>
           a.length ? (
             <div className="panel">
+              <h2 className="sr">작성한 게시글 {a.length}개</h2>
               {a.map((x) => (
                 <PostRow key={x.id} p={x} />
               ))}

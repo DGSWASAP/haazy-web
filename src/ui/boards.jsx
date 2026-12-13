@@ -144,6 +144,9 @@ function BoardList({ kind }) {
           );
           return (
             <>
+              <h2 className="sr" aria-live="polite" aria-atomic="true">
+                {keyword || type ? "검색 결과" : "게시글 목록"} · {page + 1}페이지에 {rows.length}개
+              </h2>
               {rows.length ? (
                 <div
                   ref={list}

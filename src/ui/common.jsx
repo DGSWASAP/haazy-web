@@ -256,7 +256,7 @@ export function Feedback({ task }) {
     </p>
   ) : null;
 }
-export function Action({ children, fn, ask, kind = "", disabled = false, ...attrs }) {
+export function Action({ children, fn, ask, kind = "", disabled = false, pendingText, ...attrs }) {
   const t = useTask();
   return (
     <span className="action">
@@ -271,6 +271,7 @@ export function Action({ children, fn, ask, kind = "", disabled = false, ...attr
       >
         {children}
       </button>
+      {pendingText && t.busy && <small role="status">{pendingText}</small>}
       <Feedback task={t} />
     </span>
   );

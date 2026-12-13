@@ -33,6 +33,36 @@ def protect_draft(page, handlers):
     expect(field(page, "제목")).to_have_value("")
 
 
+def retry_draft(page, handlers):
+    pending = []
+    path = "/api/ai/post-drafts"
+    handlers["POST", path] = pending.append
+    login(page, "/write")
+    page.get_by_role("link", name="커뮤니티 글").click()
+    with page.expect_file_chooser() as picker:
+        page.locator(".upload").click()
+    picker.value.set_files(PHOTO)
+    page.get_by_text("사진으로 AI 초안 작성", exact=True).click()
+    field(page, "추가 설명").fill("학교 소식")
+    generate = button(page, "첫 사진으로 초안 만들기")
+    progress = page.locator("main [role=status]")
+    with page.expect_request(BASE + path + "*"):
+        generate.press("Enter")
+    expect(progress).to_contain_text("AI 초안을 만들고 있어요")
+    expect(generate).to_be_disabled()
+    pending.pop().fulfill(status=503, json={"code": "AI_UNAVAILABLE", "message": "서버의 API 설정을 확인해주세요."})
+    expect(page.get_by_role("alert")).to_contain_text("잠시 후 다시 시도해주세요")
+    expect(progress).to_have_count(0)
+    expect(field(page, "추가 설명")).to_have_value("학교 소식")
+    with page.expect_request(BASE + path + "*"):
+        generate.click()
+    pending.pop().fulfill(json={"title": "동아리", "content": "모집 안내"})
+    expect(field(page, "제목")).to_have_value("동아리")
+    expect(page.get_by_role("textbox", name="내용", exact=True)).to_have_value("모집 안내")
+    expect(page.get_by_role("alert")).to_have_count(0)
+    expect(page.locator(".sr[role=status]")).to_contain_text("AI 초안")
+
+
 def attachments(page, handlers):
     pending, uploads = [], []
     handlers["POST", LOST] = pending.append
@@ -79,4 +109,4 @@ def existing_time(page, handlers):
         expect(page).to_have_url(BASE + "/lost/3")
 
 
-run(protect_draft, attachments, existing_time)
+run(protect_draft, retry_draft, attachments, existing_time)

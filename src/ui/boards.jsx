@@ -536,6 +536,7 @@ function Preview({ file }) {
   return url && <img src={url} alt={file.name} />;
 }
 function Editor({ kind, item }) {
+  const { announce } = useApp();
   const [title, setTitle] = useState(item?.title || ""),
     [content, setBody] = useState(item?.body || item?.content || ""),
     [loc, setLoc] = useState(item?.location || ""),
@@ -723,6 +724,7 @@ function Editor({ kind, item }) {
             </label>
             <Action
               disabled={locked}
+              pendingText="AI 초안을 만들고 있어요. 입력 내용을 바꾸면 요청이 취소됩니다."
               ask={
                 title || content
                   ? "작성한 제목과 본문을 초안으로 바꿀까요?"
@@ -741,8 +743,9 @@ function Editor({ kind, item }) {
                   if (signal.aborted) return;
                   setTitle(d.title);
                   setBody(d.content);
+                  announce("AI 초안을 제목과 내용에 넣었어요.");
                 } catch (error) {
-                  if (!signal.aborted) throw error;
+                  if (!signal.aborted) throw Error(AI.draftErrorMessage(error));
                 }
               }}
             >

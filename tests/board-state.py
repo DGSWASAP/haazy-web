@@ -33,9 +33,16 @@ def pages(page, handlers):
         expect(cards.first.locator("h3")).to_have_text("심부름 " + str(12 * i + 1))
         expect(cards).to_have_count(5 if i == 3 else 12)
     assert calls == [(i, "") for i in range(4)]
+    field(page, "검색").fill("  ")
+    expect(page.locator(".pager span")).to_have_text("4페이지")
     field(page, "검색").press_sequentially("abcde")
     expect(cards.first.locator("h3")).to_have_text("심부름 1")
     assert calls[4:] == [(0, "abcde")]
+    button(page, "다음").press("Enter")
+    expect(cards.first.locator("h3")).to_have_text("심부름 13")
+    field(page, "검색").fill("abcde ")
+    expect(page.locator(".pager span")).to_have_text("2페이지")
+    assert calls[4:] == [(0, "abcde"), (1, "abcde")]
 
 
 def local_filters(page, handlers):

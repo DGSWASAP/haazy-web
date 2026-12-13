@@ -45,7 +45,8 @@ export function FoundCard({ item }) {
 export function Explore() {
   const [{q, filter, page}, update] = useBoardView({q:"", filter:"all", page:0});
   const size = 12;
-  const errandQuery = (n) => ["explore", n, size, q];
+  const keyword = q.trim();
+  const errandQuery = (n) => ["explore", n, size, keyword];
   const errands = useListData("errands", filter === "lost" ? ["explore-skipped"] : errandQuery(page),
     async (signal, reuse) => {
       if (filter === "lost") return { content: [], more: false };
@@ -54,7 +55,7 @@ export function Explore() {
       if (previous && !previous.more) return previous;
       const content = previous ? [...previous.content] : [];
       for (let n = previous ? page : 0; n <= page; n++) {
-        const data = await readErrandPage(n, size, q, signal);
+        const data = await readErrandPage(n, size, keyword, signal);
         content.push(...data.content);
         if (n + 1 >= data.totalPages) return { content, more: false };
       }
@@ -88,7 +89,7 @@ export function Explore() {
         <SearchBox
           value={q}
           onChange={(v) => {
-            update({q:v, page:0});
+            update({q:v, page: v.trim() === keyword ? page : 0});
           }}
           placeholder="심부름과 분실물 검색"
         />

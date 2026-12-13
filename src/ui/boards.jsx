@@ -87,13 +87,14 @@ export function Boards({ parts: [kind, id, op] }) {
 function BoardList({ kind }) {
   const [{page, q, type}, update] = useBoardView({page:0, q:"", type:""});
   const size = communityPageSize;
+  const keyword = q.trim();
   const query = kind === "community" ? communityBoardQuery(page)
-    : kind === "lost" ? ["items"] : ["board", page, size, q];
+    : kind === "lost" ? ["items"] : ["board", page, size, keyword];
   const state = useListData(kind, query,
     async (s) => {
       if (kind === "community") return readCommunityBoard(page, s);
       if (kind === "errands") {
-        const d = await readErrandPage(page, size, q, s);
+        const d = await readErrandPage(page, size, keyword, s);
         return { items: d.content, more: page + 1 < d.totalPages };
       }
       return L.listLostItems(undefined, s);
@@ -113,7 +114,7 @@ function BoardList({ kind }) {
         <SearchBox
           value={q}
           onChange={(v) => {
-            update({page: kind === "community" ? page : 0, q:v});
+            update({page: kind === "community" || v.trim() === keyword ? page : 0, q:v});
           }}
           placeholder={
             kind === "community"

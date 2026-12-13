@@ -353,6 +353,10 @@ function SharePicker({ kind, item, open }) {
   const rooms = useData((s) => Chat.fetchConversations({ signal: s }), [], { keepOnReload: true }),
     key = useRequestKey(),
     sharing = useRequestScope(),
+    copying = useRequestScope(),
+    [manual, setManual] = useState(false),
+    address = useRef(null),
+    link = location.origin + location.pathname,
     reopen = useRef(false),
     [shared, setShared] = useState(""),
     { announce } = useApp();
@@ -360,6 +364,7 @@ function SharePicker({ kind, item, open }) {
     if (!open) {
       // Only cancel navigation. A sent request may still reach the room.
       sharing.cancel();
+      copying.cancel();
       reopen.current = true;
     } else if (reopen.current) {
       rooms.reload();
@@ -369,12 +374,34 @@ function SharePicker({ kind, item, open }) {
     <div className="inset" hidden={!open}>
       <Action
         fn={async () => {
-          await navigator.clipboard.writeText(location.origin + location.pathname);
-          announce("웹 링크를 복사했어요.");
+          const view = copying.start();
+          try {
+            await navigator.clipboard.writeText(link);
+            if (view.aborted) return;
+            setManual(false);
+            announce("웹 링크를 복사했어요.");
+          } catch {
+            if (view.aborted) return;
+            setManual(true);
+            address.current?.focus();
+          }
         }}
       >
         웹 링크 복사
       </Action>
+      {manual && (
+        <label className="field">
+          <span role="status">자동으로 복사할 수 없어요. 아래 링크를 직접 복사해 주세요.</span>
+          <input
+            ref={address}
+            aria-label="게시글 웹 링크"
+            value={link}
+            readOnly
+            autoFocus
+            onFocus={(e) => e.currentTarget.select()}
+          />
+        </label>
+      )}
       {shared && <p role="status">공유했어요. <Link to={"/chats/" + shared}>대화방 보기</Link></p>}
       <Result state={rooms}>
         {(list) =>

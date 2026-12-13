@@ -113,4 +113,19 @@ def share_target(page, handlers):
     expect(page).to_have_url(BASE + "/community/1")
 
 
-run(group, direct, invitation, share_target)
+def manual_link(page, handlers):
+    handlers["GET", ROOMS + "/my"] = lambda r: r.fulfill(json=[])
+    login(page, "/community/1")
+    button(page, "공유").press("Enter")
+    page.evaluate("""() => Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: async () => { throw new DOMException("Denied", "NotAllowedError") }
+    }})""")
+    button(page, "웹 링크 복사").press("Enter")
+    link = field(page, "게시글 웹 링크")
+    expect(link).to_have_value(BASE + "/community/1")
+    expect(link).to_be_focused()
+    assert link.evaluate("e => e.readOnly && e.selectionStart === 0 && e.selectionEnd === e.value.length")
+    expect(page.locator(".share [role=status]")).to_contain_text("직접 복사")
+
+
+run(group, direct, invitation, share_target, manual_link)

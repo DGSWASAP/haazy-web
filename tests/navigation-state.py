@@ -81,4 +81,24 @@ def home_controls(page, handlers):
     assert len(calls) == 2
 
 
-run(entry_script, menu_and_keyboard, home_controls)
+def home_search_carousel(page, handlers):
+    login(page, "/login")
+    track = page.locator(".showcase")
+    cards = track.get_by_role("link")
+    search = page.get_by_role("textbox", name="홈에서 검색")
+    next_card = button(page, "다음 심부름")
+    expect(cards).to_have_count(3)
+    search.fill("우유")
+    expect(cards).to_have_count(1)
+    expect(next_card).to_have_count(0)
+    search.fill("")
+    expect(cards).to_have_count(3)
+    if page.viewport_size["width"] < 701:
+        page.emulate_media(reduced_motion="reduce")
+        next_card.press("Enter")
+        page.wait_for_function("document.querySelector('.showcase').scrollLeft > 5")
+    else:
+        expect(next_card).to_have_count(0)
+
+
+run(entry_script, menu_and_keyboard, home_controls, home_search_carousel)

@@ -261,7 +261,7 @@ function FeaturedErrands({ items }) {
       observer.disconnect();
       motion.removeEventListener("change", changed);
     };
-  }, []);
+  }, [items.length]);
   function move(direction) {
     const el = track.current;
     if (!el) return;

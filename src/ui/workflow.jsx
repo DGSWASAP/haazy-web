@@ -17,28 +17,40 @@ import {
   Extras,
 } from "./common";
 export function Workflow({ item, after }) {
+  const [updating, setUpdating] = useState(false);
   const { user } = useApp(),
     owner = user.id === item.requesterId,
     party = owner || user.id === item.performerId,
     id = item.id;
   if (item.status !== "MATCHING" && !party && user.grade !== "ADMIN") return null;
+  // Completion, cancellation, selection and review all change the same errand.
+  async function update(request) {
+    if (updating) return;
+    setUpdating(true);
+    try {
+      await request();
+      after();
+    } finally {
+      setUpdating(false);
+    }
+  }
   return (
     <Section title="심부름 진행">
-      <div className="panel article">
+      <fieldset className="panel article" disabled={updating} aria-busy={updating}>
         {item.status === "MATCHING" &&
           (owner ? (
-            <Applicants id={id} after={after} />
+            <Applicants id={id} update={update} after={after} />
           ) : (
-            <Apply id={id} after={after} />
+            <Apply id={id} update={update} />
           ))}
         {(party || user.grade === "ADMIN") && (
-          <Actions id={id} party={party} after={after} />
+          <Actions id={id} party={party} update={update} />
         )}
-      </div>
+      </fieldset>
     </Section>
   );
 }
-function Apply({ id, after }) {
+function Apply({ id, update }) {
   const key = useRequestKey(),
     mine = useData(async (s) => {
       for (let page = 0; ; page++) {
@@ -59,23 +71,19 @@ function Apply({ id, after }) {
         a ? (
           <Action
             ask="신청을 취소할까요?"
-            fn={async () => {
-              await E.withdrawErrandApplication(id, a.id);
-              after();
-            }}
+            fn={() => update(() => E.withdrawErrandApplication(id, a.id))}
           >
             신청 취소
           </Action>
         ) : (
           <Form
             label="도움 신청"
-            onSave={async (d) => {
-              await E.applyToErrand(id, {
+            onSave={(d) => update(() =>
+              E.applyToErrand(id, {
                 message: d.message,
                 requestId: key(d.message),
-              });
-              after();
-            }}
+              }),
+            )}
           >
             <Field
               name="message"
@@ -89,7 +97,7 @@ function Apply({ id, after }) {
     </Result>
   );
 }
-function Applicants({ id, after }) {
+function Applicants({ id, update, after }) {
   const [page, set] = useState(0),
     selection = useTask(),
     s = useData(
@@ -98,10 +106,7 @@ function Applicants({ id, after }) {
     );
   const select = (question, request) => {
     if (!window.confirm(question)) return;
-    selection.run(async () => {
-      await request();
-      after();
-    });
+    selection.run(() => update(request));
   };
   return (
     <Result state={s}>
@@ -160,7 +165,7 @@ function PendingAction({ action }) {
     </>
   );
 }
-function Actions({ id, party, after }) {
+function Actions({ id, party, update }) {
   const s = useData((sig) => E.getErrandWorkflow(id, undefined, sig)),
     [disagree, setDisagree] = useState(false),
     key = useRequestKey();
@@ -176,12 +181,11 @@ function Actions({ id, party, after }) {
             {p.canRequestCompletion && (
               <Action
                 ask="완료를 요청할까요?"
-                fn={async () => {
-                  await E.requestErrandCompletion(id, {
+                fn={() => update(() =>
+                  E.requestErrandCompletion(id, {
                     requestId: key("complete"),
-                  });
-                  after();
-                }}
+                  }),
+                )}
               >
                 완료 요청
               </Action>
@@ -190,13 +194,12 @@ function Actions({ id, party, after }) {
               <Extras title="취소 요청">
                 <Form
                   label="취소 요청 보내기"
-                  onSave={async (d) => {
-                    await E.requestErrandCancellation(id, {
+                  onSave={(d) => update(() =>
+                    E.requestErrandCancellation(id, {
                       ...d,
                       requestId: key(d.reason),
-                    });
-                    after();
-                  }}
+                    }),
+                  )}
                 >
                   <Field name="reason" label="취소 사유" maxLength={1000} />
                 </Form>
@@ -205,10 +208,7 @@ function Actions({ id, party, after }) {
             {p.canRespond && a?.status === "PENDING" && (
               <Form
                 label="응답 보내기"
-                onSave={async (d) => {
-                  await E.respondToErrandAction(id, a.id, d);
-                  after();
-                }}
+                onSave={(d) => update(() => E.respondToErrandAction(id, a.id, d))}
               >
                 <Field
                   name="decision"
@@ -232,10 +232,7 @@ function Actions({ id, party, after }) {
                 <Extras title="운영자 검토 요청">
                   <Form
                     label="검토 요청"
-                    onSave={async (d) => {
-                      await E.requestErrandReview(id, a.id, d);
-                      after();
-                    }}
+                    onSave={(d) => update(() => E.requestErrandReview(id, a.id, d))}
                   >
                     <Field name="reason" label="검토 사유" />
                   </Form>

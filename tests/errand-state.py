@@ -23,10 +23,14 @@ def selection(page, handlers):
     page.on("dialog", lambda d: d.accept())
     choose = button(page, "선정")
     random = button(page, "랜덤 매칭")
+    page.get_by_text("취소 요청", exact=True).click()
+    cancel = button(page, "취소 요청 보내기")
+    expect(cancel).to_be_enabled()
     with page.expect_request(BASE + selected):
         choose.first.click()
     expect(choose.last).to_be_disabled()
     expect(random).to_be_disabled()
+    expect(cancel).to_be_disabled()
     pending.pop().fulfill(status=503, json={})
     expect(button(page, "최신 상태 확인")).to_be_visible()
     expect(choose.last).to_be_disabled()
@@ -77,13 +81,18 @@ def respond(page, handlers):
     submit.click()
     expect(reason).to_be_focused()
     assert not pending
+    page.get_by_text("운영자 검토 요청", exact=True).click()
+    review = button(page, "검토 요청")
+    expect(review).to_be_enabled()
     reason.fill("취소에 동의하지 않습니다")
     with page.expect_request(BASE + endpoint):
         submit.click()
     rejected = pending.pop()
+    expect(review).to_be_disabled()
     assert rejected.request.post_data_json == {"decision": "DISAGREE", "reason": "취소에 동의하지 않습니다"}
     rejected.fulfill(status=400, json={})
     expect(submit).to_be_enabled()
+    expect(review).to_be_enabled()
     decision.select_option("AGREE")
     expect(reason).to_be_hidden()
     with page.expect_request(BASE + endpoint):

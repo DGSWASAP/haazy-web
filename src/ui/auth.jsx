@@ -317,13 +317,14 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
                   label="학교 이메일"
                   type="email"
                   value={email}
+                  autoFocus={Boolean(email)}
                   maxLength={254}
                   autoComplete="email"
                 />
               </Form>
             ) : step === 1 ? (
               <>
-                <p>{email}</p>
+                <p id="signup-code-email">{email}</p>
                 <Form
                   key="verify"
                   label="인증하기"
@@ -348,6 +349,8 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
                     name="code"
                     label="인증번호"
                     pattern="[0-9]{6}"
+                    autoFocus
+                    aria-describedby="signup-code-email"
                     autoComplete="one-time-code"
                   />
                 </Form>
@@ -380,7 +383,7 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
                   if (!signal.aborted) go("/login");
                 }}
               >
-                <Field name="name" label="이름" maxLength={30} />
+                <Field name="name" label="이름" maxLength={30} autoFocus />
                 <Field name="nickname" label="닉네임" maxLength={30} />
                 <Field
                   name="password"

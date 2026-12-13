@@ -111,14 +111,15 @@ export function PasswordReset() {
         <fieldset disabled={task.busy}>
           {email ? <>
             <p role="status">{resent ? "재전송을 요청했습니다." : "코드를 요청했습니다."} 가입된 학교 이메일이면 재설정 코드를 보냅니다. 가장 최근 코드의 유효 시간은 발급 후 10분입니다.</p>
-            <p>요청한 이메일 · {email}</p>
+            <p id="reset-code-email">요청한 이메일 · {email}</p>
             <button type="button" onClick={() => {
               setDraftEmail(email);
               setEmail("");
               setResent(false);
               task.setError("");
             }}>이메일 다시 입력</button>
-            <Field name="code" label="재설정 코드" autoComplete="one-time-code" autoCapitalize="none"
+            <Field name="code" label="재설정 코드" autoFocus aria-describedby="reset-code-email"
+              autoComplete="one-time-code" autoCapitalize="none"
               spellCheck={false} placeholder="메일의 32자리 코드" />
             <button type="button" disabled={seconds > 0} onClick={() => submit("resend")}>
               {seconds ? `코드 다시 보내기 (${seconds}초)` : "코드 다시 보내기"}

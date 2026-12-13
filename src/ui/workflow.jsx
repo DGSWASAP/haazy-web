@@ -142,6 +142,24 @@ function Applicants({ id, after }) {
     </Result>
   );
 }
+function PendingAction({ action }) {
+  const deadline = Date.parse(action.deadlineAt);
+  return (
+    <>
+      {typeof action.reason === "string" && action.reason.trim() && (
+        <p className="prose">요청 사유 · {action.reason}</p>
+      )}
+      {Number.isFinite(deadline) && (
+        <p>응답 기한 · <time dateTime={action.deadlineAt}>
+          {new Date(deadline).toLocaleString("ko-KR", {
+            year: "numeric", month: "long", day: "numeric",
+            hour: "numeric", minute: "2-digit", timeZoneName: "short",
+          })}
+        </time></p>
+      )}
+    </>
+  );
+}
 function Actions({ id, after }) {
   const s = useData((sig) => E.getErrandWorkflow(id, undefined, sig)),
     [disagree, setDisagree] = useState(false),
@@ -154,6 +172,7 @@ function Actions({ id, after }) {
         return (
           <>
             <h3>{getErrandStatusLabel(w.workflowStatus)}</h3>
+            {a?.status === "PENDING" && <PendingAction action={a} />}
             {p.canRequestCompletion && (
               <Action
                 ask="완료를 요청할까요?"

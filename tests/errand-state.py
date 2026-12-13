@@ -48,7 +48,10 @@ def selection(page, handlers):
 
 def respond(page, handlers):
     path = "/api/errands/4"
-    action = {"id": 24, "kind": "CANCELLATION", "status": "PENDING", "initiatorId": 102}
+    action = {
+        "id": 24, "kind": "CANCELLATION", "status": "PENDING", "initiatorId": 102,
+        "reason": "수업 일정이 바뀌었습니다.", "deadlineAt": "2026-12-15T03:30:00Z",
+    }
     workflow = {
         **DEMO[path + "/workflow"]["json"],
         "workflowStatus": "CANCELLATION_PENDING",
@@ -63,6 +66,8 @@ def respond(page, handlers):
     decision = page.get_by_role("combobox", name="결정", exact=True)
     reason = field(page, "이견 사유")
     submit = button(page, "응답 보내기")
+    expect(page.get_by_text(action["reason"], exact=False)).to_be_visible()
+    expect(page.locator("main time")).to_have_attribute("datetime", action["deadlineAt"])
     expect(decision).to_have_value("")
     expect(reason).to_be_hidden()
     submit.click()
@@ -87,6 +92,7 @@ def respond(page, handlers):
     workflow.update(workflowStatus="CANCELLED", currentAction=None, permissions={})
     accepted.fulfill(json=workflow)
     expect(page.get_by_role("heading", name="취소됨", exact=True)).to_be_visible()
+    expect(page.locator("main time")).to_have_count(0)
 
 
 def reviews(page, handlers):

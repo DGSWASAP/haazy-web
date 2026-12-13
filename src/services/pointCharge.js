@@ -29,16 +29,32 @@ export async function submitCharge({
   return navigator.locks.request(key, { ifAvailable: true }, async (lock) => {
     if (!lock) throw Error("같은 대상과 금액의 충전이 진행 중입니다.");
     if (!current()) throw Error("다시 로그인해주세요.");
-    const stored = localStorage.getItem(key);
+    let stored;
+    try {
+      stored = localStorage.getItem(key);
+    } catch {
+      throw Error("재시도 기록을 읽을 수 없어 충전 요청을 보내지 않았어요. 브라우저 저장소를 확인해주세요.");
+    }
     if (
       stored &&
       !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(stored)
     )
       throw Error("기존 충전 기록을 확인해주세요.");
     const id = stored || crypto.randomUUID();
-    if (!stored) localStorage.setItem(key, id);
+    try {
+      if (!stored) localStorage.setItem(key, id);
+    } catch {
+      throw Error("재시도 기록을 보관할 수 없어 충전 요청을 보내지 않았어요. 브라우저 저장소를 확인해주세요.");
+    }
     await submit(id);
-    if (current() && localStorage.getItem(key) === id)
-      localStorage.removeItem(key);
+    // The server has confirmed the charge. Local cleanup can't undo it.
+    if (current()) {
+      try {
+        if (localStorage.getItem(key) === id) localStorage.removeItem(key);
+      } catch {
+        return { cleanupFailed: true };
+      }
+    }
+    return { cleanupFailed: false };
   });
 }

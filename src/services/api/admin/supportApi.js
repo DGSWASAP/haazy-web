@@ -14,6 +14,12 @@ function optionalUserId(value) {
     return null;
   }
 }
+function partyNickname(userId, profile) {
+  // Older responses omit profiles. An explicit null means no profile is available.
+  if (profile === undefined) return undefined;
+  return userId && optionalUserId(profile?.id) === userId && text(profile.nickname)
+    ? profile.nickname.trim() : null;
+}
 function invalid() {
   throw new Error("신고·문의 정보를 확인해주세요.");
 }
@@ -38,11 +44,15 @@ function report(value) {
     (value.resolutionNote != null && !text(value.resolutionNote))
   )
     invalid();
+  const reporterId = optionalUserId(value.reporterId);
+  const targetAuthorId = optionalUserId(value.targetAuthorId);
   return {
     ...item,
     targetId: positiveId(item.targetId),
-    reporterId: optionalUserId(value.reporterId),
-    targetAuthorId: optionalUserId(value.targetAuthorId),
+    reporterId,
+    targetAuthorId,
+    reporterNickname: partyNickname(reporterId, value.reporter),
+    targetAuthorNickname: partyNickname(targetAuthorId, value.targetAuthor),
     processedBy: value.processedBy,
     resolutionNote: value.resolutionNote ?? "",
   };
@@ -99,7 +109,7 @@ export async function processReport(id, { status, resolutionNote }, token) {
       body: { status, resolutionNote: resolutionNote.trim() },
     })
   );
-  if (value.id !== id) invalid();
+  if (value.id !== id || value.status !== status) invalid();
   return value;
 }
 export async function processInquiry(id, { status, answer }, token) {
@@ -107,16 +117,17 @@ export async function processInquiry(id, { status, answer }, token) {
     !validId(id) ||
     !Object.hasOwn(INQUIRY_STATUSES, status) ||
     !text(answer) ||
-    answer.length > 5000 ||
-    (status === "ANSWERED" && !answer.trim())
+    answer.length > 5000
   )
     invalid();
+  if (status === "ANSWERED" && !answer.trim())
+    throw new Error("답변 완료로 처리하려면 답변을 입력해 주세요.");
   const value = inquiry(
     await request(`/api/admin/inquiries/${id}`, token, {
       method: "PATCH",
       body: { status, answer: answer.trim() },
     })
   );
-  if (value.id !== id) invalid();
+  if (value.id !== id || value.status !== status) invalid();
   return value;
 }

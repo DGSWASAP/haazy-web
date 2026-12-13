@@ -5,6 +5,16 @@ export function memberLabel(member, peers) {
   return duplicate ? `${member.nickname} · 회원 번호 ${member.id}` : member.nickname;
 }
 
+const graphemes = typeof Intl.Segmenter === "function"
+  ? new Intl.Segmenter("ko", { granularity: "grapheme" })
+  : null;
+
+export function roomInitial(name) {
+  const text = name.trim();
+  if (!text) return "H";
+  return graphemes ? graphemes.segment(text).containing(0).segment : String.fromCodePoint(text.codePointAt(0));
+}
+
 export function roomOptions(rooms) {
   const counts = new Map();
   for (const room of rooms) counts.set(room.name, (counts.get(room.name) || 0) + 1);

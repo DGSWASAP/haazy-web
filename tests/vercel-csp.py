@@ -64,7 +64,7 @@ def run(browser):
         {**messages[0], "id": 8, "senderId": 103, "senderNickname": "탈퇴한 사용자",
          "senderAvailable": False, "content": "탈퇴 전 메시지"},
     ))
-    unexpected, subscriptions = [], {}
+    unexpected, subscriptions, history_reads = [], {}, []
     socket = None
 
     def websocket(route):
@@ -129,6 +129,7 @@ def run(browser):
                     **messages[0], "id": 30, "content": body["content"], "requestId": body["requestId"],
                 })
                 return route.fulfill(json=messages[-1])
+            history_reads.append(1)
             return route.fulfill(json=messages)
         if key == ROOM + "/read" and request.method == "PUT":
             return route.fulfill(status=204)
@@ -167,13 +168,32 @@ def run(browser):
     expect(photo).to_be_visible()
     assert photo.evaluate("(image) => image.naturalWidth > 0 && image.src.startsWith('blob:')")
     assert page.evaluate("document.documentElement.style.getPropertyValue('--chat-view').endsWith('px')")
+    # Initial read and post-subscription catch-up have finished. A receipt needs neither.
+    topic = "/topic/chat.1"
+    receipt = topic + ".reads"
+    before = len(history_reads)
+    socket.send(f"MESSAGE\ndestination:{receipt}\nsubscription:{subscriptions[receipt]}\nmessage-id:19\n\n"
+                + json.dumps({"chatRoomId": 1, "readerId": 102, "lastReadMessageId": 8}) + "\0")
+    page.wait_for_timeout(200)
+    assert len(history_reads) == before
+    page.evaluate("""() => {
+        Object.defineProperty(document, "hidden", {value: true, configurable: true});
+        document.dispatchEvent(new Event("visibilitychange"));
+    }""")
+    page.wait_for_timeout(100)
+    assert len(history_reads) == before
+    with page.expect_response(BASE + ROOM + "/messages"):
+        page.evaluate("""() => {
+            delete document.hidden;
+            document.dispatchEvent(new Event("visibilitychange"));
+        }""")
     incoming = {**messages[0], "id": 20, "senderId": 102, "senderNickname": "다온", "content": "받는 합성 메시지"}
     messages.append(incoming)
-    topic = "/topic/chat.1"
     socket.send(f"MESSAGE\ndestination:{topic}\nsubscription:{subscriptions[topic]}\nmessage-id:20\n\n"
                 + json.dumps(incoming) + "\0")
     received = page.locator(".msg:not(.mine)").filter(has_text="받는 합성 메시지")
     expect(received.get_by_text("다온", exact=True)).to_be_visible()
+    assert len(history_reads) == before + 2
 
     page.get_by_label("메시지", exact=True).fill("보내는 합성 메시지")
     page.get_by_role("button", name="메시지 보내기").click()

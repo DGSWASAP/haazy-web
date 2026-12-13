@@ -27,52 +27,85 @@ export function AdminPages({ parts: [_, kind, id] }) {
   if (kind === "users") return <UsersAdmin />;
   if (kind === "inquiries" || kind === "reports")
     return <Tickets kind={kind} id={id} admin />;
-  if (kind === "reviews")
-    return (
-      <>
-        <Title title="심부름 검토" back="/admin" />
-        <PageList
-          load={Reviews.listErrandReviews}
-          render={(x, reload) => <ReviewItem item={x} reload={reload} />}
-        />
-      </>
-    );
+  if (kind === "reviews") return <ReviewQueue />;
   return <p>관리 메뉴를 확인해주세요.</p>;
 }
-function ReviewItem({ item, reload }) {
+function ReviewQueue() {
+  const [result, setResult] = useState("");
+  return (
+    <>
+      <Title title="심부름 검토" back="/admin" />
+      <div role="status">{result}</div>
+      <PageList
+        keepOnReload
+        load={Reviews.listErrandReviews}
+        render={(item, reload) => (
+          <ReviewItem
+            item={item}
+            onFinish={(message) => {
+              setResult(`「${item.title}」 · ${message}`);
+              reload();
+            }}
+          />
+        )}
+      />
+    </>
+  );
+}
+function ReviewItem({ item, onFinish }) {
+  const { user } = useApp();
   const [requested, request] = useState(false);
+  const [finished, setFinished] = useState("");
+  const party = [item.requesterId, item.performerId].some((id) => id != null && String(id) === String(user.id));
+  const kind = item.kind === "COMPLETION" ? "완료 요청" : "취소 요청";
+  async function resolve(data) {
+    const decision = data.decision === "COMPLETE" ? "완료" : "취소";
+    if (!confirm(`「${item.title}」 · ${kind}\n‘${decision}’ 판정을 확정하고 심부름을 종결할까요?`)) return;
+    let message;
+    try {
+      await Reviews.resolveErrandReview(item.actionId, data);
+      message = `‘${decision}’ 판정을 확정했어요.`;
+    } catch (error) {
+      if (!["ERRAND_STATE_CONFLICT", "ERRAND_ACTION_NOT_FOUND"].includes(error.data?.code)) throw error;
+      message = "검토 상태가 바뀌어 판정을 저장하지 못했어요. 최신 목록을 확인해 주세요.";
+    }
+    // The list can be slow or unavailable. Never resubmit a concluded action.
+    setFinished(message);
+    onFinish(message);
+  }
   return (
     <div className="article">
       <Link to={"/errands/" + item.errandId}>{item.title}</Link>
-      <p>{item.cause === "TIMEOUT" ? "응답 기한 경과" : "이견 접수"}</p>
-      <details className="extra" onToggle={(e) => { if (e.currentTarget.open) request(true); }}>
-        <summary>의견 확인 및 판정</summary>
-        {requested && (
-          <div>
-            <Opinions id={item.errandId} action={item.actionId}>
-              <Form
-                label="판정 확정"
-                onSave={async (d) => {
-                  if (!confirm("이 판정으로 심부름을 종결할까요?")) return;
-                  await Reviews.resolveErrandReview(item.actionId, d);
-                  reload();
-                }}
-              >
-                <Field
-                  name="decision"
-                  label="판정"
-                  options={[
-                    ["", "판정을 선택하세요"],
-                    ["COMPLETE", "완료"],
-                    ["CANCEL", "취소"],
-                  ]}
-                />
-                <Field name="reason" label="판정 사유" type="textarea" maxLength={2000} />
-              </Form>
-            </Opinions>
-          </div>
-        )}
-      </details>
+      <p>{kind} · {item.cause === "TIMEOUT" ? "응답 기한 경과" : "이견 접수"}</p>
+      {party && <p>직접 참여한 심부름은 다른 운영자가 판정해야 해요.</p>}
+      {finished ? <p>{finished}</p> : (
+        <details className="extra" onToggle={(e) => { if (e.currentTarget.open) request(true); }}>
+          <summary>
+            {party ? "의견 확인" : "의견 확인 및 판정"}
+            <span className="sr"> · {item.title} · {kind}</span>
+          </summary>
+          {requested && (
+            <div>
+              <Opinions id={item.errandId} action={item.actionId} parties={item}>
+                {!party && (
+                  <Form label="판정 확정" onSave={resolve}>
+                    <Field
+                      name="decision"
+                      label="판정"
+                      options={[
+                        ["", "판정을 선택하세요"],
+                        ["COMPLETE", "완료"],
+                        ["CANCEL", "취소"],
+                      ]}
+                    />
+                    <Field name="reason" label="판정 사유" type="textarea" maxLength={2000} />
+                  </Form>
+                )}
+              </Opinions>
+            </div>
+          )}
+        </details>
+      )}
     </div>
   );
 }
@@ -129,8 +162,12 @@ function UsersAdmin() {
       </Form>
       {results?.length === 0 && <Empty>검색 결과가 없어요.</Empty>}
       {results?.map((r) => (
-        <Row key={r.id} title={r.name} meta={r.email}>
-          <Action fn={() => read((signal) => Admin.getUser(r.email, undefined, signal), pick)}>
+        <Row key={r.id} title={r.name} meta={<span id={"member-email-" + r.id}>{r.email}</span>}>
+          <Action
+            aria-describedby={"member-email-" + r.id}
+            aria-current={String(who?.id) === r.id ? "true" : undefined}
+            fn={() => read((signal) => Admin.getUser(r.email, undefined, signal), pick)}
+          >
             회원 선택
           </Action>
         </Row>
@@ -176,7 +213,7 @@ function MemberControls({ who, update, remove }) {
   }
   return (
     <fieldset className="inset" disabled={busy}>
-      <strong>{who.email}</strong>
+      <strong>{who.email} · 회원 ID {who.id}</strong>
       <Form onSave={(data) => run(() => update(data))}>
         <Field label="이름" name="name" value={who.name} />
         <Field label="닉네임" name="nickname" value={who.nickname} />
@@ -195,6 +232,7 @@ function MemberControls({ who, update, remove }) {
 }
 function Charge({ who, run }) {
   const { user, announce } = useApp();
+  const [receipt, setReceipt] = useState("");
   const save = async (d) => {
     const amount = Number(d.amount),
       snapshot = getSession();
@@ -205,9 +243,10 @@ function Charge({ who, run }) {
       amount > Admin.MAX_POINT_CHARGE
     )
       throw Error("충전 금액과 계정을 확인해주세요.");
-    if (!confirm(who.nickname + "에게 " + fmt(amount) + " P를 충전할까요?"))
+    const recipient = `${who.nickname} (회원 ID ${who.id})`;
+    if (!confirm(`${recipient}\n${who.email}\n${fmt(amount)} P를 충전할까요?`))
       return false;
-    await submitCharge({
+    const result = await submitCharge({
       origin: BASE_URL,
       admin: user.id,
       recipient: who.id,
@@ -220,17 +259,27 @@ function Charge({ who, run }) {
           snapshot.accessToken,
         ),
     });
-    announce(who.nickname + "에게 " + fmt(amount) + " P 충전을 완료했어요.");
+    const message = recipient + "에게 " + fmt(amount) + " P 충전을 완료했어요.";
+    setReceipt(result.cleanupFailed ? message : "");
+    announce(result.cleanupFailed ? "" : message);
   };
   return (
-    <Form label="포인트 충전" onSave={(d) => run(() => save(d))} resetOnSuccess>
-      <Field
-        name="amount"
-        label="충전 포인트"
-        type="number"
-        min={1}
-        max={Admin.MAX_POINT_CHARGE}
-      />
-    </Form>
+    <>
+      <Form label="포인트 충전" onSave={(d) => run(() => save(d))} resetOnSuccess>
+        <Field
+          name="amount"
+          label="충전 포인트"
+          type="number"
+          min={1}
+          max={Admin.MAX_POINT_CHARGE}
+        />
+      </Form>
+      {receipt && (
+        <p role="status">
+          {receipt} 재시도 기록을 지우지 못해 같은 금액을 다시 보내면 이전 요청으로 처리될 수 있어요.
+          추가 충전 전 거래 내역을 확인해 주세요.
+        </p>
+      )}
+    </>
   );
 }

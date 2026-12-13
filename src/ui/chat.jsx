@@ -10,13 +10,14 @@ import {
 import { Chat, Media } from "../data";
 import { watchChatRooms } from "../services/api/chat/chatRealtime";
 import { chatPageSize, takeChatPage } from "../services/initialChatPage";
-import { memberLabel } from "../services/chatLabels";
+import { memberLabel, roomInitial } from "../services/chatLabels";
 import { readSharedPost } from "../routes/sharedPost";
 import { ROUTES } from "../routes/routes";
 import {
   useApp,
   Link,
   go,
+  usePageNavigation,
   Title,
   Section,
   Row,
@@ -29,6 +30,8 @@ import {
   Feedback,
   useTask,
   useData,
+  useBoardView,
+  useBoardPaging,
   Pager,
   Extras,
   FilePick,
@@ -42,14 +45,15 @@ import {
 } from "./common";
 export function ChatPages({ parts: [_, id, mode] }) {
   const wide = useMediaQuery("(min-width: 1000px)");
+  const [view, update] = useBoardView({ page: 0, q: "" });
   if (id === "new") return <NewRoom />;
   if (mode === "members") return <Members id={id} />;
-  if (!wide && !id) return <Rooms />;
+  if (!wide && !id) return <Rooms view={view} update={update} />;
   return (
     <div className={wide ? "chatdesk" : "chatmobile"}>
       {wide && (
-        <aside className="roomrail">
-          <Rooms active={id} />
+        <aside className="roomrail" aria-label="대화방 목록">
+          <Rooms active={id} view={view} update={update} />
         </aside>
       )}
       <div key="conversation" className={wide ? "roomdetail" : undefined}>
@@ -68,16 +72,23 @@ export function ChatPages({ parts: [_, id, mode] }) {
     </div>
   );
 }
-function Rooms({ active }) {
-  const [page, setPage] = useState(0),
-    [q, search] = useState(""),
-    state = useData(
-      (s) =>
-        (!active && page === 0 ? takeChatPage(s) : undefined) ??
-        Chat.fetchConversationPage({ page, size: chatPageSize, signal: s }),
-      [page],
-      { keepOnReload: true },
-    );
+function roomPreview(text) {
+  const post = readSharedPost(text);
+  if (post) return post.board + " · " + post.title;
+  return text || "대화를 시작해 보세요.";
+}
+
+function Rooms({ active, view: { page, q }, update }) {
+  const state = useData(
+    (s) =>
+      (!active && page === 0 ? takeChatPage(s) : undefined) ??
+      Chat.fetchConversationPage({ page, size: chatPageSize, signal: s }),
+    [page],
+    { keepOnReload: true },
+  );
+  const [list, turn] = useBoardPaging(page, state.data?.page !== page, update);
+  const term = q.trim().toLowerCase();
+  const rooms = state.data?.content.filter((x) => x.name.toLowerCase().includes(term)) ?? [];
   const reload = useRef(state.reload);
   reload.current = state.reload;
   const ids = state.data?.content?.map((r) => r.id).sort().join(",") || "";
@@ -114,16 +125,14 @@ function Rooms({ active }) {
       />
       <SearchBox
         value={q}
-        onChange={search}
+        onChange={(q) => update({ q })}
         placeholder="현재 페이지 대화방 검색"
       />
-      <div className="panel roomlist">
+      <div className="panel roomlist" ref={list}>
         <Result state={state}>
           {(r) => (
             <>
-              {r.content
-                .filter((x) => x.name.includes(q))
-                .map((x) => (
+              {rooms.map((x) => (
                   <Link
                     key={x.id}
                     className="roomrow"
@@ -132,24 +141,24 @@ function Rooms({ active }) {
                     }
                     to={"/chats/" + x.id}
                   >
-                    <span className="roomavatar">
-                      {x.name?.slice(0, 1) || "H"}
+                    <span className="roomavatar" aria-hidden="true">
+                      {roomInitial(x.name)}
                     </span>
                     <span className="rowbody">
                       <strong>{x.name}</strong>
-                      <small>{x.lastMessage || "대화를 시작해 보세요."}</small>
+                      <small>{roomPreview(x.lastMessage)}</small>
                     </span>
                     {x.unread ? (
-                      <span className="unreaddot" aria-label="새 메시지" />
+                      <span className="unreaddot" role="img" aria-label="새 메시지" />
                     ) : (
                       <small>{date(x.updatedAt)}</small>
                     )}
                   </Link>
                 ))}
-              {!r.content.some((x) => x.name.includes(q)) && (
-                <Empty>{q ? "검색 결과가 없어요." : "참여 중인 대화방이 없어요."}</Empty>
+              {!rooms.length && (
+                <Empty>{term ? "검색 결과가 없어요." : "참여 중인 대화방이 없어요."}</Empty>
               )}
-              <Pager page={page} set={setPage} more={r.hasNext} />
+              <Pager page={page} set={turn} more={r.hasNext} />
             </>
           )}
         </Result>
@@ -157,7 +166,7 @@ function Rooms({ active }) {
     </>
   );
 }
-function Candidates({ pick, disabledFor, action = "선택" }) {
+function Candidates({ pick, disabledFor, statusFor, action = "선택" }) {
   const [q, set] = useState(""),
     [term, find] = useState(""),
     state = useData(
@@ -182,18 +191,24 @@ function Candidates({ pick, disabledFor, action = "선택" }) {
       {term && <Result state={state}>
         {(list) =>
           list.length
-            ? list.map((m) => (
+            ? list.map((m) => {
+              const status = statusFor?.(m);
+              return (
                 <div className="row" key={m.id}>
-                  <b id={"candidate-" + m.id}>{memberLabel(m, list)}</b>
+                  <b id={"candidate-" + m.id}>
+                    {memberLabel(m, list)}
+                    {status && <small> · {status}</small>}
+                  </b>
                   <Action
                     aria-describedby={"candidate-" + m.id}
-                    disabled={disabledFor?.(m)}
+                    disabled={!!status || disabledFor?.(m)}
                     fn={() => pick(m, memberLabel(m, list))}
                   >
                     {action}
                   </Action>
                 </div>
-              ))
+              );
+            })
             : <Empty>일치하는 회원이 없어요.</Empty>
         }
       </Result>}
@@ -222,7 +237,10 @@ function NewRoom() {
             <button
               key={n}
               aria-pressed={group === !!i}
-              onClick={() => setGroup(!!i)}
+              onClick={() => {
+                if (group !== !!i) creation.setError("");
+                setGroup(!!i);
+              }}
             >
               {n}
             </button>
@@ -239,43 +257,42 @@ function NewRoom() {
             );
           }}
         />
-        {group && (
-          <>
-            <div className="actions">
-              {members.map((m) => (
-                <button
-                  key={m.id}
-                  onClick={() => set(members.filter((x) => x.id !== m.id))}
-                >
-                  {m.label === m.nickname ? memberLabel(m, members) : m.label} ×
-                </button>
-              ))}
-            </div>
-            <small role="status">
-              {members.length}명 선택 · {full
-                ? "선택할 수 있는 최대 인원이에요."
-                : `그룹 대화에 2~${Chat.MAX_GROUP_PARTICIPANTS}명을 선택해주세요.`}
-            </small>
-            <Form
-              disabled={members.length < 2}
-              label="그룹 만들기"
-              onSave={(d) =>
-                openRoom((signal) => Chat.createChatRoomByIds({
-                  name: d.name,
-                  participantIds: members.map((m) => m.id),
-                }, undefined, signal))
-              }
-            >
-              <Field name="name" label="채팅방 이름" maxLength={100} />
-            </Form>
-          </>
-        )}
+        <div hidden={!group}>
+          <div className="actions">
+            {members.map((m) => (
+              <button
+                key={m.id}
+                onClick={() => set(members.filter((x) => x.id !== m.id))}
+              >
+                {m.label === m.nickname ? memberLabel(m, members) : m.label} ×
+              </button>
+            ))}
+          </div>
+          <small role="status">
+            {members.length}명 선택 · {full
+              ? "선택할 수 있는 최대 인원이에요."
+              : `그룹 대화에 2~${Chat.MAX_GROUP_PARTICIPANTS}명을 선택해주세요.`}
+          </small>
+          <Form
+            disabled={!group || members.length < 2}
+            label="그룹 만들기"
+            onSave={(d) =>
+              openRoom((signal) => Chat.createChatRoomByIds({
+                name: d.name,
+                participantIds: members.map((m) => m.id),
+              }, undefined, signal))
+            }
+          >
+            <Field name="name" label="채팅방 이름" maxLength={100} />
+          </Form>
+        </div>
         <Feedback task={creation} />
       </fieldset>
     </>
   );
 }
 function Members({ id }) {
+  const navigate = usePageNavigation();
   const state = useData((s) => Chat.getChatRoom(id, undefined, s));
   return (
     <>
@@ -295,13 +312,13 @@ function Members({ id }) {
             {!room.members.length && room.participantCount > 0 && (
               <p>참여자 {room.participantCount}명 · 닉네임 정보 없음</p>
             )}
-            {room.canInvite && <Invite id={id} />}
+            {room.canInvite && <Invite id={id} members={room.members} />}
             <Action
               ask="채팅방에서 나갈까요?"
               kind="danger"
               fn={async () => {
                 await Chat.leaveChatRoom(id);
-                go("/chats");
+                navigate("/chats");
               }}
             >
               채팅방 나가기
@@ -312,8 +329,10 @@ function Members({ id }) {
     </>
   );
 }
-function Invite({ id }) {
+function Invite({ id, members }) {
   const [sent, setSent] = useState("");
+  const [sending, setSending] = useState([]);
+  const [confirmed, setConfirmed] = useState([]);
   const pending = useData(async (signal) => {
     try {
       return await Chat.listPendingChatInvites(id, undefined, signal);
@@ -326,11 +345,23 @@ function Invite({ id }) {
     <Section title="멤버 초대">
       <Candidates
         action="초대 보내기"
-        disabledFor={(m) => pending.busy || pending.data?.some((x) => x.id === m.id)}
+        disabledFor={() => pending.busy}
+        statusFor={(m) => {
+          if (members.some((member) => member.id === m.id)) return "참여 중";
+          if (sending.includes(m.id)) return "전송 중";
+          if (pending.data?.some((x) => x.id === m.id)) return "초대 대기";
+          if (!pending.data && confirmed.includes(m.id)) return "초대 보냄";
+        }}
         pick={async (m, label) => {
-          await Chat.inviteChatParticipant(id, m.id);
-          setSent(label + "님에게 초대를 보냈어요.");
-          pending.reload();
+          setSending((ids) => [...ids, m.id]);
+          try {
+            await Chat.inviteChatParticipant(id, m.id);
+            setConfirmed((ids) => [...ids, m.id]);
+            setSent(label + "님에게 초대를 보냈어요.");
+            pending.reload();
+          } finally {
+            setSending((ids) => ids.filter((value) => value !== m.id));
+          }
         }}
       />
       {sent && <p role="status">{sent}</p>}
@@ -350,30 +381,105 @@ function Invite({ id }) {
     </Section>
   );
 }
+function useVisibleRead(id, messages, query, known) {
+  const latest = useRef(null);
+  const [viewed, setViewed] = useState("0");
+  useEffect(() => {
+    const end = messages.at(-1)?.id;
+    if (!latest.current || !end || !known || document.hidden || typeof IntersectionObserver !== "function" ||
+        Chat.compareChatIds(end, known) <= 0 || Chat.compareChatIds(end, viewed) <= 0) return;
+    // A poll can finish while the user is reading older messages or filtering the list.
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.target === latest.current && !document.hidden && entry.isIntersecting && entry.intersectionRect.height > 0) {
+        observer.disconnect();
+        setViewed(end);
+      }
+    });
+    observer.observe(latest.current);
+    return () => observer.disconnect();
+  }, [messages, query, known, viewed]);
+  const receipt = useData(
+    (signal) => viewed !== "0" && Chat.markChatRead(id, viewed, signal),
+    [id, viewed],
+  );
+  return { latest, receipt };
+}
+const roomUnavailable = (error) => error?.status === 403 || error?.status === 404;
+function MessageArrival({ messages, ready, userId }) {
+  const newest = useRef(null);
+  const [arrival, setArrival] = useState(null);
+  useEffect(() => {
+    if (!ready) {
+      newest.current = null;
+      setArrival(null);
+      return;
+    }
+    const last = messages.at(-1)?.id ?? "0";
+    const previous = newest.current;
+    if (previous !== null && Chat.compareChatIds(last, previous) <= 0) return;
+    newest.current = last;
+    // Do not read the initial history, the user's own sends, or search results aloud.
+    if (previous === null) return;
+    const count = messages.filter((message) =>
+      Chat.compareChatIds(message.id, previous) > 0 && message.senderId !== String(userId),
+    ).length;
+    if (count) setArrival({ id: last, count });
+  }, [messages, ready, userId]);
+  return (
+    <div className="sr" aria-live="polite" aria-atomic="true">
+      {arrival && <span key={arrival.id}>새 메시지 {arrival.count}개가 도착했어요.</span>}
+    </div>
+  );
+}
+
 function Room({ id }) {
+  // The desktop room list and the message search can share a history entry.
+  const [{ q }, saveFilter] = useBoardView({ q: "" }, "messageFilter");
+  const search = (q) => saveFilter({ q });
+  const activeQuery = useRef(null);
+  const picker = useRef(null);
   const room = useData((s) => Chat.getChatRoom(id, undefined, s)),
     { user } = useApp(),
     [messages, set] = useState([]),
-    [q, search] = useState(""),
     [draft, write] = useState(""),
     [photo, setPhoto] = useState(null),
-    [err, fail] = useState(""),
+    [err, fail] = useState(null),
     [connection, setConnection] = useState("연결 중"),
     [ready, setReady] = useState(false),
     task = useTask(),
-    requestKey = useRef(uuid()),
+    textRequestId = useRef(uuid()),
+    writes = useRef(0),
     reload = useRef(),
     scroller = useRef(),
     flow = useRef(),
     follow = useRef(true),
     composing = useRef(false),
     [unseen, setUnseen] = useState(false);
+  const unavailable = roomUnavailable(room.error) || roomUnavailable(err);
+  const canSend = ready && !unavailable;
+  const term = q.trim().toLowerCase();
+  const results = term ? messages.filter((m) =>
+    (readSharedPost(m.text)?.title ?? m.text).toLowerCase().includes(term),
+  ) : messages;
+  const { latest, receipt } = useVisibleRead(id, messages, q, room.data?.lastReadMessageId);
   function toLatest() {
     if (!scroller.current) return;
     follow.current = true;
     scroller.current.scrollTop = scroller.current.scrollHeight;
     setUnseen(false);
   }
+  function showLatest() {
+    follow.current = true;
+    if (q) search("");
+    else toLatest();
+    scroller.current?.focus({ preventScroll: true });
+  }
+  useLayoutEffect(() => {
+    activeQuery.current = q;
+    // Clearing a filter can add rows below the old end of the list.
+    if (!q.trim() && follow.current) toLatest();
+    return () => { activeQuery.current = null; };
+  }, [q]);
   useEffect(() => {
     const view = window.visualViewport;
     const root = document.documentElement;
@@ -400,10 +506,17 @@ function Room({ id }) {
     };
   }, []);
   useEffect(() => {
+    if (unavailable) {
+      set([]);
+      setReady(false);
+      setUnseen(false);
+      setConnection("연결 중단");
+      return;
+    }
+    setConnection("연결 중");
     const c = new AbortController();
     let reading = false,
       again = false,
-      read = "0",
       live;
     async function refresh() {
       if (c.signal.aborted) return;
@@ -412,22 +525,19 @@ function Room({ id }) {
         return;
       }
       reading = true;
+      const before = writes.current;
       try {
         const list = await Chat.fetchChatMessages({
           conversationId: id,
           signal: c.signal,
         });
-        if (c.signal.aborted) return;
+        if (c.signal.aborted || before !== writes.current) return;
         set(list);
         setReady(true);
-        fail("");
-        const end = list.at(-1)?.id;
-        if (end && Chat.compareChatIds(end, read) > 0 && !document.hidden) {
-          await Chat.markChatRead(id, end, c.signal);
-          read = end;
-        }
+        fail(null);
       } catch (e) {
-        if (!c.signal.aborted) fail(e.message);
+        if (roomUnavailable(e)) again = false;
+        if (!c.signal.aborted) fail(e);
       } finally {
         reading = false;
         if (again) {
@@ -438,63 +548,88 @@ function Room({ id }) {
     }
     reload.current = refresh;
     refresh();
+    const refreshVisible = () => {
+      if (!document.hidden) refresh();
+    };
     live = watchChatRooms({
       onReady: () => {
         setConnection("실시간 연결");
         refresh();
       },
-      onUpdate: refresh,
+      // A read receipt changes the room badge, not the message history.
+      onUpdate: (_, message) => {
+        if (message) refreshVisible();
+      },
       onUnavailable: () => setConnection(document.querySelector('meta[name="haazy-fixture"]') ? "저장된 대화" : "주기 조회"),
     });
     live.setRooms([id]);
-    const timer = setInterval(() => {
-      if (!document.hidden) refresh();
-    }, 10000);
-    document.addEventListener("visibilitychange", refresh);
+    const timer = setInterval(refreshVisible, 10000);
+    document.addEventListener("visibilitychange", refreshVisible);
     return () => {
+      reload.current = null;
       c.abort();
       live.close();
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("visibilitychange", refreshVisible);
     };
-  }, [id]);
+  }, [id, unavailable]);
   const lastId = messages.at(-1)?.id;
   useLayoutEffect(() => {
     if (!lastId) return;
-    if (follow.current) toLatest();
+    if (follow.current && latest.current) toLatest();
     else setUnseen(true);
   }, [lastId]);
+  function applyConfirmed(message) {
+    if (!reload.current) return;
+    // A successful write already contains the validated message. An older poll
+    // must not undo it while the follow-up read is pending or unavailable.
+    writes.current++;
+    set((list) => {
+      const current = list.find((item) => item.id === message.id);
+      if (current) {
+        if (current.revision > message.revision) return list;
+        return list.map((item) => item.id === message.id ? message : item);
+      }
+      if (message.photo?.deletedAt) return list;
+      return [...list, message].sort((a, b) => Chat.compareChatIds(a.id, b.id));
+    });
+    reload.current();
+  }
   async function send() {
-    if (photo)
-      await Media.sendChatPhoto({
+    let message;
+    if (photo) {
+      message = await Media.sendChatPhoto({
         conversationId: id,
         image: photo,
-        requestId: requestKey.current,
+        requestId: photo.requestId,
       });
-    else
-      await Chat.createChatMessage({
+      setPhoto(null);
+    } else {
+      message = await Chat.createChatMessage({
         conversationId: id,
         content: draft,
-        requestId: requestKey.current,
+        requestId: textRequestId.current,
       });
+      textRequestId.current = uuid();
+      write("");
+    }
+    // A late send must not write into another page or clear a newer search.
+    if (q && activeQuery.current === q) search("");
     follow.current = true;
-    requestKey.current = uuid();
-    if (!photo) write("");
-    setPhoto(null);
-    reload.current();
+    applyConfirmed(message);
   }
   return (
     <>
       <Title
-        title={room.data?.name || "대화방"}
+        title={unavailable ? "대화방" : room.data?.name || "대화방"}
         back="/chats"
-        action={
+        action={!unavailable &&
           <Link className="button" to={"/chats/" + id + "/members"}>
             <Users size={17} /> 대화방 정보
           </Link>
         }
       />
-      {room.error && (
+      {room.error && !unavailable && (
         <div className="chatnotice" role="alert">
           대화방 정보를 불러오지 못했어요.
           <button onClick={room.reload}>다시 시도</button>
@@ -502,28 +637,38 @@ function Room({ id }) {
       )}
       <section className="chatbox">
         <div className="tools">
-          <span className="statuspill" data-live={connection === "실시간 연결"}>{connection}</span>
+          <span className="statuspill" title={connection} data-live={connection === "실시간 연결"}>{connection}</span>
           <SearchBox label="대화 내용 검색" value={q} onChange={search} />
+          {unseen && <button className="latestmsg" onClick={showLatest}>새 메시지 보기 ↓</button>}
         </div>
-        {err && (
+        {unavailable ? (
           <div className="chatnotice" role="alert">
-            {err} <button onClick={() => reload.current()}>다시 확인</button>
+            대화방을 찾을 수 없거나 참여 중인 대화방이 아니에요.
+            <button onClick={() => { room.reload(); fail(null); }}>다시 확인</button>
+          </div>
+        ) : err && (
+          <div className="chatnotice" role="alert">
+            {err.message} <button onClick={() => reload.current()}>다시 확인</button>
           </div>
         )}
-        <div className="messages" ref={scroller} aria-label="대화 내용" tabIndex={0} onScroll={({currentTarget: el}) => {
+        {!unavailable && receipt.error && (
+          <div className="chatnotice" role="alert">
+            읽음 표시를 저장하지 못했어요. <button onClick={receipt.reload}>읽음 다시 시도</button>
+          </div>
+        )}
+        <MessageArrival ready={ready && !unavailable} messages={messages} userId={user.id} />
+        <div className="messages" ref={scroller} role="region" aria-label="대화 내용" tabIndex={0} onScroll={({currentTarget: el}) => {
           follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
-          if (follow.current) setUnseen(false);
+          if (follow.current && latest.current) setUnseen(false);
         }}>
           <div className="messageflow" ref={flow}>
-          {!ready && !err && <p>대화를 불러오는 중…</p>}
-          {ready && !messages.some((m) => m.text.includes(q)) && (
+          {!ready && !err && !unavailable && <p>대화를 불러오는 중…</p>}
+          {ready && !results.length && (
             <Empty>
-              {q ? "검색 결과가 없어요." : "첫 메시지를 보내보세요."}
+              {term ? "검색 결과가 없어요." : "첫 메시지를 보내보세요."}
             </Empty>
           )}
-          {messages
-            .filter((m) => m.text.includes(q))
-            .map((m) => {
+          {results.map((m) => {
               const own = m.senderId === String(user.id);
               const shared = readSharedPost(m.text);
               const dest =
@@ -539,7 +684,7 @@ function Room({ id }) {
                   <small>
                     {m.senderNickname || "발신자 정보 없음"}
                   </small>
-                  <div className="bubble">
+                  <div className="bubble" ref={m.id === lastId ? latest : null}>
                     {m.photo && !m.photo.deletedAt ? (
                       <SecureImage
                         key={m.id + ":" + m.revision}
@@ -570,8 +715,7 @@ function Room({ id }) {
                       <Action
                         ask="이 사진을 삭제할까요?"
                         fn={async () => {
-                          await Media.deleteChatPhoto(id, m.id);
-                          reload.current();
+                          applyConfirmed(await Media.deleteChatPhoto(id, m.id));
                         }}
                       >
                         사진 삭제
@@ -583,12 +727,11 @@ function Room({ id }) {
             })}
           </div>
         </div>
-        {unseen && <button className="latestmsg" onClick={toLatest}>새 메시지 보기 ↓</button>}
         <form
           className="composer"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!composing.current && (photo || draft.trim())) task.run(send);
+            if (canSend && !composing.current && (photo || draft.trim())) task.run(send);
           }}
         >
           {photo && (
@@ -598,20 +741,27 @@ function Room({ id }) {
               aria-label={photo.file.name + " 선택 취소"}
               onClick={() => {
                 setPhoto(null);
-                requestKey.current = uuid();
+                picker.current?.focus();
               }}
             >
-              {photo.file.name} ×
+              <span className="attachment-name">{photo.file.name}</span>
+              <span aria-hidden="true">×</span>
             </button>
           )}
+          <span className="sr" id="chat-attachment" role="status">
+            {photo && photo.file.name + " 첨부 대기"}
+          </span>
           <FilePick
+            inputRef={picker}
+            describedBy="chat-attachment"
             multiple={false}
-            disabled={task.busy}
+            disabled={task.busy || unavailable}
             onFiles={(files) =>
               task.run(async () => {
                 if (files.length) {
-                  setPhoto(await asset(files[0]));
-                  requestKey.current = uuid();
+                  setPhoto(null);
+                  const image = await asset(files[0]);
+                  setPhoto({ ...image, requestId: uuid() });
                 }
               })
             }
@@ -619,7 +769,7 @@ function Room({ id }) {
           <input
             aria-label="메시지"
             placeholder="메시지를 입력하세요"
-            disabled={!!photo}
+            disabled={!!photo || unavailable}
             readOnly={task.busy}
             maxLength={1000}
             onCompositionStart={() => { composing.current = true; }}
@@ -630,13 +780,13 @@ function Room({ id }) {
             value={draft}
             onChange={(e) => {
               write(e.target.value);
-              requestKey.current = uuid();
+              textRequestId.current = uuid();
             }}
           />
           <button
             className="primary"
             aria-label="메시지 보내기"
-            disabled={task.busy || (!photo && !draft.trim())}
+            disabled={!canSend || task.busy || (!photo && !draft.trim())}
           >
             <Send size={18} />
           </button>

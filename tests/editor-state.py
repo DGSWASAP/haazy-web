@@ -12,7 +12,12 @@ def protect_draft(page, handlers):
     path = "/api/ai/post-drafts"
     handlers["POST", path] = pending.append
     login(page, "/community/new")
-    page.locator("input[type=file]").set_input_files(PHOTO)
+    pick = page.locator("input[type=file]")
+    with page.expect_file_chooser() as chooser:
+        pick.press("Enter")
+    chooser.value.set_files(PHOTO)
+    expect(pick).to_have_accessible_description("1 / 5장")
+    expect(pick).to_be_focused()
     page.get_by_text("사진으로 AI 초안 작성", exact=True).click()
     generate = button(page, "첫 사진으로 초안 만들기")
     with page.expect_request(BASE + path + "*"):
@@ -27,10 +32,42 @@ def protect_draft(page, handlers):
     page.get_by_role("textbox", name="내용", exact=True).fill("")
     with page.expect_request(BASE + path + "*"):
         generate.click()
-    button(page, "1번 삭제").click()
+    button(page, "1번 삭제").press("Enter")
+    expect(pick).to_be_focused()
+    expect(pick).to_have_accessible_description("0 / 5장")
     pending.pop().fulfill(json={"title": "제안", "content": "초안"})
     expect(page.locator(".previews img")).to_have_count(0)
     expect(field(page, "제목")).to_have_value("")
+
+
+def retry_draft(page, handlers):
+    pending = []
+    path = "/api/ai/post-drafts"
+    handlers["POST", path] = pending.append
+    login(page, "/write")
+    page.get_by_role("link", name="커뮤니티 글").click()
+    with page.expect_file_chooser() as picker:
+        page.locator(".upload").click()
+    picker.value.set_files(PHOTO)
+    page.get_by_text("사진으로 AI 초안 작성", exact=True).click()
+    field(page, "추가 설명").fill("학교 소식")
+    generate = button(page, "첫 사진으로 초안 만들기")
+    progress = page.locator("main [role=status]")
+    with page.expect_request(BASE + path + "*"):
+        generate.press("Enter")
+    expect(progress).to_contain_text("AI 초안을 만들고 있어요")
+    expect(generate).to_be_disabled()
+    pending.pop().fulfill(status=503, json={"code": "AI_UNAVAILABLE", "message": "서버의 API 설정을 확인해주세요."})
+    expect(page.get_by_role("alert")).to_contain_text("잠시 후 다시 시도해주세요")
+    expect(progress).to_have_count(0)
+    expect(field(page, "추가 설명")).to_have_value("학교 소식")
+    with page.expect_request(BASE + path + "*"):
+        generate.click()
+    pending.pop().fulfill(json={"title": "동아리", "content": "모집 안내"})
+    expect(field(page, "제목")).to_have_value("동아리")
+    expect(page.get_by_role("textbox", name="내용", exact=True)).to_have_value("모집 안내")
+    expect(page.get_by_role("alert")).to_have_count(0)
+    expect(page.locator(".sr[role=status]")).to_contain_text("AI 초안")
 
 
 def attachments(page, handlers):
@@ -62,6 +99,48 @@ def attachments(page, handlers):
     expect(button(page, "게시글 등록")).to_be_disabled()
 
 
+def replace_after_delete(page, handlers):
+    path = LOST + "/3"
+    photos = [{"id": n, "url": f"{path}/photos/{n}"} for n in range(1, 6)]
+    reads = []
+    deletes = []
+
+    def read(route):
+        reads.append(1)
+        if len(reads) > 1:
+            return route.fulfill(status=503, json={})
+        route.fulfill(json={**DEMO[path]["json"], "photos": photos})
+
+    handlers["GET", path] = read
+    for photo in photos:
+        handlers["GET", photo["url"]] = lambda r: r.fulfill(path=PHOTO, content_type="image/jpeg")
+    handlers["DELETE", photos[0]["url"]] = deletes.append
+    login(page, "/lost/3/edit")
+    field(page, "제목").fill("수정 중인 글")
+    gallery = page.locator(".gallery img")
+    expect(gallery).to_have_count(5)
+    first = button(page, "등록한 1번 사진 삭제")
+    prompts = []
+    page.once("dialog", lambda dialog: (prompts.append(dialog.message), dialog.dismiss()))
+    button(page, "등록한 2번 사진 삭제").press("Enter")
+    assert "2번 사진" in prompts[0] and "저장과 별도" in prompts[0] and not deletes
+    for status, count in [(503, 5), (204, 4)]:
+        page.once("dialog", lambda dialog: dialog.accept())
+        with page.expect_request(lambda r: r.method == "DELETE"):
+            first.press("Enter")
+        deletes.pop().fulfill(status=status)
+        expect(page.locator("input[type=file]")).to_be_enabled()
+        expect(gallery).to_have_count(count)
+        expect(first if status == 503 else page.locator("input[type=file]")).to_be_focused()
+        expect(page.locator(".photocount")).to_have_text(f"{count} / 5장")
+    page.locator("input[type=file]").set_input_files(PHOTO)
+    expect(page.locator(".previews img")).to_have_count(1)
+    expect(page.locator(".photocount")).to_have_text("5 / 5장")
+    expect(field(page, "제목")).to_have_value("수정 중인 글")
+    expect(page.get_by_role("alert")).to_have_count(0)
+    assert len(reads) == 1
+
+
 def existing_time(page, handlers):
     path = LOST + "/3"
     value = "15:02:37.123"
@@ -79,4 +158,4 @@ def existing_time(page, handlers):
         expect(page).to_have_url(BASE + "/lost/3")
 
 
-run(protect_draft, attachments, existing_time)
+run(protect_draft, retry_draft, attachments, replace_after_delete, existing_time)

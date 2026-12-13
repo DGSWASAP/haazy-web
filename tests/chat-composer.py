@@ -27,9 +27,11 @@ def send_text(page, handlers):
     def post(route):
         data = route.request.post_data_json
         sent.append(data["requestId"])
+        # The first message reached the server but the response was lost.
+        if data["requestId"] not in sent[:-1]:
+            messages.append({**messages[-1], **data, "id": messages[-1]["id"] + 1})
         if len(sent) == 1:
             return route.fulfill(status=503, json={})
-        messages.append({**messages[-1], **data, "id": messages[-1]["id"] + 1})
         route.fulfill(json=messages[-1])
 
     handlers["GET", MESSAGES] = lambda r: r.fulfill(json=messages)
@@ -37,13 +39,22 @@ def send_text(page, handlers):
     start(page, handlers)
     text = field(page, "메시지")
     send = button(page, "메시지 보내기")
+    query = field(page, "대화 내용 검색")
+    query.fill("다른 단어 검색")
     text.fill("보내기")
     page.locator(".messages").focus()
     activate(page, send)
     expect(page.locator(".composer [role=alert]")).to_be_visible()
     expect(text).to_have_value("보내기")
+    expect(query).to_have_value("다른 단어 검색")
+    page.locator(".composer input[type=file]").set_input_files(next((ROOT / "demo/media").glob("*.jpg")))
+    activate(page, page.locator(".composer button[type=button]"))
+    expect(text).to_have_value("보내기")
     activate(page, send)
     expect(page.locator(".bubble")).to_have_count(4)
+    expect(query).to_have_value("")
+    expect(page.locator(".chatbox [aria-live=polite]")).to_be_empty()
+    expect(page.locator(".bubble").last).to_be_in_viewport()
     assert len(sent) == 2 and sent[0] == sent[1]
     text.fill("키보드")
     text.press("Enter")
@@ -71,7 +82,10 @@ def attach_and_resize(page, handlers):
     query.fill("")
     with page.expect_file_chooser() as picker:
         activate(page, page.locator(".composer input[type=file]"))
-    picker.value.set_files(next((ROOT / "demo/media").glob("*.jpg")))
+    photo = next((ROOT / "demo/media").glob("*.jpg"))
+    picker.value.set_files(photo)
+    pick = page.locator(".composer input[type=file]")
+    expect(pick).to_have_accessible_description(photo.name + " 첨부 대기")
     remove = page.locator(".composer button[type=button]")
     expect(remove).to_be_enabled()
     pending = []
@@ -82,7 +96,31 @@ def attach_and_resize(page, handlers):
     pending.pop().fulfill(status=503, json={})
     expect(remove).to_be_enabled()
     activate(page, remove)
+    expect(pick).to_be_focused()
+    expect(pick).to_have_accessible_description("")
     expect(text).to_have_value("사진 뒤에 보낼 메시지")
+
+
+def replace_photo(page, handlers):
+    start(page, handlers)
+    image = next((ROOT / "demo/media").glob("*.jpg"))
+    picker = page.locator(".composer input[type=file]")
+    send = button(page, "메시지 보내기")
+    text = field(page, "메시지")
+    picker.set_input_files(image)
+    expect(send).to_be_enabled()
+    picker.set_input_files({"name": "partial.jpg", "mimeType": "image/jpeg", "buffer": image.read_bytes()[:20]})
+    expect(page.locator(".composer [role=alert]")).to_contain_text("사진을 열 수 없어요")
+    expect(page.locator(".composer button[type=button]")).to_have_count(0)
+    expect(send).to_be_disabled()
+    expect(text).to_be_editable()
+    text.fill("보낼 글")
+    picker.set_input_files(image)
+    expect(page.locator(".composer [role=alert]")).to_have_count(0)
+    picker.set_input_files({"name": "empty.png", "mimeType": "image/png", "buffer": b""})
+    expect(page.locator(".composer [role=alert]")).to_be_visible()
+    expect(text).to_be_editable()
+    expect(text).to_have_value("보낼 글")
 
 
 def room_retry(page, handlers):
@@ -100,4 +138,132 @@ def room_retry(page, handlers):
         assert page.locator(".messages").bounding_box()["height"] > 0
 
 
-run(send_text, attach_and_resize, room_retry)
+def confirmed_send(page, handlers):
+    pending = []
+    messages = list(DEMO[MESSAGES]["json"])
+
+    def post(route):
+        messages.append({**messages[-1], **route.request.post_data_json, "id": 13})
+        route.fulfill(json=messages[-1])
+
+    handlers["POST", MESSAGES] = post
+    start(page, handlers)
+    expect(page.locator(".statuspill")).to_have_text("실시간 연결")
+    handlers["GET", MESSAGES] = pending.append
+    with page.expect_request(BASE + MESSAGES):
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    text = field(page, "메시지")
+    text.fill("전송 완료")
+    text.press("Enter")
+    sent = page.get_by_text("전송 완료", exact=True)
+    expect(sent).to_be_visible()
+    handlers["GET", MESSAGES] = lambda r: r.fulfill(status=503, json={})
+    pending.pop().fulfill(json=messages[:-1])
+    expect(button(page, "다시 확인")).to_be_visible()
+    expect(sent).to_be_visible()
+    handlers["GET", MESSAGES] = lambda r: r.fulfill(json=messages)
+    button(page, "다시 확인").click()
+    expect(button(page, "다시 확인")).to_have_count(0)
+    expect(sent).to_have_count(1)
+    assert len(messages) == 4
+
+
+def reveal_latest(page, handlers):
+    messages = [{"id": i, "chatRoomId": 5, "content": f"이전 대화 {i}"} for i in range(1, 26)]
+    reads = []
+
+    def mark(route):
+        reads.append(route.request.post_data_json["lastReadMessageId"])
+        if len(reads) == 1:
+            return route.fulfill(status=503, json={})
+        route.fulfill(status=204)
+
+    handlers["GET", ROOM] = lambda r: r.fulfill(json={**DEMO[ROOM]["json"], "lastReadMessageId": 25})
+    handlers["GET", MESSAGES] = lambda r: r.fulfill(json=messages)
+    handlers["PUT", ROOM + "/read"] = mark
+    login(page, "/chats/5")
+    expect(page.locator(".statuspill")).to_have_text("실시간 연결")
+    query = field(page, "대화 내용 검색")
+    query.fill("이전 대화")
+    box = page.get_by_role("region", name="대화 내용")
+    announcement = page.locator(".chatbox [aria-live=polite]")
+    expect(announcement).to_be_empty()
+    box.press("Home")
+    expect(page.locator(".bubble").first).to_be_in_viewport()
+    messages.append({"id": 26, "chatRoomId": 5, "content": "지금 도착"})
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    jump = button(page, "새 메시지 보기 ↓")
+    expect(jump).to_be_visible()
+    expect(announcement).to_have_text("새 메시지 1개가 도착했어요.")
+    expect(box).to_be_focused()
+    expect(query).to_have_value("이전 대화")
+    assert not reads
+    photo = next((ROOT / "demo/media").glob("*.jpg"))
+    page.locator(".composer input[type=file]").set_input_files({
+        "name": "긴사진이름" * 10 + ".jpg", "mimeType": "image/jpeg", "buffer": photo.read_bytes(),
+    })
+    cancel = page.locator(".composer button[type=button]")
+    expect(cancel).to_be_enabled()
+    expect(cancel.get_by_text("×", exact=True)).to_be_in_viewport()
+    assert jump.bounding_box()["y"] + jump.bounding_box()["height"] <= cancel.bounding_box()["y"]
+    if page.viewport_size["width"] < 700:
+        original = page.viewport_size
+        page.set_viewport_size({"width": 320, "height": 303})
+        expect(page.locator(".dock")).to_be_hidden()
+        expect(cancel).to_be_in_viewport(ratio=1)
+        expect(button(page, "메시지 보내기")).to_be_in_viewport(ratio=1)
+        page.set_viewport_size(original)
+    activate(page, cancel)
+    expect(cancel).to_have_count(0)
+    jump.press("Enter")
+    expect(box).to_be_focused()
+    expect(query).to_have_value("")
+    expect(page.get_by_text("지금 도착", exact=True)).to_be_in_viewport()
+    retry = button(page, "읽음 다시 시도")
+    expect(retry).to_be_visible()
+    assert reads == [26]
+    with page.expect_response(BASE + ROOM + "/read"):
+        retry.click()
+    expect(retry).to_have_count(0)
+    assert reads == [26, 26]
+
+
+def chat_search(page, handlers):
+    rooms = "/api/chat/rooms/my/page"
+    sample = DEMO[rooms + "?page=0&size=20"]["json"]
+    current = {**sample["content"][0], "name": "👩‍💻 Haazy 프로젝트"}
+    handlers["GET", rooms] = lambda r: r.fulfill(json={**sample, "content": [current]})
+    handlers["PUT", ROOM + "/read"] = lambda r: r.fulfill(status=204)
+    texts = ["Haazy UI 작업", "회의 준비", "행사 자료\nhaazyrn:///features/home/Home?postId=6"]
+    messages = [{**m, "kind": "TEXT", "content": text} for m, text in zip(DEMO[MESSAGES]["json"], texts)]
+    handlers["GET", MESSAGES] = lambda r: r.fulfill(json=messages)
+    login(page, "/chats")
+    field(page, "검색").fill("  haaZY ")
+    expect(page.locator(".roomavatar")).to_have_text("👩‍💻")
+    page.locator(".roomrow").click()
+    query = field(page, "대화 내용 검색")
+    query.fill(" haazy ui  ")
+    expect(page.locator(".bubble")).to_have_text(["Haazy UI 작업"])
+    query.fill(" ")
+    expect(page.locator(".bubble")).to_have_count(3)
+    query.fill("postId")
+    expect(page.locator(".messages")).to_contain_text("검색 결과가 없어요.")
+    query.fill("  자료 ")
+    shared = page.locator(".bubble a")
+    expect(shared).to_have_attribute("href", "/community/6")
+    for browser_back in [False, True]:
+        shared.press("Enter")
+        expect(page).to_have_url(BASE + "/community/6")
+        back = page.locator("main a.back")
+        expect(back).to_be_visible()
+        if browser_back:
+            page.go_back()
+        else:
+            back.press("Enter")
+        expect(page).to_have_url(BASE + "/chats/5")
+        expect(query).to_have_value("  자료 ")
+        expect(page.locator(".bubble")).to_have_count(1)
+        assert "자료" not in page.evaluate("JSON.stringify(history.state)")
+
+
+run(send_text, attach_and_resize, replace_photo, room_retry, reveal_latest, confirmed_send, chat_search)

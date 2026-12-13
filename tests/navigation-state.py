@@ -40,6 +40,14 @@ def menu_and_keyboard(page, handlers):
     open_menu = button(page, "메뉴 열기")
     panel = page.get_by_role("dialog", name="탐색 메뉴")
     open_menu.click()
+    expect(button(page, "메뉴 닫기")).to_have_count(1)
+    page.keyboard.press("Shift+Tab")
+    expect(button(panel, "로그아웃")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(panel.locator(".brand")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(open_menu).to_be_focused()
+    open_menu.click()
     panel.get_by_role("link", name="홈", exact=True).press("Enter")
     expect(main).to_be_focused()
     expect(page).to_have_url(BASE + "/")
@@ -65,13 +73,33 @@ def home_controls(page, handlers):
     handlers["GET", points] = summary
     login(page, "/")
     expect(page.locator(".showcase .offer").first).to_be_visible()
+    main = page.get_by_role("main")
+    post = main.locator(".postrow").first
+    expect(post).to_be_visible()
+    expect(post.get_by_role("complementary")).to_have_count(0)
+    assert post.aria_snapshot().splitlines()[0].count(post.locator("h3").inner_text()) == 1
+    if page.viewport_size["width"] > 900:
+        expect(page.get_by_role("complementary", name="탐색 메뉴")).to_be_visible()
+        expect(page.get_by_role("complementary", name="내 정보와 소식")).to_be_visible()
+    expect(main.get_by_role("link", name="심부름 전체보기", exact=True)).to_have_count(2)
+    for name, path in [("분실물·습득물", "/lost"), ("커뮤니티", "/community"), ("공지사항", "/notices")]:
+        link = main.get_by_role("link", name=name + " 전체보기", exact=True)
+        expect(link).to_have_attribute("href", path)
     poster = button(page, "포스터 크게 보기")
-    for key in ["Escape", "Enter"]:
+    description = page.locator(".posterpanel [aria-live=polite]")
+    for index, key in [(3, "Escape"), (4, "Enter")]:
+        expect(description).to_contain_text(f"9장 중 {index}번째")
+        expect(poster).to_have_accessible_description(description.inner_text())
         poster.press("Enter")
+        dialog = page.get_by_role("dialog", name=f"홍보 포스터 {index}번")
+        expect(dialog).to_be_visible()
+        expect(description).to_contain_text(dialog.get_by_role("img").get_attribute("alt"))
         close = button(page, "닫기")
         expect(close).to_be_focused()
         close.press(key)
         expect(poster).to_be_focused()
+        button(page, "다음 포스터").press("Enter")
+        expect(button(page, "다음 포스터")).to_be_focused()
     if page.viewport_size["width"] < 701:
         assert not calls
         page.set_viewport_size({"width": 1440, "height": 900})
@@ -81,4 +109,81 @@ def home_controls(page, handlers):
     assert len(calls) == 2
 
 
-run(entry_script, menu_and_keyboard, home_controls)
+def home_search_carousel(page, handlers):
+    login(page, "/login")
+    track = page.locator(".showcase")
+    cards = track.get_by_role("link")
+    search = page.get_by_role("textbox", name="홈에서 검색")
+    next_card = button(page, "다음 심부름")
+    expect(cards).to_have_count(3)
+    search.fill("우유")
+    expect(cards).to_have_count(1)
+    expect(next_card).to_have_count(0)
+    search.fill("")
+    expect(cards).to_have_count(3)
+    if page.viewport_size["width"] < 701:
+        page.emulate_media(reduced_motion="reduce")
+        next_card.press("Enter")
+        expect(track).not_to_have_js_property("scrollLeft", 0)
+        assert track.evaluate("el => el.scrollLeft") > 5
+    else:
+        expect(next_card).to_have_count(0)
+
+
+def return_to_results(page, handlers):
+    login(page, "/login")
+    search = page.get_by_role("textbox", name="홈에서 검색")
+    search.fill("우유")
+    card = page.locator(".showcase .offer")
+    for use_browser in (True, False):
+        expect(card).to_have_count(1)
+        card.click()
+        back = page.locator("main a.back")
+        expect(back).to_be_visible()
+        if use_browser:
+            page.go_back()
+        else:
+            back.press("Enter")
+        expect(page).to_have_url(BASE + "/")
+        expect(search).to_have_value("우유")
+    menu = ".dock" if page.viewport_size["width"] <= 900 else ".sidebar"
+    page.locator(menu + ' a[href="/explore"]').click()
+    lost = button(page, "분실물")
+    lost.click()
+    row = page.locator(".boardtiles a").first
+    detail = row.get_attribute("href")
+    row.click()
+    page.locator("main a.back").click()
+    expect(page).to_have_url(BASE + "/explore")
+    expect(lost).to_have_attribute("aria-pressed", "true")
+    page.goto(BASE + detail)
+    page.locator("main a.back").click()
+    expect(page).to_have_url(BASE + "/lost")
+
+
+def late_inquiry(page, handlers):
+    path = "/api/chat/rooms/inquiries/lost-items/1"
+    room = {**DEMO["/api/chat/rooms/5"]["json"], "kind": "LOST_ITEM", "contextId": 1}
+    pending = []
+    handlers["POST", path] = pending.append
+    handlers["PUT", "/api/chat/rooms/5/read"] = lambda r: r.fulfill(status=204)
+    login(page, "/lost/1")
+    with page.expect_request(BASE + path):
+        button(page, "문의 채팅").click()
+    menu = ".dock" if page.viewport_size["width"] <= 900 else ".sidebar"
+    page.locator(menu + ' a[href="/write"]').click()
+    page.get_by_role("link", name="커뮤니티 글").click()
+    title = page.get_by_label("제목", exact=True)
+    title.fill("작성 중인 글")
+    with page.expect_event("requestfinished", predicate=lambda r: r.url == BASE + path):
+        pending.pop().fulfill(json=room)
+    page.get_by_role("textbox", name="내용", exact=True).fill("계속 작성")
+    expect(page).to_have_url(BASE + "/community/new")
+    expect(title).to_have_value("작성 중인 글")
+    handlers["POST", path] = lambda r: r.fulfill(json=room)
+    page.goto(BASE + "/lost/1")
+    button(page, "문의 채팅").click()
+    expect(page).to_have_url(BASE + "/chats/5")
+
+
+run(entry_script, menu_and_keyboard, home_controls, home_search_carousel, return_to_results, late_inquiry)

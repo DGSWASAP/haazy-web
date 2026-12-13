@@ -34,13 +34,22 @@ def group(page, handlers):
     chosen.first.click()
     choices.last.click()
     field(page, "채팅방 이름").fill("합성 모임")
+    button(page, "1:1 대화").press("Enter")
+    expect(field(page, "채팅방 이름")).not_to_be_visible()
+    button(page, "그룹 채팅").press("Enter")
+    expect(field(page, "채팅방 이름")).to_have_value("합성 모임")
     with page.expect_request(BASE + ROOMS + "/by-members") as req:
         button(page, "그룹 만들기").click()
     assert req.value.post_data_json["participantIds"] == list(range(2, 21))
+    assert req.value.post_data_json["name"] == "합성 모임"
     expect(chosen.first).to_be_disabled()
     expect(button(page, "1:1 대화")).to_be_disabled()
     pending.pop().fulfill(status=503, json={})
     expect(chosen.last).to_be_enabled()
+    button(page, "1:1 대화").click()
+    expect(page.locator("main [role=alert]")).to_have_count(0)
+    button(page, "그룹 채팅").click()
+    expect(field(page, "채팅방 이름")).to_have_value("합성 모임")
     expect(chosen).to_have_count(19)
     handlers["POST", ROOMS + "/by-members"] = lambda r: r.fulfill(json=DEMO[ROOM]["json"])
     button(page, "그룹 만들기").click()
@@ -80,6 +89,31 @@ def invitation(page, handlers):
     expect(button(page, "초대 보내기").nth(1)).to_be_enabled()
 
 
+def invitation_without_list(page, handlers):
+    path = ROOM + "/invitations"
+    sent = []
+    handlers["GET", ROOM] = lambda r: r.fulfill(json={
+        **DEMO[ROOM]["json"], "canInvite": True, "members": [PEOPLE[0]],
+    })
+    handlers["GET", path] = lambda r: r.fulfill(status=405, json={})
+    handlers["POST", path] = sent.append
+    search(page, handlers, "/chats/5/members")
+    actions = button(page, "초대 보내기")
+    expect(actions.first).to_be_disabled()
+    expect(page.locator("#candidate-1")).to_contain_text("참여 중")
+    with page.expect_request(BASE + path):
+        actions.nth(1).click()
+    field(page, "회원 이름").fill("동명")
+    button(page, "회원 검색").click()
+    expect(actions.nth(1)).to_be_disabled()
+    invite = sent.pop()
+    assert invite.request.post_data_json["recipientId"] == 2
+    invite.fulfill(json={"id": 77, "roomId": 5, "status": "PENDING"})
+    expect(page.locator("#candidate-2")).to_contain_text("초대 보냄")
+    expect(actions.nth(1)).to_be_disabled()
+    expect(actions.nth(2)).to_be_enabled()
+
+
 def share_target(page, handlers):
     rooms = [{**DEMO[ROOMS + "/" + i]["json"], "name": "같은 이름"} for i in ("1", "5")]
     handlers["GET", ROOMS + "/my"] = lambda r: r.fulfill(json=rooms)
@@ -90,11 +124,42 @@ def share_target(page, handlers):
     assert len(set(target.locator("option").all_inner_texts())) == 3
     button(page, "채팅으로 공유").click()
     assert not target.evaluate("e => e.validity.valid")
-    handlers["POST", ROOM + "/messages"] = lambda r: r.fulfill(status=503, json={})
+    pending = []
+    handlers["POST", ROOM + "/messages"] = pending.append
     target.select_option(value="5")
     with page.expect_request(BASE + ROOM + "/messages"):
         button(page, "채팅으로 공유").click()
+    first = pending.pop()
+    button(page, "공유").press("Enter")
+    button(page, "공유").press("Enter")
+    expect(target).to_be_disabled()
+    first.fulfill(status=503, json={})
+    expect(page.locator(".share [role=alert]")).to_be_visible()
     expect(target).to_have_value("5")
+    with page.expect_request(BASE + ROOM + "/messages"):
+        button(page, "채팅으로 공유").click()
+    retry = pending.pop()
+    assert retry.request.post_data_json == first.request.post_data_json
+    button(page, "공유").click()
+    retry.fulfill(json={**retry.request.post_data_json, "chatRoomId": 5, "id": 42})
+    button(page, "공유").click()
+    expect(page.locator(".share [role=status] a")).to_have_attribute("href", "/chats/5")
+    expect(page).to_have_url(BASE + "/community/1")
 
 
-run(group, direct, invitation, share_target)
+def manual_link(page, handlers):
+    handlers["GET", ROOMS + "/my"] = lambda r: r.fulfill(json=[])
+    login(page, "/community/1")
+    button(page, "공유").press("Enter")
+    page.evaluate("""() => Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: async () => { throw new DOMException("Denied", "NotAllowedError") }
+    }})""")
+    button(page, "웹 링크 복사").press("Enter")
+    link = field(page, "게시글 웹 링크")
+    expect(link).to_have_value(BASE + "/community/1")
+    expect(link).to_be_focused()
+    assert link.evaluate("e => e.readOnly && e.selectionStart === 0 && e.selectionEnd === e.value.length")
+    expect(page.locator(".share [role=status]")).to_contain_text("직접 복사")
+
+
+run(group, direct, invitation, invitation_without_list, share_target, manual_link)

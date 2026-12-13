@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect
 
-from isolated_web import BASE, DEMO, button, field, login, run
+from isolated_web import BASE, DEMO, ROOT, button, field, login, run
 
 ERRANDS = "/api/errands"
 LOST = "/lost/items"
@@ -32,10 +32,25 @@ def pages(page, handlers):
             button(page, "다음").click()
         expect(cards.first.locator("h3")).to_have_text("심부름 " + str(12 * i + 1))
         expect(cards).to_have_count(5 if i == 3 else 12)
+        expect(page.get_by_role("heading", level=2)).to_contain_text(f"{i + 1}페이지에 {cards.count()}개")
+        if i:
+            expect(cards.first).to_be_focused()
+            expect(cards.first).to_be_in_viewport()
     assert calls == [(i, "") for i in range(4)]
+    button(page, "이전").press("Enter")
+    expect(cards.first.locator("h3")).to_have_text("심부름 25")
+    expect(cards.first).to_be_focused()
+    expect(cards.first).to_be_in_viewport()
+    field(page, "검색").fill("  ")
+    expect(page.locator(".pager span")).to_have_text("3페이지")
     field(page, "검색").press_sequentially("abcde")
     expect(cards.first.locator("h3")).to_have_text("심부름 1")
     assert calls[4:] == [(0, "abcde")]
+    button(page, "다음").press("Enter")
+    expect(cards.first.locator("h3")).to_have_text("심부름 13")
+    field(page, "검색").fill("abcde ")
+    expect(page.locator(".pager span")).to_have_text("2페이지")
+    assert calls[4:] == [(0, "abcde"), (1, "abcde")]
 
 
 def local_filters(page, handlers):
@@ -48,8 +63,10 @@ def local_filters(page, handlers):
     login(page, "/community")
     button(page, "다음").click()
     expect(page.locator(".postrow h3")).to_have_text("두 번째")
+    expect(page.locator(".postrow")).to_be_focused()
     field(page, "검색").fill("  두 번째 ")
     expect(page.locator(".pager span")).to_have_text("2페이지")
+    expect(page.get_by_role("heading", level=2)).to_have_text("검색 결과 · 2페이지에 1개")
     expect(page.locator(".postrow")).to_have_count(1)
     photo, other = DEMO[COMMUNITY + "/6"]["json"]["imageUrls"]
     requests = []
@@ -57,10 +74,21 @@ def local_filters(page, handlers):
     handlers["GET", photo] = lambda r: r.fulfill(status=503, json={})
     page.locator(".postrow").click()
     expect(page.locator(".gallery img")).to_have_count(1)
+    retry = page.get_by_role("button", name=re.compile("사진 1 다시 불러오기"))
+    # A partial download may still have a successful status and JPEG content type.
+    partial = (ROOT / "demo/media" / DEMO[photo]["media"]).read_bytes()[:20]
+    handlers["GET", photo] = lambda r: r.fulfill(content_type="image/jpeg", body=partial)
+    with page.expect_response(BASE + photo):
+        retry.click()
+    expect(retry).to_be_visible()
     del handlers["GET", photo]
-    page.get_by_role("button", name=re.compile("사진 1 다시 불러오기")).click()
-    expect(page.locator(".gallery img")).to_have_count(2)
-    assert requests.count(photo) == 2 and requests.count(other) == 1
+    retry.press("Enter")
+    images = page.locator(".gallery img")
+    expect(images).to_have_count(2)
+    for image in images.all():
+        expect(image).to_have_js_property("complete", True)
+        assert image.evaluate("img => img.naturalWidth") > 0
+    assert requests.count(photo) == 3 and requests.count(other) == 1
     page.locator("main a.back").click()
     expect(page.locator(".pager span")).to_have_text("2페이지")
     expect(field(page, "검색")).to_have_value("  두 번째 ")
@@ -99,4 +127,51 @@ def partial_failure(page, handlers):
     expect(page.locator("main [role=alert]")).to_have_count(0)
 
 
-run(pages, local_filters, partial_failure)
+def repeated_lost_page(page, handlers):
+    calls = []
+    rows = [{**ITEM, "id": i + 1, "photos": []} for i in range(100)]
+
+    def read(route):
+        n = int(parse_qs(urlsplit(route.request.url).query)["page"][0])
+        calls.append(n)
+        # End the fixture even if the client fails to stop on the repeated batch.
+        route.fulfill(json=rows if n < 2 else [])
+
+    handlers["GET", LOST] = read
+    login(page, "/lost")
+    expect(page.locator("main [role=alert]")).to_contain_text("분실물 목록")
+    assert calls == [0, 1]
+    rows.pop()
+    button(page, "다시 시도").press("Enter")
+    expect(page.locator(".foundcard")).to_have_count(99)
+    assert calls == [0, 1, 0]
+
+
+def lost_actions(page, handlers):
+    path = LOST + "/3"
+    pending = []
+    handlers["DELETE", path] = handlers["PATCH", path + "/complete"] = pending.append
+    login(page, "/lost/3")
+    page.on("dialog", lambda d: d.accept())
+    remove = button(page, "삭제")
+    complete = button(page, "완료 처리")
+    edit = page.get_by_role("link", name="수정", exact=True)
+    with page.expect_request(lambda r: r.method == "DELETE"):
+        remove.press("Enter")
+    expect(complete).to_be_disabled()
+    expect(edit).to_have_count(0)
+    pending.pop().fulfill(status=503, json={})
+    expect(complete).to_be_enabled()
+    expect(edit).to_be_visible()
+    with page.expect_request(BASE + path + "/complete"):
+        complete.click()
+    expect(remove).to_be_disabled()
+    expect(edit).to_have_count(0)
+    item = {**DEMO[path]["json"], "status": "COMPLETED"}
+    handlers["GET", path] = lambda r: r.fulfill(json=item)
+    pending.pop().fulfill(json=item)
+    expect(page.locator(".article .tag")).to_have_text("찾았어요")
+    expect(remove).to_have_count(0)
+
+
+run(pages, local_filters, partial_failure, repeated_lost_page, lost_actions)

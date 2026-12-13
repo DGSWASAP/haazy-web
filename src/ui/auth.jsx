@@ -222,9 +222,20 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
     [expired, setExpired] = useState(false),
     [proof, setProof] = useState(null);
   const emailRequest = useRequestScope();
+  const page = useRef(null);
 
   async function loginWithEmail(email, password) {
     if (await Auth.login(email, password, emailRequest.start())) next();
+  }
+  async function loginWithGoogle(credential, signal) {
+    try {
+      if (await Auth.googleLogin(credential, signal)) next();
+    } catch (error) {
+      if (error.status === 404 && error.data?.code === "GOOGLE_ACCOUNT_NOT_REGISTERED") {
+        throw Error("이 Google 계정은 Haazy에 연결되어 있지 않아요. 기존 회원은 학교 이메일로 로그인한 뒤 설정 → Google 계정 연결을 선택해주세요. 처음이라면 아래에서 회원가입을 진행해주세요.");
+      }
+      throw error;
+    }
   }
   function restartSignup(hasExpired) {
     emailRequest.cancel();
@@ -237,9 +248,11 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
   };
   useEffect(() => {
     document.title = (reset ? "비밀번호 찾기" : signup ? "회원가입" : "로그인") + " · Haazy";
+    window.scrollTo(0, 0);
+    page.current?.focus({ preventScroll: true });
   }, [signup, reset]);
   return (
-    <main className="auth">
+    <main className="auth" ref={page} tabIndex="-1" aria-labelledby="auth-heading">
       <div className="authbrand">
         <img src="/brand/wordmark-deco.svg" alt="Haazy" />
       </div>
@@ -266,7 +279,7 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
           src="/brand/wordmark-deco.svg"
           alt="Haazy"
         />
-        <h1>
+        <h1 id="auth-heading">
           {reset ? "비밀번호 찾기" : signup ? (
             "Create your account."
           ) : (
@@ -308,19 +321,20 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
                   setStep(1);
                 }}
               >
-                {expired && <p role="alert">인증 시간이 만료됐어요. 다시 인증해주세요.</p>}
+                {expired && <p role="alert">이메일 인증이 더 이상 유효하지 않아요. 다시 인증해주세요.</p>}
                 <Field
                   name="email"
                   label="학교 이메일"
                   type="email"
                   value={email}
+                  autoFocus={Boolean(email)}
                   maxLength={254}
                   autoComplete="email"
                 />
               </Form>
             ) : step === 1 ? (
               <>
-                <p>{email}</p>
+                <p id="signup-code-email">{email}</p>
                 <Form
                   key="verify"
                   label="인증하기"
@@ -345,6 +359,8 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
                     name="code"
                     label="인증번호"
                     pattern="[0-9]{6}"
+                    autoFocus
+                    aria-describedby="signup-code-email"
                     autoComplete="one-time-code"
                   />
                 </Form>
@@ -362,15 +378,22 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
                   validateNewPassword(d.password);
                   if (d.password !== d.confirm) throw Error("비밀번호가 서로 다릅니다.");
                   const signal = emailRequest.start();
-                  await Auth.signup({
-                    ...d,
-                    email,
-                    emailVerificationToken: proof.token,
-                  }, signal);
+                  try {
+                    await Auth.signup({
+                      ...d,
+                      email,
+                      emailVerificationToken: proof.token,
+                    }, signal);
+                  } catch (error) {
+                    if (signal.aborted) return;
+                    if (error.data?.code !== "EMAIL_VERIFICATION_REQUIRED") throw error;
+                    restartSignup(true);
+                    return;
+                  }
                   if (!signal.aborted) go("/login");
                 }}
               >
-                <Field name="name" label="이름" maxLength={30} />
+                <Field name="name" label="이름" maxLength={30} autoFocus />
                 <Field name="nickname" label="닉네임" maxLength={30} />
                 <Field
                   name="password"
@@ -417,13 +440,7 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
                 읽기 전용 미리보기 · demo@dgsw.hs.kr / demo-only
               </small>
             )}
-            <Google
-              emailAlternative
-              key={route}
-              onCredential={async (t, s) => {
-                if (await Auth.googleLogin(t, s)) next();
-              }}
-            />
+            <Google emailAlternative key={route} onCredential={loginWithGoogle} />
             <p className="joinline">
               <Link to="/login/reset-password">비밀번호 찾기</Link> · 계정이 없나요? <Link to="/signup">회원가입</Link>
             </p>
@@ -447,8 +464,10 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
             )}
           </>
         )}
-        <Link className="authlegal" to="/guides">
-          <span>이용약관</span> · <span>개인정보처리방침</span>
+        <Link className="authlegal" to="/guides"
+          target={signup || reset ? "_blank" : undefined}
+          rel={signup || reset ? "noopener" : undefined}>
+          <span>이용약관</span> · <span>개인정보처리방침{(signup || reset) && " (새 탭)"}</span>
         </Link>
       </div>
     </main>

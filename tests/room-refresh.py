@@ -13,10 +13,21 @@ def refresh(page, handlers):
     page.clock.install()
     current = {**LIST, "content": [{**LIST["content"][0], "id": i + 1, "name": "합성 방 " + str(i + 1)}
                                   for i in range(5)], "totalElements": 5}
+    for room, content in zip(current["content"], [
+        "책\nhaazyrn:///features/home/Home?postId=6",
+        "볼펜\nhaazyrn:///features/lost-found/detail?id=3",
+        "전달\nhaazyrn:///features/errand-detail?id=5",
+        "다음 주에\n다시 만나요",
+    ]):
+        room["lastMessage"] = {"kind": "TEXT", "content": content}
+    current["content"][-1]["lastMessage"] = {"kind": "PHOTO"}
     handlers["GET", ROOMS] = lambda r: r.fulfill(json=current)
     login(page, "/chats")
     rooms = page.locator(".roomrow")
     expect(rooms).to_have_count(5)
+    expect(rooms.locator(".rowbody small")).to_have_text([
+        "커뮤니티 · 책", "분실물·습득물 · 볼펜", "심부름 · 전달", "다음 주에 다시 만나요", "사진",
+    ])
     expect(rooms.first.locator(".roomavatar")).to_have_attribute("aria-hidden", "true")
     rooms.first.focus()
     pending = []

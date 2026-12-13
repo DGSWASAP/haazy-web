@@ -72,6 +72,12 @@ export function ChatPages({ parts: [_, id, mode] }) {
     </div>
   );
 }
+function roomPreview(text) {
+  const post = readSharedPost(text);
+  if (post) return post.board + " · " + post.title;
+  return text || "대화를 시작해 보세요.";
+}
+
 function Rooms({ active, view: { page, q }, update }) {
   const state = useData(
     (s) =>
@@ -140,7 +146,7 @@ function Rooms({ active, view: { page, q }, update }) {
                     </span>
                     <span className="rowbody">
                       <strong>{x.name}</strong>
-                      <small>{x.lastMessage || "대화를 시작해 보세요."}</small>
+                      <small>{roomPreview(x.lastMessage)}</small>
                     </span>
                     {x.unread ? (
                       <span className="unreaddot" role="img" aria-label="새 메시지" />

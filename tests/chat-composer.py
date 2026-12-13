@@ -221,7 +221,7 @@ def reveal_latest(page, handlers):
 def chat_search(page, handlers):
     rooms = "/api/chat/rooms/my/page"
     sample = DEMO[rooms + "?page=0&size=20"]["json"]
-    current = {**sample["content"][0], "name": "Haazy 프로젝트"}
+    current = {**sample["content"][0], "name": "👩‍💻 Haazy 프로젝트"}
     handlers["GET", rooms] = lambda r: r.fulfill(json={**sample, "content": [current]})
     handlers["PUT", ROOM + "/read"] = lambda r: r.fulfill(status=204)
     texts = ["Haazy UI 작업", "회의 준비", "행사 자료\nhaazyrn:///features/home/Home?postId=6"]
@@ -229,6 +229,7 @@ def chat_search(page, handlers):
     handlers["GET", MESSAGES] = lambda r: r.fulfill(json=messages)
     login(page, "/chats")
     field(page, "검색").fill("  haaZY ")
+    expect(page.locator(".roomavatar")).to_have_text("👩‍💻")
     page.locator(".roomrow").click()
     query = field(page, "대화 내용 검색")
     query.fill(" haazy ui  ")

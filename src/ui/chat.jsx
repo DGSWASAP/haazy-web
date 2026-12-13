@@ -10,7 +10,7 @@ import {
 import { Chat, Media } from "../data";
 import { watchChatRooms } from "../services/api/chat/chatRealtime";
 import { chatPageSize, takeChatPage } from "../services/initialChatPage";
-import { memberLabel } from "../services/chatLabels";
+import { memberLabel, roomInitial } from "../services/chatLabels";
 import { readSharedPost } from "../routes/sharedPost";
 import { ROUTES } from "../routes/routes";
 import {
@@ -136,7 +136,7 @@ function Rooms({ active, view: { page, q }, update }) {
                     to={"/chats/" + x.id}
                   >
                     <span className="roomavatar" aria-hidden="true">
-                      {x.name?.slice(0, 1) || "H"}
+                      {roomInitial(x.name)}
                     </span>
                     <span className="rowbody">
                       <strong>{x.name}</strong>

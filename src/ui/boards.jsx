@@ -23,6 +23,7 @@ import {
   useApp,
   Link,
   go,
+  usePageNavigation,
   useData,
   useListData,
   useBoardView,
@@ -168,6 +169,7 @@ function BoardList({ kind }) {
   );
 }
 function Existing({ kind, id, edit }) {
+  const navigate = usePageNavigation();
   const { user } = useApp(),
     state = useData((s) => detail[kind](id, undefined, s), [kind, id]);
   return (
@@ -218,18 +220,11 @@ function Existing({ kind, id, edit }) {
                 {kind === "community" && <Likes id={id} />}
                 {!owner && kind !== "community" && (
                   <Action
-                    fn={async () =>
-                      go(
-                        "/chats/" +
-                          (
-                            await (
-                              kind === "errands"
-                                ? Chat.openErrandInquiry
-                                : Chat.openLostItemInquiry
-                            )(id)
-                          ).id,
-                      )
-                    }
+                    fn={async () => {
+                      const open = kind === "errands" ? Chat.openErrandInquiry : Chat.openLostItemInquiry;
+                      const room = await open(id);
+                      navigate("/chats/" + room.id);
+                    }}
                   >
                     문의 채팅
                   </Action>
@@ -248,7 +243,7 @@ function Existing({ kind, id, edit }) {
                         errands: E.deleteErrand,
                         lost: L.deleteLostItem,
                       }[kind](id);
-                      go("/" + kind);
+                      navigate("/" + kind);
                     }}
                   >
                     삭제

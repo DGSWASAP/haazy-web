@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext, useRef, useCallback, useSyncExternalStore } from "react";
+import React, { useState, useEffect, useLayoutEffect, useContext, useRef, useCallback, useSyncExternalStore } from "react";
 import {
   ChevronRight,
   ChevronLeft,
@@ -39,6 +39,18 @@ export function go(path, replace = false, fromLink = false) {
   const fromList = fromLink && !replace && board && [board, "/", "/explore"].includes(location.pathname);
   history[replace ? "replaceState" : "pushState"](fromList ? { fromList: true } : {}, "", path);
   window.dispatchEvent(new CustomEvent("popstate", { detail: { fromLink } }));
+}
+// A write may finish after the user leaves, even when they have reopened the same URL.
+export function usePageNavigation() {
+  const { route } = useApp();
+  const active = useRef(true);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+  return (path) => {
+    if (active.current && route === location.pathname + location.search) go(path);
+  };
 }
 export function Link({ to, children, onNavigate, returnToList, ...other }) {
   return (

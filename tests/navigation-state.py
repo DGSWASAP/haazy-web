@@ -137,4 +137,29 @@ def return_to_results(page, handlers):
     expect(page).to_have_url(BASE + "/lost")
 
 
-run(entry_script, menu_and_keyboard, home_controls, home_search_carousel, return_to_results)
+def late_inquiry(page, handlers):
+    path = "/api/chat/rooms/inquiries/lost-items/1"
+    room = {**DEMO["/api/chat/rooms/5"]["json"], "kind": "LOST_ITEM", "contextId": 1}
+    pending = []
+    handlers["POST", path] = pending.append
+    handlers["PUT", "/api/chat/rooms/5/read"] = lambda r: r.fulfill(status=204)
+    login(page, "/lost/1")
+    with page.expect_request(BASE + path):
+        button(page, "문의 채팅").click()
+    menu = ".dock" if page.viewport_size["width"] <= 900 else ".sidebar"
+    page.locator(menu + ' a[href="/write"]').click()
+    page.get_by_role("link", name="커뮤니티 글").click()
+    title = page.get_by_label("제목", exact=True)
+    title.fill("작성 중인 글")
+    with page.expect_event("requestfinished", predicate=lambda r: r.url == BASE + path):
+        pending.pop().fulfill(json=room)
+    page.get_by_role("textbox", name="내용", exact=True).fill("계속 작성")
+    expect(page).to_have_url(BASE + "/community/new")
+    expect(title).to_have_value("작성 중인 글")
+    handlers["POST", path] = lambda r: r.fulfill(json=room)
+    page.goto(BASE + "/lost/1")
+    button(page, "문의 채팅").click()
+    expect(page).to_have_url(BASE + "/chats/5")
+
+
+run(entry_script, menu_and_keyboard, home_controls, home_search_carousel, return_to_results, late_inquiry)

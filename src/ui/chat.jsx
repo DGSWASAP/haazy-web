@@ -17,6 +17,7 @@ import {
   useApp,
   Link,
   go,
+  usePageNavigation,
   Title,
   Section,
   Row,
@@ -276,6 +277,7 @@ function NewRoom() {
   );
 }
 function Members({ id }) {
+  const navigate = usePageNavigation();
   const state = useData((s) => Chat.getChatRoom(id, undefined, s));
   return (
     <>
@@ -301,7 +303,7 @@ function Members({ id }) {
               kind="danger"
               fn={async () => {
                 await Chat.leaveChatRoom(id);
-                go("/chats");
+                navigate("/chats");
               }}
             >
               채팅방 나가기

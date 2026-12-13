@@ -47,6 +47,7 @@ import {
   Form,
   Action,
   go,
+  usePageNavigation,
   useApp,
   Extras,
   useRequestKey,
@@ -305,6 +306,7 @@ export function Account({ parts: [root, page, id] }) {
   );
 }
 function PublicProfile({ id }) {
+  const navigate = usePageNavigation();
   const [page, set] = useState(0),
     s = useData(
       (sig) => Me.getPublicProfile(id, { page, size: 20 }, undefined, sig),
@@ -322,7 +324,7 @@ function PublicProfile({ id }) {
               <div className="actions">
                 <Action
                   fn={async () =>
-                    go("/chats/" + (await Chat.openDirectChat(id)).id)
+                    navigate("/chats/" + (await Chat.openDirectChat(id)).id)
                   }
                 >
                   1:1 대화
@@ -334,7 +336,7 @@ function PublicProfile({ id }) {
                   ask="이 회원을 차단할까요?"
                   fn={async () => {
                     await Safety.blockUser(id);
-                    go("/me/blocks");
+                    navigate("/me/blocks");
                   }}
                 >
                   차단
@@ -481,6 +483,7 @@ function Points() {
   );
 }
 function ReportForm() {
+  const navigate = usePageNavigation();
   const q = new URLSearchParams(location.search),
     key = useRequestKey();
   return (
@@ -492,7 +495,7 @@ function ReportForm() {
             ...d,
             requestId: key(JSON.stringify(d)),
           });
-          go("/me/reports");
+          navigate("/me/reports");
         }}
       >
         <Field
@@ -548,6 +551,7 @@ function AdminReportParties({ reporterId, targetAuthorId }) {
 }
 
 function Tickets({ kind, id, admin = false }) {
+  const navigate = usePageNavigation();
   const report = kind === "reports",
     base = (admin ? "/admin/" : "/me/") + kind,
     title = (admin ? "" : "내 ") + (report ? "신고" : "문의"),
@@ -563,7 +567,7 @@ function Tickets({ kind, id, admin = false }) {
               ...d,
               requestId: key(JSON.stringify(d)),
             });
-            go(base);
+            navigate(base);
           }}
         >
           <Field name="title" label="제목" maxLength={100} />
@@ -959,6 +963,7 @@ function NoticePage({ id, op }) {
   );
 }
 function NoticeDetail({ id, edit, admin }) {
+  const navigate = usePageNavigation();
   const s = useData((sig) =>
     id === "new" ? {} : Notices.getNotice(id, undefined, sig),
   );
@@ -968,16 +973,12 @@ function NoticeDetail({ id, edit, admin }) {
         {(n) =>
           edit ? (
             <Form
-              onSave={async (d) =>
-                go(
-                  "/notices/" +
-                    (
-                      await (id === "new"
-                        ? Notices.createNotice(d)
-                        : Notices.updateNotice(id, d))
-                    ).id,
-                )
-              }
+              onSave={async (d) => {
+                const saved = await (id === "new"
+                  ? Notices.createNotice(d)
+                  : Notices.updateNotice(id, d));
+                navigate("/notices/" + saved.id);
+              }}
             >
               <Field
                 name="title"
@@ -1007,7 +1008,7 @@ function NoticeDetail({ id, edit, admin }) {
                     ask="공지를 삭제할까요?"
                     fn={async () => {
                       await Notices.deleteNotice(id);
-                      go("/notices");
+                      navigate("/notices");
                     }}
                   >
                     삭제

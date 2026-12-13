@@ -229,7 +229,10 @@ function NewRoom() {
             <button
               key={n}
               aria-pressed={group === !!i}
-              onClick={() => setGroup(!!i)}
+              onClick={() => {
+                if (group !== !!i) creation.setError("");
+                setGroup(!!i);
+              }}
             >
               {n}
             </button>
@@ -246,37 +249,35 @@ function NewRoom() {
             );
           }}
         />
-        {group && (
-          <>
-            <div className="actions">
-              {members.map((m) => (
-                <button
-                  key={m.id}
-                  onClick={() => set(members.filter((x) => x.id !== m.id))}
-                >
-                  {m.label === m.nickname ? memberLabel(m, members) : m.label} ×
-                </button>
-              ))}
-            </div>
-            <small role="status">
-              {members.length}명 선택 · {full
-                ? "선택할 수 있는 최대 인원이에요."
-                : `그룹 대화에 2~${Chat.MAX_GROUP_PARTICIPANTS}명을 선택해주세요.`}
-            </small>
-            <Form
-              disabled={members.length < 2}
-              label="그룹 만들기"
-              onSave={(d) =>
-                openRoom((signal) => Chat.createChatRoomByIds({
-                  name: d.name,
-                  participantIds: members.map((m) => m.id),
-                }, undefined, signal))
-              }
-            >
-              <Field name="name" label="채팅방 이름" maxLength={100} />
-            </Form>
-          </>
-        )}
+        <div hidden={!group}>
+          <div className="actions">
+            {members.map((m) => (
+              <button
+                key={m.id}
+                onClick={() => set(members.filter((x) => x.id !== m.id))}
+              >
+                {m.label === m.nickname ? memberLabel(m, members) : m.label} ×
+              </button>
+            ))}
+          </div>
+          <small role="status">
+            {members.length}명 선택 · {full
+              ? "선택할 수 있는 최대 인원이에요."
+              : `그룹 대화에 2~${Chat.MAX_GROUP_PARTICIPANTS}명을 선택해주세요.`}
+          </small>
+          <Form
+            disabled={!group || members.length < 2}
+            label="그룹 만들기"
+            onSave={(d) =>
+              openRoom((signal) => Chat.createChatRoomByIds({
+                name: d.name,
+                participantIds: members.map((m) => m.id),
+              }, undefined, signal))
+            }
+          >
+            <Field name="name" label="채팅방 이름" maxLength={100} />
+          </Form>
+        </div>
         <Feedback task={creation} />
       </fieldset>
     </>

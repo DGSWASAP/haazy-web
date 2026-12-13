@@ -311,7 +311,7 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
                   setStep(1);
                 }}
               >
-                {expired && <p role="alert">인증 시간이 만료됐어요. 다시 인증해주세요.</p>}
+                {expired && <p role="alert">이메일 인증이 더 이상 유효하지 않아요. 다시 인증해주세요.</p>}
                 <Field
                   name="email"
                   label="학교 이메일"
@@ -365,11 +365,18 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
                   validateNewPassword(d.password);
                   if (d.password !== d.confirm) throw Error("비밀번호가 서로 다릅니다.");
                   const signal = emailRequest.start();
-                  await Auth.signup({
-                    ...d,
-                    email,
-                    emailVerificationToken: proof.token,
-                  }, signal);
+                  try {
+                    await Auth.signup({
+                      ...d,
+                      email,
+                      emailVerificationToken: proof.token,
+                    }, signal);
+                  } catch (error) {
+                    if (signal.aborted) return;
+                    if (error.data?.code !== "EMAIL_VERIFICATION_REQUIRED") throw error;
+                    restartSignup(true);
+                    return;
+                  }
                   if (!signal.aborted) go("/login");
                 }}
               >

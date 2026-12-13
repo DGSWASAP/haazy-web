@@ -339,23 +339,34 @@ function Likes({ id }) {
   );
 }
 function Share({ kind, item }) {
-  const [open, set] = useState(false);
+  const [open, set] = useState(null);
   return (
     <div className="share">
-      <button onClick={() => set(!open)} aria-expanded={open}>
+      <button onClick={() => set(!open)} aria-expanded={!!open}>
         <Share2 size={15} /> 공유
       </button>
-      {open && <SharePicker kind={kind} item={item} />}
+      {open !== null && <SharePicker kind={kind} item={item} open={open} />}
     </div>
   );
 }
-function SharePicker({ kind, item }) {
-  const rooms = useData((s) => Chat.fetchConversations({ signal: s })),
+function SharePicker({ kind, item, open }) {
+  const rooms = useData((s) => Chat.fetchConversations({ signal: s }), [], { keepOnReload: true }),
     key = useRequestKey(),
     sharing = useRequestScope(),
+    reopen = useRef(false),
+    [shared, setShared] = useState(""),
     { announce } = useApp();
+  useEffect(() => {
+    if (!open) {
+      // Only cancel navigation. A sent request may still reach the room.
+      sharing.cancel();
+      reopen.current = true;
+    } else if (reopen.current) {
+      rooms.reload();
+    }
+  }, [open]);
   return (
-    <div className="inset">
+    <div className="inset" hidden={!open}>
       <Action
         fn={async () => {
           await navigator.clipboard.writeText(location.origin + location.pathname);
@@ -364,12 +375,14 @@ function SharePicker({ kind, item }) {
       >
         웹 링크 복사
       </Action>
+      {shared && <p role="status">공유했어요. <Link to={"/chats/" + shared}>대화방 보기</Link></p>}
       <Result state={rooms}>
         {(list) =>
           list.length ? (
             <Form
               label="채팅으로 공유"
               onSave={async (d) => {
+                setShared("");
                 const view = sharing.start();
                 const path = {
                   errands: ROUTES.ERRAND_DETAIL,
@@ -385,7 +398,8 @@ function SharePicker({ kind, item }) {
                   }),
                   requestId: key(d.room),
                 });
-                if (!view.aborted) go("/chats/" + d.room);
+                if (view.aborted) setShared(d.room);
+                else go("/chats/" + d.room);
               }}
             >
               <Field

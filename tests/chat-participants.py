@@ -90,11 +90,27 @@ def share_target(page, handlers):
     assert len(set(target.locator("option").all_inner_texts())) == 3
     button(page, "채팅으로 공유").click()
     assert not target.evaluate("e => e.validity.valid")
-    handlers["POST", ROOM + "/messages"] = lambda r: r.fulfill(status=503, json={})
+    pending = []
+    handlers["POST", ROOM + "/messages"] = pending.append
     target.select_option(value="5")
     with page.expect_request(BASE + ROOM + "/messages"):
         button(page, "채팅으로 공유").click()
+    first = pending.pop()
+    button(page, "공유").press("Enter")
+    button(page, "공유").press("Enter")
+    expect(target).to_be_disabled()
+    first.fulfill(status=503, json={})
+    expect(page.locator(".share [role=alert]")).to_be_visible()
     expect(target).to_have_value("5")
+    with page.expect_request(BASE + ROOM + "/messages"):
+        button(page, "채팅으로 공유").click()
+    retry = pending.pop()
+    assert retry.request.post_data_json == first.request.post_data_json
+    button(page, "공유").click()
+    retry.fulfill(json={**retry.request.post_data_json, "chatRoomId": 5, "id": 42})
+    button(page, "공유").click()
+    expect(page.locator(".share [role=status] a")).to_have_attribute("href", "/chats/5")
+    expect(page).to_have_url(BASE + "/community/1")
 
 
 run(group, direct, invitation, share_target)

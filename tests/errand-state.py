@@ -67,6 +67,7 @@ def respond(page, handlers):
     reason = field(page, "이견 사유")
     submit = button(page, "응답 보내기")
     expect(page.get_by_text(action["reason"], exact=False)).to_be_visible()
+    expect(page.get_by_text("운영자 검토 요청", exact=True)).to_be_visible()
     expect(page.locator("main time")).to_have_attribute("datetime", action["deadlineAt"])
     expect(decision).to_have_value("")
     expect(reason).to_be_hidden()
@@ -93,6 +94,20 @@ def respond(page, handlers):
     accepted.fulfill(json=workflow)
     expect(page.get_by_role("heading", name="취소됨", exact=True)).to_be_visible()
     expect(page.locator("main time")).to_have_count(0)
+
+
+def observer(page, handlers):
+    path = "/api/errands/4"
+    parties = {"requesterId": 102, "performerId": 103}
+    handlers["GET", path] = lambda r: r.fulfill(json={**DEMO[path]["json"], **parties})
+    handlers["GET", path + "/workflow"] = lambda r: r.fulfill(json={
+        **parties, "errandId": 4, "workflowStatus": "COMPLETION_PENDING",
+        "currentAction": {"id": 24, "kind": "COMPLETION", "status": "PENDING", "initiatorId": 103},
+    })
+    login(page, "/errands/4")
+    expect(page.get_by_role("heading", name="완료 확인중", exact=True)).to_be_visible()
+    expect(page.get_by_text("운영자 검토 요청", exact=True)).to_have_count(0)
+    expect(button(page, "응답 보내기")).to_have_count(0)
 
 
 def reviews(page, handlers):
@@ -138,4 +153,4 @@ def reviews(page, handlers):
 
 
 run(selection, respond)
-run(reviews, admin=True)
+run(observer, reviews, admin=True)

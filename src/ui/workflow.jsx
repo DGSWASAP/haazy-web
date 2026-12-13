@@ -19,9 +19,9 @@ import {
 export function Workflow({ item, after }) {
   const { user } = useApp(),
     owner = user.id === item.requesterId,
-    performer = user.id === item.performerId,
+    party = owner || user.id === item.performerId,
     id = item.id;
-  if (item.status !== "MATCHING" && !owner && !performer && user.grade !== "ADMIN") return null;
+  if (item.status !== "MATCHING" && !party && user.grade !== "ADMIN") return null;
   return (
     <Section title="심부름 진행">
       <div className="panel article">
@@ -31,8 +31,8 @@ export function Workflow({ item, after }) {
           ) : (
             <Apply id={id} after={after} />
           ))}
-        {(owner || performer || user.grade === "ADMIN") && (
-          <Actions id={id} after={after} />
+        {(party || user.grade === "ADMIN") && (
+          <Actions id={id} party={party} after={after} />
         )}
       </div>
     </Section>
@@ -160,7 +160,7 @@ function PendingAction({ action }) {
     </>
   );
 }
-function Actions({ id, after }) {
+function Actions({ id, party, after }) {
   const s = useData((sig) => E.getErrandWorkflow(id, undefined, sig)),
     [disagree, setDisagree] = useState(false),
     key = useRequestKey();
@@ -225,7 +225,7 @@ function Actions({ id, after }) {
                 </div>
               </Form>
             )}
-            {a?.status === "PENDING" &&
+            {party && a?.status === "PENDING" &&
               ["COMPLETION_PENDING", "CANCELLATION_PENDING"].includes(
                 w.workflowStatus,
               ) && (

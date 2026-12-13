@@ -16,8 +16,18 @@ import {
   useTask,
   Extras,
 } from "./common";
+
+const changedWorkflow = new Set([
+  "ERRAND_STATE_CONFLICT",
+  "ERRAND_REVIEW_REQUIRED",
+  "ERRAND_ACTION_NOT_FOUND",
+  "ERRAND_APPLICATION_NOT_FOUND",
+  "ERRAND_NO_MATCH_CANDIDATE",
+]);
+
 export function Workflow({ item, after }) {
   const [updating, setUpdating] = useState(false);
+  const [conflict, setConflict] = useState("");
   const { user } = useApp(),
     owner = user.id === item.requesterId,
     party = owner || user.id === item.performerId,
@@ -25,18 +35,21 @@ export function Workflow({ item, after }) {
   if (item.status !== "MATCHING" && !party && user.grade !== "ADMIN") return null;
   // Completion, cancellation, selection and review all change the same errand.
   async function update(request) {
-    if (updating) return;
+    if (updating || conflict) return;
     setUpdating(true);
     try {
       await request();
       after();
+    } catch (error) {
+      if (!changedWorkflow.has(error.data?.code)) throw error;
+      setConflict(error.message || "심부름의 최신 상태를 확인해주세요.");
     } finally {
       setUpdating(false);
     }
   }
   return (
     <Section title="심부름 진행">
-      <fieldset className="panel article" disabled={updating} aria-busy={updating}>
+      <fieldset className="panel article" disabled={updating || !!conflict} aria-busy={updating}>
         {item.status === "MATCHING" &&
           (owner ? (
             <Applicants id={id} update={update} after={after} />
@@ -47,6 +60,12 @@ export function Workflow({ item, after }) {
           <Actions id={id} party={party} update={update} />
         )}
       </fieldset>
+      {conflict && (
+        <div role="alert" className="actions">
+          {conflict}
+          <button onClick={after}>최신 상태 확인</button>
+        </div>
+      )}
     </Section>
   );
 }

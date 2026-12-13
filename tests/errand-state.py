@@ -105,6 +105,35 @@ def respond(page, handlers):
     expect(page.locator("main time")).to_have_count(0)
 
 
+def changed_while_responding(page, handlers):
+    path = "/api/errands/4"
+    workflow = {
+        "errandId": 4, "workflowStatus": "COMPLETION_PENDING",
+        "currentAction": {"id": 21, "kind": "COMPLETION", "status": "PENDING"},
+        "permissions": {"canRespond": True},
+    }
+    handlers["GET", path + "/workflow"] = lambda r: r.fulfill(json=workflow)
+    submissions = []
+
+    def in_review(route):
+        submissions.append(1)
+        workflow.update(workflowStatus="UNDER_REVIEW", permissions={"canSubmitOpinion": True})
+        workflow["currentAction"]["status"] = "ESCALATED"
+        route.fulfill(status=409, json={"code": "ERRAND_REVIEW_REQUIRED", "message": "검토 중입니다."})
+
+    handlers["POST", path + "/actions/21/respond"] = in_review
+    handlers["GET", path + "/actions/21/opinions"] = lambda r: r.fulfill(json=page_data([]))
+    login(page, "/errands/4")
+    page.get_by_role("combobox", name="결정").select_option("AGREE")
+    button(page, "응답 보내기").click()
+    expect(page.get_by_role("alert")).to_contain_text("검토 중입니다.")
+    expect(button(page, "응답 보내기")).to_be_disabled()
+    button(page, "최신 상태 확인").press("Enter")
+    expect(button(page, "의견 제출")).to_be_enabled()
+    expect(button(page, "응답 보내기")).to_have_count(0)
+    assert len(submissions) == 1
+
+
 def observer(page, handlers):
     path = "/api/errands/4"
     parties = {"requesterId": 102, "performerId": 103}
@@ -161,5 +190,5 @@ def reviews(page, handlers):
     assert sent == [{"decision": "CANCEL", "reason": "합성 판정"}]
 
 
-run(selection, respond)
+run(selection, respond, changed_while_responding)
 run(observer, reviews, admin=True)

@@ -83,8 +83,11 @@ def local_filters(page, handlers):
     expect(retry).to_be_visible()
     del handlers["GET", photo]
     retry.press("Enter")
-    expect(page.locator(".gallery img")).to_have_count(2)
-    page.wait_for_function("Array.from(document.querySelectorAll('.gallery img')).every(img => img.naturalWidth)")
+    images = page.locator(".gallery img")
+    expect(images).to_have_count(2)
+    for image in images.all():
+        expect(image).to_have_js_property("complete", True)
+        assert image.evaluate("img => img.naturalWidth") > 0
     assert requests.count(photo) == 3 and requests.count(other) == 1
     page.locator("main a.back").click()
     expect(page.locator(".pager span")).to_have_text("2페이지")

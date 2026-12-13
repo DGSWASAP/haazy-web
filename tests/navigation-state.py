@@ -124,7 +124,8 @@ def home_search_carousel(page, handlers):
     if page.viewport_size["width"] < 701:
         page.emulate_media(reduced_motion="reduce")
         next_card.press("Enter")
-        page.wait_for_function("document.querySelector('.showcase').scrollLeft > 5")
+        expect(track).not_to_have_js_property("scrollLeft", 0)
+        assert track.evaluate("el => el.scrollLeft") > 5
     else:
         expect(next_card).to_have_count(0)
 

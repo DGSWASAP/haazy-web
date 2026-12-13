@@ -526,11 +526,14 @@ function reportPartyLabel(userId, nickname) {
   return nickname ? `${nickname} (회원 ID ${userId})` : `회원 ID ${userId}`;
 }
 
-function AdminReportParties({ reporterId, targetAuthorId }) {
+function AdminReportParties({ item }) {
+  const { reporterId, targetAuthorId, reporterNickname, targetAuthorNickname } = item;
+  const loadReporter = reporterNickname === undefined && reporterId;
+  const loadTarget = targetAuthorNickname === undefined && targetAuthorId;
   const [nicknames, setNicknames] = useState({});
   useEffect(() => {
     const controller = new AbortController();
-    for (const userId of new Set([reporterId, targetAuthorId].filter(Boolean))) {
+    for (const userId of new Set([loadReporter, loadTarget].filter(Boolean))) {
       Me.getPublicProfile(userId, { size: 1 }, undefined, controller.signal)
         .then(({ nickname }) => {
           if (!controller.signal.aborted) {
@@ -540,13 +543,13 @@ function AdminReportParties({ reporterId, targetAuthorId }) {
         .catch(() => {}); // The report remains available with the saved ID.
     }
     return () => controller.abort();
-  }, [reporterId, targetAuthorId]);
+  }, [loadReporter, loadTarget]);
   return (
     <dl className="admin-report-identities">
       <dt>신고자</dt>
-      <dd>{reportPartyLabel(reporterId, nicknames[reporterId])}</dd>
+      <dd>{reportPartyLabel(reporterId, loadReporter ? nicknames[reporterId] : reporterNickname)}</dd>
       <dt>신고 대상</dt>
-      <dd>{reportPartyLabel(targetAuthorId, nicknames[targetAuthorId])}</dd>
+      <dd>{reportPartyLabel(targetAuthorId, loadTarget ? nicknames[targetAuthorId] : targetAuthorNickname)}</dd>
     </dl>
   );
 }
@@ -629,8 +632,8 @@ function Tickets({ kind, id, admin = false }) {
             meta={
               report && admin ? (
                 <span className="admin-report-identities">
-                  <span>신고자: {reportPartyLabel(x.reporterId)}</span>
-                  <span>신고 대상: {reportPartyLabel(x.targetAuthorId)}</span>
+                  <span>신고자: {reportPartyLabel(x.reporterId, x.reporterNickname)}</span>
+                  <span>신고 대상: {reportPartyLabel(x.targetAuthorId, x.targetAuthorNickname)}</span>
                   <span>{date(x.createdAt)}</span>
                 </span>
               ) : (
@@ -682,13 +685,7 @@ function TicketDetail({ id, report, admin, base }) {
               }
             </span>
             <h2>{x.title || Safety.REPORT_TARGETS[x.targetType]}</h2>
-            {admin && report && (
-              <AdminReportParties
-                key={x.id}
-                reporterId={x.reporterId}
-                targetAuthorId={x.targetAuthorId}
-              />
-            )}
+            {admin && report && <AdminReportParties key={x.id} item={x} />}
             <p className="prose">{x.content || x.reason}</p>
             {x.answer && <p className="prose">답변 · {x.answer}</p>}
             {admin && x.target && (

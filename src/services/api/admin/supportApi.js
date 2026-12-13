@@ -14,6 +14,12 @@ function optionalUserId(value) {
     return null;
   }
 }
+function partyNickname(userId, profile) {
+  // Older responses omit profiles. An explicit null means no profile is available.
+  if (profile === undefined) return undefined;
+  return userId && optionalUserId(profile?.id) === userId && text(profile.nickname)
+    ? profile.nickname.trim() : null;
+}
 function invalid() {
   throw new Error("신고·문의 정보를 확인해주세요.");
 }
@@ -38,11 +44,15 @@ function report(value) {
     (value.resolutionNote != null && !text(value.resolutionNote))
   )
     invalid();
+  const reporterId = optionalUserId(value.reporterId);
+  const targetAuthorId = optionalUserId(value.targetAuthorId);
   return {
     ...item,
     targetId: positiveId(item.targetId),
-    reporterId: optionalUserId(value.reporterId),
-    targetAuthorId: optionalUserId(value.targetAuthorId),
+    reporterId,
+    targetAuthorId,
+    reporterNickname: partyNickname(reporterId, value.reporter),
+    targetAuthorNickname: partyNickname(targetAuthorId, value.targetAuthor),
     processedBy: value.processedBy,
     resolutionNote: value.resolutionNote ?? "",
   };

@@ -95,11 +95,14 @@ export async function listLostItems(token, signal) {
     if (signal?.aborted) throw new Error("분실물 목록 조회가 취소되었습니다.");
     const batch = await request("/lost/items", token, { query: { page, size }, signal });
     if (!Array.isArray(batch)) throw new Error("분실물 목록 응답이 올바르지 않습니다.");
+    const before = items.size;
     for (const raw of batch) {
       const item = normalizeItem(raw);
       items.set(item.id, item);
     }
     if (batch.length < size) return [...items.values()];
+    if (items.size === before)
+      throw new Error("분실물 목록이 반복돼요. 잠시 후 다시 시도해주세요.");
   }
 }
 export async function getLostItem(id, token, signal) {

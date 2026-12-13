@@ -114,4 +114,24 @@ def partial_failure(page, handlers):
     expect(page.locator("main [role=alert]")).to_have_count(0)
 
 
-run(pages, local_filters, partial_failure)
+def repeated_lost_page(page, handlers):
+    calls = []
+    rows = [{**ITEM, "id": i + 1, "photos": []} for i in range(100)]
+
+    def read(route):
+        n = int(parse_qs(urlsplit(route.request.url).query)["page"][0])
+        calls.append(n)
+        # End the fixture even if the client fails to stop on the repeated batch.
+        route.fulfill(json=rows if n < 2 else [])
+
+    handlers["GET", LOST] = read
+    login(page, "/lost")
+    expect(page.locator("main [role=alert]")).to_contain_text("분실물 목록")
+    assert calls == [0, 1]
+    rows.pop()
+    button(page, "다시 시도").press("Enter")
+    expect(page.locator(".foundcard")).to_have_count(99)
+    assert calls == [0, 1, 0]
+
+
+run(pages, local_filters, partial_failure, repeated_lost_page)

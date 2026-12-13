@@ -218,4 +218,27 @@ def reveal_latest(page, handlers):
     assert reads == [26, 26]
 
 
-run(send_text, attach_and_resize, replace_photo, room_retry, reveal_latest, confirmed_send)
+def chat_search(page, handlers):
+    rooms = "/api/chat/rooms/my/page"
+    sample = DEMO[rooms + "?page=0&size=20"]["json"]
+    current = {**sample["content"][0], "name": "Haazy 프로젝트"}
+    handlers["GET", rooms] = lambda r: r.fulfill(json={**sample, "content": [current]})
+    handlers["PUT", ROOM + "/read"] = lambda r: r.fulfill(status=204)
+    texts = ["Haazy UI 작업", "회의 준비", "행사 자료\nhaazyrn:///features/home/Home?postId=6"]
+    messages = [{**m, "kind": "TEXT", "content": text} for m, text in zip(DEMO[MESSAGES]["json"], texts)]
+    handlers["GET", MESSAGES] = lambda r: r.fulfill(json=messages)
+    login(page, "/chats")
+    field(page, "검색").fill("  haaZY ")
+    page.locator(".roomrow").click()
+    query = field(page, "대화 내용 검색")
+    query.fill(" haazy ui  ")
+    expect(page.locator(".bubble")).to_have_text(["Haazy UI 작업"])
+    query.fill(" ")
+    expect(page.locator(".bubble")).to_have_count(3)
+    query.fill("postId")
+    expect(page.locator(".messages")).to_contain_text("검색 결과가 없어요.")
+    query.fill("  자료 ")
+    expect(page.locator(".bubble a")).to_have_attribute("href", "/community/6")
+
+
+run(send_text, attach_and_resize, replace_photo, room_retry, reveal_latest, confirmed_send, chat_search)

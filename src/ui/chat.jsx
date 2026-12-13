@@ -81,6 +81,8 @@ function Rooms({ active, view: { page, q }, update }) {
     { keepOnReload: true },
   );
   const [list, turn] = useBoardPaging(page, state.data?.page !== page, update);
+  const term = q.trim().toLowerCase();
+  const rooms = state.data?.content.filter((x) => x.name.toLowerCase().includes(term)) ?? [];
   const reload = useRef(state.reload);
   reload.current = state.reload;
   const ids = state.data?.content?.map((r) => r.id).sort().join(",") || "";
@@ -124,9 +126,7 @@ function Rooms({ active, view: { page, q }, update }) {
         <Result state={state}>
           {(r) => (
             <>
-              {r.content
-                .filter((x) => x.name.includes(q))
-                .map((x) => (
+              {rooms.map((x) => (
                   <Link
                     key={x.id}
                     className="roomrow"
@@ -149,8 +149,8 @@ function Rooms({ active, view: { page, q }, update }) {
                     )}
                   </Link>
                 ))}
-              {!r.content.some((x) => x.name.includes(q)) && (
-                <Empty>{q ? "검색 결과가 없어요." : "참여 중인 대화방이 없어요."}</Empty>
+              {!rooms.length && (
+                <Empty>{term ? "검색 결과가 없어요." : "참여 중인 대화방이 없어요."}</Empty>
               )}
               <Pager page={page} set={turn} more={r.hasNext} />
             </>
@@ -420,6 +420,10 @@ function Room({ id }) {
     [unseen, setUnseen] = useState(false);
   const unavailable = roomUnavailable(room.error) || roomUnavailable(err);
   const canSend = ready && !unavailable;
+  const term = q.trim().toLowerCase();
+  const results = term ? messages.filter((m) =>
+    (readSharedPost(m.text)?.title ?? m.text).toLowerCase().includes(term),
+  ) : messages;
   const { latest, receipt } = useVisibleRead(id, messages, q, room.data?.lastReadMessageId);
   function toLatest() {
     if (!scroller.current) return;
@@ -435,7 +439,7 @@ function Room({ id }) {
   }
   useLayoutEffect(() => {
     // Clearing a filter can add rows below the old end of the list.
-    if (!q && follow.current) toLatest();
+    if (!q.trim() && follow.current) toLatest();
   }, [q]);
   useEffect(() => {
     const view = window.visualViewport;
@@ -615,14 +619,12 @@ function Room({ id }) {
         }}>
           <div className="messageflow" ref={flow}>
           {!ready && !err && !unavailable && <p>대화를 불러오는 중…</p>}
-          {ready && !messages.some((m) => m.text.includes(q)) && (
+          {ready && !results.length && (
             <Empty>
-              {q ? "검색 결과가 없어요." : "첫 메시지를 보내보세요."}
+              {term ? "검색 결과가 없어요." : "첫 메시지를 보내보세요."}
             </Empty>
           )}
-          {messages
-            .filter((m) => m.text.includes(q))
-            .map((m) => {
+          {results.map((m) => {
               const own = m.senderId === String(user.id);
               const shared = readSharedPost(m.text);
               const dest =

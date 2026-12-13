@@ -244,7 +244,21 @@ def chat_search(page, handlers):
     query.fill("postId")
     expect(page.locator(".messages")).to_contain_text("검색 결과가 없어요.")
     query.fill("  자료 ")
-    expect(page.locator(".bubble a")).to_have_attribute("href", "/community/6")
+    shared = page.locator(".bubble a")
+    expect(shared).to_have_attribute("href", "/community/6")
+    for browser_back in [False, True]:
+        shared.press("Enter")
+        expect(page).to_have_url(BASE + "/community/6")
+        back = page.locator("main a.back")
+        expect(back).to_be_visible()
+        if browser_back:
+            page.go_back()
+        else:
+            back.press("Enter")
+        expect(page).to_have_url(BASE + "/chats/5")
+        expect(query).to_have_value("  자료 ")
+        expect(page.locator(".bubble")).to_have_count(1)
+        assert "자료" not in page.evaluate("JSON.stringify(history.state)")
 
 
 run(send_text, attach_and_resize, replace_photo, room_retry, reveal_latest, confirmed_send, chat_search)

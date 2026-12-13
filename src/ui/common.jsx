@@ -40,6 +40,7 @@ export function go(path, replace = false, fromLink = false) {
   const fromInbox = !replace && location.pathname === "/inbox" && /^\/(?:notices|errands|chats)\/\d+$/.test(path);
   const fromList = fromLink && !replace && (
     (board && [board, "/", "/explore"].includes(location.pathname)) ||
+    (board && board !== "/notices" && /^\/chats\/\d+$/.test(location.pathname)) ||
     (board === "/community" && location.pathname === "/me/posts") ||
     (board === "/errands" && /^\/(?:me\/errands|members\/\d+|admin\/reviews)$/.test(location.pathname)) ||
     detailList === location.pathname
@@ -132,13 +133,13 @@ export function useData(load, deps = [], { keepOnReload = false, keepOnError = k
 }
 // History carries only an opaque id. Search text and pagination stay in this login's memory.
 const viewsByLogin = new WeakMap();
-export function useBoardView(defaults) {
+export function useBoardView(defaults, slot = "listView") {
   const cache = useSyncExternalStore(watchListSession, currentListCache);
-  const [view, setView] = useState(() => viewsByLogin.get(cache)?.get(history.state?.listView) ?? defaults);
+  const [view, setView] = useState(() => viewsByLogin.get(cache)?.get(history.state?.[slot]) ?? defaults);
   function update(patch) {
     const next = { ...view, ...patch };
-    const id = history.state?.listView ?? crypto.randomUUID();
-    if (!history.state?.listView) history.replaceState({ ...history.state, listView: id }, "");
+    const id = history.state?.[slot] ?? crypto.randomUUID();
+    if (!history.state?.[slot]) history.replaceState({ ...history.state, [slot]: id }, "");
     let views = viewsByLogin.get(cache);
     if (!views) viewsByLogin.set(cache, views = new Map());
     views.delete(id);

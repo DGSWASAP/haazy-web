@@ -433,10 +433,13 @@ function MessageArrival({ messages, ready, userId }) {
 }
 
 function Room({ id }) {
+  // The desktop room list and the message search can share a history entry.
+  const [{ q }, saveFilter] = useBoardView({ q: "" }, "messageFilter");
+  const search = (q) => saveFilter({ q });
+  const activeQuery = useRef(null);
   const room = useData((s) => Chat.getChatRoom(id, undefined, s)),
     { user } = useApp(),
     [messages, set] = useState([]),
-    [q, search] = useState(""),
     [draft, write] = useState(""),
     [photo, setPhoto] = useState(null),
     [err, fail] = useState(null),
@@ -471,8 +474,10 @@ function Room({ id }) {
     scroller.current?.focus({ preventScroll: true });
   }
   useLayoutEffect(() => {
+    activeQuery.current = q;
     // Clearing a filter can add rows below the old end of the list.
     if (!q.trim() && follow.current) toLatest();
+    return () => { activeQuery.current = null; };
   }, [q]);
   useEffect(() => {
     const view = window.visualViewport;
@@ -607,8 +612,8 @@ function Room({ id }) {
       textRequestId.current = uuid();
       write("");
     }
-    // Clear the filter that hid this send, but keep a newer search made in flight.
-    search((current) => current === q ? "" : current);
+    // A late send must not write into another page or clear a newer search.
+    if (q && activeQuery.current === q) search("");
     follow.current = true;
     applyConfirmed(message);
   }

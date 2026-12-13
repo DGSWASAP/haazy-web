@@ -134,8 +134,17 @@ def room_retry(page, handlers):
 
 def reveal_latest(page, handlers):
     messages = [{"id": i, "chatRoomId": 5, "content": f"이전 대화 {i}"} for i in range(1, 26)]
+    reads = []
+
+    def mark(route):
+        reads.append(route.request.post_data_json["lastReadMessageId"])
+        if len(reads) == 1:
+            return route.fulfill(status=503, json={})
+        route.fulfill(status=204)
+
+    handlers["GET", ROOM] = lambda r: r.fulfill(json={**DEMO[ROOM]["json"], "lastReadMessageId": 25})
     handlers["GET", MESSAGES] = lambda r: r.fulfill(json=messages)
-    handlers["PUT", ROOM + "/read"] = lambda r: r.fulfill(status=204)
+    handlers["PUT", ROOM + "/read"] = mark
     login(page, "/chats/5")
     expect(page.locator(".statuspill")).to_have_text("실시간 연결")
     query = field(page, "대화 내용 검색")
@@ -148,10 +157,18 @@ def reveal_latest(page, handlers):
     jump = button(page, "새 메시지 보기 ↓")
     expect(jump).to_be_visible()
     expect(query).to_have_value("이전 대화")
+    assert not reads
     jump.press("Enter")
     expect(box).to_be_focused()
     expect(query).to_have_value("")
     expect(page.get_by_text("지금 도착", exact=True)).to_be_in_viewport()
+    retry = button(page, "읽음 다시 시도")
+    expect(retry).to_be_visible()
+    assert reads == [26]
+    with page.expect_response(BASE + ROOM + "/read"):
+        retry.click()
+    expect(retry).to_have_count(0)
+    assert reads == [26, 26]
 
 
 run(send_text, attach_and_resize, replace_photo, room_retry, reveal_latest)

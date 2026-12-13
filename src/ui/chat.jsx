@@ -352,6 +352,29 @@ function Invite({ id }) {
     </Section>
   );
 }
+function useVisibleRead(id, messages, query, known) {
+  const latest = useRef(null);
+  const [viewed, setViewed] = useState("0");
+  useEffect(() => {
+    const end = messages.at(-1)?.id;
+    if (!latest.current || !end || !known || document.hidden || typeof IntersectionObserver !== "function" ||
+        Chat.compareChatIds(end, known) <= 0 || Chat.compareChatIds(end, viewed) <= 0) return;
+    // A poll can finish while the user is reading older messages or filtering the list.
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.target === latest.current && !document.hidden && entry.isIntersecting && entry.intersectionRect.height > 0) {
+        observer.disconnect();
+        setViewed(end);
+      }
+    });
+    observer.observe(latest.current);
+    return () => observer.disconnect();
+  }, [messages, query, known, viewed]);
+  const receipt = useData(
+    (signal) => viewed !== "0" && Chat.markChatRead(id, viewed, signal),
+    [id, viewed],
+  );
+  return { latest, receipt };
+}
 function Room({ id }) {
   const room = useData((s) => Chat.getChatRoom(id, undefined, s)),
     { user } = useApp(),
@@ -370,6 +393,7 @@ function Room({ id }) {
     follow = useRef(true),
     composing = useRef(false),
     [unseen, setUnseen] = useState(false);
+  const { latest, receipt } = useVisibleRead(id, messages, q, room.data?.lastReadMessageId);
   function toLatest() {
     if (!scroller.current) return;
     follow.current = true;
@@ -415,7 +439,6 @@ function Room({ id }) {
     const c = new AbortController();
     let reading = false,
       again = false,
-      read = "0",
       live;
     async function refresh() {
       if (c.signal.aborted) return;
@@ -433,11 +456,6 @@ function Room({ id }) {
         set(list);
         setReady(true);
         fail("");
-        const end = list.at(-1)?.id;
-        if (end && Chat.compareChatIds(end, read) > 0 && !document.hidden) {
-          await Chat.markChatRead(id, end, c.signal);
-          read = end;
-        }
       } catch (e) {
         if (!c.signal.aborted) fail(e.message);
       } finally {
@@ -525,6 +543,11 @@ function Room({ id }) {
             {err} <button onClick={() => reload.current()}>다시 확인</button>
           </div>
         )}
+        {receipt.error && (
+          <div className="chatnotice" role="alert">
+            읽음 표시를 저장하지 못했어요. <button onClick={receipt.reload}>읽음 다시 시도</button>
+          </div>
+        )}
         <div className="messages" ref={scroller} aria-label="대화 내용" tabIndex={0} onScroll={({currentTarget: el}) => {
           follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
           if (follow.current) setUnseen(false);
@@ -554,7 +577,7 @@ function Room({ id }) {
                   <small>
                     {m.senderNickname || "발신자 정보 없음"}
                   </small>
-                  <div className="bubble">
+                  <div className="bubble" ref={m.id === lastId ? latest : null}>
                     {m.photo && !m.photo.deletedAt ? (
                       <SecureImage
                         key={m.id + ":" + m.revision}

@@ -153,6 +153,9 @@ def reviews(page, handlers):
     cases = [{"title": "검토 " + str(i), "errandId": i, "actionId": 100 + i,
               "requesterId": first_id, "performerId": first_id - 1,
               "cause": "TIMEOUT", "kind": "COMPLETION"} for i in range(1, 21)]
+    me = DEMO["/api/users/me"]["json"]["id"]
+    cases[1]["requesterId"] = me
+    cases[2]["performerId"] = str(me)
     handlers["GET", REVIEWS] = lambda r: r.fulfill(json=page_data(cases))
     reads, sent = [], []
 
@@ -172,6 +175,8 @@ def reviews(page, handlers):
         route.fulfill(json={"errandId": 1, "currentAction": {"id": 101}, "workflowStatus": "CANCELLED"})
 
     handlers["GET", "/api/errands/1/actions/101/opinions"] = opinions
+    for i in [2, 3]:
+        handlers["GET", f"/api/errands/{i}/actions/{100+i}/opinions"] = opinions
     handlers["POST", REVIEWS + "/101/resolve"] = resolve
     login(page, "/admin/reviews")
     items = page.locator("main details summary")
@@ -198,6 +203,12 @@ def reviews(page, handlers):
     assert all(s in confirmations[0] for s in ("검토 1", "완료 요청", "‘취소’ 판정"))
     expect(items).to_have_count(19)
     assert sent == [{"decision": "CANCEL", "reason": "합성 판정"}]
+    for i in [0, 1]:
+        case = page.locator("main .article").nth(i)
+        expect(case).to_contain_text("다른 운영자가 판정")
+        case.locator("summary").click()
+        expect(case.get_by_text("첫 의견", exact=True)).to_be_visible()
+        expect(button(case, "판정 확정")).to_have_count(0)
 
 
 run(selection, respond, changed_while_responding)

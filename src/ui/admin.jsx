@@ -40,18 +40,24 @@ export function AdminPages({ parts: [_, kind, id] }) {
   return <p>관리 메뉴를 확인해주세요.</p>;
 }
 function ReviewItem({ item, reload }) {
+  const { user } = useApp();
   const [requested, request] = useState(false);
+  const party = [item.requesterId, item.performerId].some((id) => id != null && String(id) === String(user.id));
   const kind = item.kind === "COMPLETION" ? "완료 요청" : "취소 요청";
   return (
     <div className="article">
       <Link to={"/errands/" + item.errandId}>{item.title}</Link>
       <p>{kind} · {item.cause === "TIMEOUT" ? "응답 기한 경과" : "이견 접수"}</p>
+      {party && <p>직접 참여한 심부름은 다른 운영자가 판정해야 해요.</p>}
       <details className="extra" onToggle={(e) => { if (e.currentTarget.open) request(true); }}>
-        <summary>의견 확인 및 판정<span className="sr"> · {item.title} · {kind}</span></summary>
+        <summary>
+          {party ? "의견 확인" : "의견 확인 및 판정"}
+          <span className="sr"> · {item.title} · {kind}</span>
+        </summary>
         {requested && (
           <div>
             <Opinions id={item.errandId} action={item.actionId} parties={item}>
-              <Form
+              {!party && <Form
                 label="판정 확정"
                 onSave={async (d) => {
                   const decision = d.decision === "COMPLETE" ? "완료" : "취소";
@@ -70,7 +76,7 @@ function ReviewItem({ item, reload }) {
                   ]}
                 />
                 <Field name="reason" label="판정 사유" type="textarea" maxLength={2000} />
-              </Form>
+              </Form>}
             </Opinions>
           </div>
         )}

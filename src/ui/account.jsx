@@ -647,6 +647,7 @@ function Tickets({ kind, id, admin = false }) {
   );
 }
 function TicketDetail({ id, report, admin, base }) {
+  const [selectedStatus, setSelectedStatus] = useState(null);
   const s = useData((sig) =>
     (admin
       ? report
@@ -696,6 +697,7 @@ function TicketDetail({ id, report, admin, base }) {
                   await (
                     report ? Support.processReport : Support.processInquiry
                   )(Number(id), d);
+                  setSelectedStatus(null);
                   s.reload();
                 }}
               >
@@ -703,6 +705,7 @@ function TicketDetail({ id, report, admin, base }) {
                   label="처리 상태"
                   name="status"
                   value={x.status === "PENDING" ? "" : x.status}
+                  onChange={(event) => setSelectedStatus(event.target.value)}
                   options={
                     report
                       ? [
@@ -718,8 +721,12 @@ function TicketDetail({ id, report, admin, base }) {
                   name={report ? "resolutionNote" : "answer"}
                   type="textarea"
                   maxLength={report ? 1000 : 5000}
+                  optional={report || (selectedStatus ?? x.status) !== "ANSWERED"}
                   value={report ? x.resolutionNote : x.answer}
                 />
+                <small>
+                  {report ? "처리 메모는 선택 사항이에요." : "답변 완료로 처리할 때만 답변이 필요해요."}
+                </small>
               </Form>
             )}
           </>

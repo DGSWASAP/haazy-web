@@ -7,7 +7,8 @@ from isolated_web import BASE, button, field, login, run
 def ticket_status(page, handlers):
     login(page, "/admin")
     expect(page.locator("main h1")).to_have_text("운영 관리")
-    for kind, status in [("inquiries", "CLOSED"), ("reports", "DISMISSED"), ("reports", "PENDING")]:
+    for kind, status in [("inquiries", "OPEN"), ("inquiries", "CLOSED"),
+                         ("reports", "DISMISSED"), ("reports", "PENDING")]:
         path = "/api/admin/" + kind + "/1"
         submitted = []
         if kind == "reports":
@@ -25,7 +26,19 @@ def ticket_status(page, handlers):
         handlers["PATCH", path] = save
         page.goto(BASE + "/admin/" + kind + "/1")
         select = page.get_by_role("combobox", name="처리 상태", exact=True)
-        page.locator("textarea").fill("메모 수정")
+        message = page.locator("textarea")
+        if kind == "inquiries":
+            select.select_option("ANSWERED")
+            button(page, "처리 결과 저장").press("Enter")
+            assert not submitted and not message.evaluate("e => e.validity.valid")
+            message.fill("     ")
+            button(page, "처리 결과 저장").click()
+            expect(page.locator("main [role=alert]")).to_contain_text("답변")
+            assert not submitted
+            message.fill("")
+            select.select_option(status)
+        elif status == "DISMISSED":
+            message.fill("메모 수정")
         if status == "PENDING":
             expect(select).to_have_value("")
             button(page, "처리 결과 저장").click()
@@ -35,6 +48,8 @@ def ticket_status(page, handlers):
             button(page, "처리 결과 저장").click()
         assert len(submitted) == 1
         assert submitted[0]["status"] == ("RESOLVED" if status == "PENDING" else status)
+        if status != "DISMISSED":
+            assert submitted[0]["resolutionNote" if kind == "reports" else "answer"] == ""
 
 
 def member_selection(page, handlers):

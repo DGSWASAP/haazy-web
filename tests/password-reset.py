@@ -113,6 +113,20 @@ def scenario(browser, width):
     expect(address).to_have_value("")
     expect(code).to_have_count(0)
 
+    # Correct a typo without leaving recovery. Keep the cooldown and clear the old code.
+    address.fill(unknown)
+    post(send, "send", {"email": unknown}).fulfill(status=202, body="")
+    expect(page.get_by_text(unknown, exact=False)).to_be_visible()
+    code.fill(CODE)
+    password.fill(PASSWORD)
+    page.get_by_role("button", name="이메일 다시 입력").press("Enter")
+    expect(address).to_be_focused()
+    expect(address).to_have_value(unknown)
+    expect(password).to_have_count(0)
+    expect(code).to_have_count(0)
+    expect(send).to_be_disabled()
+    page.clock.fast_forward(60000)
+    expect(send).to_be_enabled()
     address.fill(EMAIL.upper())
     for http_status in [503, 429]:
         post(send, "send", {"email": EMAIL}).fulfill(status=http_status, json={"message": "private fixture detail"})
@@ -122,6 +136,7 @@ def scenario(browser, width):
     expect(alert).to_contain_text("연결 상태")
     post(send, "send", {"email": EMAIL}).fulfill(status=202, body="")
     expect(status).to_have_text(NOTICE)
+    expect(page.get_by_text(EMAIL, exact=False)).to_be_visible()
     expect(code).to_have_value("")
     expect(password).to_have_value("")
     expect(resend).to_be_disabled()

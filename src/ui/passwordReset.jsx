@@ -15,6 +15,7 @@ function resetError(error, confirming) {
 
 export function PasswordReset() {
   const [email, setEmail] = useState("");
+  const [draftEmail, setDraftEmail] = useState("");
   const [resent, setResent] = useState(false);
   const [complete, setComplete] = useState(false);
   const [retryAt, setRetryAt] = useState(0);
@@ -28,6 +29,7 @@ export function PasswordReset() {
       request.current?.abort();
       form.current?.reset();
       setEmail("");
+      setDraftEmail("");
       setResent(false);
       setComplete(false);
       setRetryAt(0);
@@ -92,6 +94,7 @@ export function PasswordReset() {
           setResent(true);
         }
         setEmail(address);
+        setDraftEmail("");
         setSeconds(60);
         setRetryAt(Date.now() + 60000);
       }
@@ -108,6 +111,13 @@ export function PasswordReset() {
         <fieldset disabled={task.busy}>
           {email ? <>
             <p role="status">{resent ? "재전송을 요청했습니다." : "코드를 요청했습니다."} 가입된 학교 이메일이면 재설정 코드를 보냅니다. 가장 최근 코드의 유효 시간은 발급 후 10분입니다.</p>
+            <p>요청한 이메일 · {email}</p>
+            <button type="button" onClick={() => {
+              setDraftEmail(email);
+              setEmail("");
+              setResent(false);
+              task.setError("");
+            }}>이메일 다시 입력</button>
             <Field name="code" label="재설정 코드" autoComplete="one-time-code" autoCapitalize="none"
               spellCheck={false} placeholder="메일의 32자리 코드" />
             <button type="button" disabled={seconds > 0} onClick={() => submit("resend")}>
@@ -120,11 +130,11 @@ export function PasswordReset() {
           </> : <>
             <p>학교 이메일로 비밀번호 재설정 코드를 요청하세요.</p>
             <Field name="email" label="학교 이메일" type="email" autoComplete="email"
-              maxLength={254} placeholder="name@dgsw.hs.kr" />
+              value={draftEmail} autoFocus={Boolean(draftEmail)} maxLength={254} placeholder="name@dgsw.hs.kr" />
           </>}
           <Feedback task={task} />
-          <button className="primary" type="submit">
-            {task.busy ? "처리 중…" : email ? "비밀번호 변경" : "재설정 코드 요청"}
+          <button className="primary" type="submit" disabled={!email && seconds > 0}>
+            {task.busy ? "처리 중…" : email ? "비밀번호 변경" : seconds ? `재설정 코드 요청 (${seconds}초)` : "재설정 코드 요청"}
           </button>
         </fieldset>
       </form>

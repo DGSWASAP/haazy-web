@@ -25,8 +25,7 @@ const changedWorkflow = new Set([
   "ERRAND_NO_MATCH_CANDIDATE",
 ]);
 
-export function Workflow({ item, after }) {
-  const [updating, setUpdating] = useState(false);
+export function Workflow({ item, after, updating, setUpdating }) {
   const [conflict, setConflict] = useState("");
   const { user } = useApp(),
     owner = user.id === item.requesterId,

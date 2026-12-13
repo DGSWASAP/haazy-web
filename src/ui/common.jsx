@@ -315,6 +315,27 @@ export function Action({ children, fn, ask, kind = "", disabled = false, pending
     </span>
   );
 }
+// Editing, deleting and completing all depend on the same version of the record.
+export function RecordActions({ task, editTo, remove, complete, ask = "이 글을 삭제할까요?", disabled }) {
+  const locked = disabled || task.busy;
+  return (
+    <>
+      {locked ? <button type="button" disabled>수정</button> : (
+        <Link className="button" to={editTo}>수정</Link>
+      )}
+      <button type="button" disabled={locked} onClick={() => {
+        if (window.confirm(ask)) task.run(remove);
+      }}>삭제</button>
+      {complete && (
+        <button type="button" disabled={locked} onClick={() => {
+          if (window.confirm("이 물건을 완료 처리할까요?")) task.run(complete);
+        }}>완료 처리</button>
+      )}
+      {task.busy && <small role="status">처리 중…</small>}
+      <Feedback task={task} />
+    </>
+  );
+}
 export function Field({
   name,
   label,

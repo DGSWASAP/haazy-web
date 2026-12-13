@@ -144,4 +144,31 @@ def repeated_lost_page(page, handlers):
     assert calls == [0, 1, 0]
 
 
-run(pages, local_filters, partial_failure, repeated_lost_page)
+def lost_actions(page, handlers):
+    path = LOST + "/3"
+    pending = []
+    handlers["DELETE", path] = handlers["PATCH", path + "/complete"] = pending.append
+    login(page, "/lost/3")
+    page.on("dialog", lambda d: d.accept())
+    remove = button(page, "삭제")
+    complete = button(page, "완료 처리")
+    edit = page.get_by_role("link", name="수정", exact=True)
+    with page.expect_request(lambda r: r.method == "DELETE"):
+        remove.press("Enter")
+    expect(complete).to_be_disabled()
+    expect(edit).to_have_count(0)
+    pending.pop().fulfill(status=503, json={})
+    expect(complete).to_be_enabled()
+    expect(edit).to_be_visible()
+    with page.expect_request(BASE + path + "/complete"):
+        complete.click()
+    expect(remove).to_be_disabled()
+    expect(edit).to_have_count(0)
+    item = {**DEMO[path]["json"], "status": "COMPLETED"}
+    handlers["GET", path] = lambda r: r.fulfill(json=item)
+    pending.pop().fulfill(json=item)
+    expect(page.locator(".article .tag")).to_have_text("찾았어요")
+    expect(remove).to_have_count(0)
+
+
+run(pages, local_filters, partial_failure, repeated_lost_page, lost_actions)

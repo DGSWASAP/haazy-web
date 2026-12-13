@@ -38,6 +38,7 @@ import {
   Field,
   Form,
   Action,
+  RecordActions,
   Feedback,
   useTask,
   Extras,
@@ -177,6 +178,8 @@ function BoardList({ kind }) {
 }
 function Existing({ kind, id, edit }) {
   const navigate = usePageNavigation();
+  const change = useTask();
+  const [updating, setUpdating] = useState(false);
   const { user } = useApp(),
     state = useData((s) => detail[kind](id, undefined, s), [kind, id]);
   return (
@@ -237,14 +240,11 @@ function Existing({ kind, id, edit }) {
                   </Action>
                 )}
                 {editable && (
-                  <Link className="button" to={"/" + kind + "/" + id + "/edit"}>
-                    수정
-                  </Link>
-                )}
-                {editable && (
-                  <Action
-                    ask="이 글을 삭제할까요?"
-                    fn={async () => {
+                  <RecordActions
+                    task={change}
+                    disabled={updating}
+                    editTo={"/" + kind + "/" + id + "/edit"}
+                    remove={async () => {
                       await {
                         community: C.deletePost,
                         errands: E.deleteErrand,
@@ -252,20 +252,11 @@ function Existing({ kind, id, edit }) {
                       }[kind](id);
                       navigate("/" + kind);
                     }}
-                  >
-                    삭제
-                  </Action>
-                )}
-                {editable && kind === "lost" && (
-                  <Action
-                    ask="이 물건을 완료 처리할까요?"
-                    fn={async () => {
+                    complete={kind === "lost" && (async () => {
                       await L.completeLostItem(id);
                       state.reload();
-                    }}
-                  >
-                    완료 처리
-                  </Action>
+                    })}
+                  />
                 )}
                 {!owner && (
                   <Link
@@ -279,7 +270,9 @@ function Existing({ kind, id, edit }) {
               <Share kind={kind} item={x} />
             </article>
             {kind === "community" && <Comments id={id} />}{" "}
-            {kind === "errands" && <Workflow item={x} after={state.reload} />}
+            {kind === "errands" && (
+              <Workflow item={x} after={state.reload} updating={updating || change.busy} setUpdating={setUpdating} />
+            )}
           </>
         );
       }}

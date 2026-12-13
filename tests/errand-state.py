@@ -23,6 +23,14 @@ def selection(page, handlers):
     page.on("dialog", lambda d: d.accept())
     choose = button(page, "선정")
     random = button(page, "랜덤 매칭")
+    handlers["DELETE", ERRAND] = pending.append
+    remove = button(page, "삭제")
+    expect(choose.first).to_be_enabled()
+    with page.expect_request(lambda r: r.method == "DELETE"):
+        remove.click()
+    expect(choose.first).to_be_disabled()
+    pending.pop().fulfill(status=503, json={})
+    expect(choose.first).to_be_enabled()
     page.get_by_text("취소 요청", exact=True).click()
     cancel = button(page, "취소 요청 보내기")
     expect(cancel).to_be_enabled()
@@ -31,6 +39,8 @@ def selection(page, handlers):
     expect(choose.last).to_be_disabled()
     expect(random).to_be_disabled()
     expect(cancel).to_be_disabled()
+    expect(remove).to_be_disabled()
+    expect(page.get_by_role("link", name="수정", exact=True)).to_have_count(0)
     pending.pop().fulfill(status=503, json={})
     expect(button(page, "최신 상태 확인")).to_be_visible()
     expect(choose.last).to_be_disabled()

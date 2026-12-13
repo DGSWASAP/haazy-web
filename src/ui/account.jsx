@@ -47,6 +47,7 @@ import {
   Field,
   Form,
   Action,
+  RecordActions,
   go,
   usePageNavigation,
   useApp,
@@ -1090,6 +1091,7 @@ function NoticePage({ id, op }) {
 }
 function NoticeDetail({ id, edit, admin }) {
   const navigate = usePageNavigation();
+  const removal = useTask();
   const s = useData((sig) =>
     id === "new" ? {} : Notices.getNotice(id, undefined, sig),
   );
@@ -1127,18 +1129,15 @@ function NoticeDetail({ id, edit, admin }) {
               <p className="prose">{n.content}</p>
               {admin && (
                 <div className="actions">
-                  <Link className="button" to={"/notices/" + id + "/edit"}>
-                    수정
-                  </Link>
-                  <Action
+                  <RecordActions
+                    task={removal}
+                    editTo={"/notices/" + id + "/edit"}
                     ask="공지를 삭제할까요?"
-                    fn={async () => {
+                    remove={async () => {
                       await Notices.deleteNotice(id);
                       navigate("/notices");
                     }}
-                  >
-                    삭제
-                  </Action>
+                  />
                 </div>
               )}
             </>

@@ -27,9 +27,11 @@ def send_text(page, handlers):
     def post(route):
         data = route.request.post_data_json
         sent.append(data["requestId"])
+        # The first message reached the server but the response was lost.
+        if data["requestId"] not in sent[:-1]:
+            messages.append({**messages[-1], **data, "id": messages[-1]["id"] + 1})
         if len(sent) == 1:
             return route.fulfill(status=503, json={})
-        messages.append({**messages[-1], **data, "id": messages[-1]["id"] + 1})
         route.fulfill(json=messages[-1])
 
     handlers["GET", MESSAGES] = lambda r: r.fulfill(json=messages)
@@ -41,6 +43,9 @@ def send_text(page, handlers):
     page.locator(".messages").focus()
     activate(page, send)
     expect(page.locator(".composer [role=alert]")).to_be_visible()
+    expect(text).to_have_value("보내기")
+    page.locator(".composer input[type=file]").set_input_files(next((ROOT / "demo/media").glob("*.jpg")))
+    activate(page, page.locator(".composer button[type=button]"))
     expect(text).to_have_value("보내기")
     activate(page, send)
     expect(page.locator(".bubble")).to_have_count(4)

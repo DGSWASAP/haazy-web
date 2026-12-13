@@ -361,7 +361,7 @@ function Room({ id }) {
     [connection, setConnection] = useState("연결 중"),
     [ready, setReady] = useState(false),
     task = useTask(),
-    requestKey = useRef(uuid()),
+    textRequestId = useRef(uuid()),
     reload = useRef(),
     scroller = useRef(),
     flow = useRef(),
@@ -465,22 +465,23 @@ function Room({ id }) {
     else setUnseen(true);
   }, [lastId]);
   async function send() {
-    if (photo)
+    if (photo) {
       await Media.sendChatPhoto({
         conversationId: id,
         image: photo,
-        requestId: requestKey.current,
+        requestId: photo.requestId,
       });
-    else
+      setPhoto(null);
+    } else {
       await Chat.createChatMessage({
         conversationId: id,
         content: draft,
-        requestId: requestKey.current,
+        requestId: textRequestId.current,
       });
+      textRequestId.current = uuid();
+      write("");
+    }
     follow.current = true;
-    requestKey.current = uuid();
-    if (!photo) write("");
-    setPhoto(null);
     reload.current();
   }
   return (
@@ -596,10 +597,7 @@ function Room({ id }) {
               type="button"
               disabled={task.busy}
               aria-label={photo.file.name + " 선택 취소"}
-              onClick={() => {
-                setPhoto(null);
-                requestKey.current = uuid();
-              }}
+              onClick={() => setPhoto(null)}
             >
               {photo.file.name} ×
             </button>
@@ -611,8 +609,8 @@ function Room({ id }) {
               task.run(async () => {
                 if (files.length) {
                   setPhoto(null);
-                  setPhoto(await asset(files[0]));
-                  requestKey.current = uuid();
+                  const image = await asset(files[0]);
+                  setPhoto({ ...image, requestId: uuid() });
                 }
               })
             }
@@ -631,7 +629,7 @@ function Room({ id }) {
             value={draft}
             onChange={(e) => {
               write(e.target.value);
-              requestKey.current = uuid();
+              textRequestId.current = uuid();
             }}
           />
           <button

@@ -72,6 +72,27 @@ def long_nickname(page, handlers):
     expect(page.get_by_role("heading", name=nickname)).to_be_visible()
 
 
+def my_posts_profile(page, handlers):
+    reads = []
+    me = DEMO[PROFILE]["json"]["id"]
+
+    def profile_read(route):
+        reads.append(1)
+        if len(reads) > 1:
+            return route.fulfill(status=503, json={})
+        route.fulfill(json=DEMO[PROFILE]["json"])
+
+    posts = [dict(id=i, authorId=author, title=f"합성 게시글 {i}", content="내용")
+             for i, author in enumerate([me, me + 1, me], 1)]
+    handlers["GET", PROFILE] = profile_read
+    handlers["GET", "/community/posts"] = lambda r: r.fulfill(json=posts)
+    login(page, "/me")
+    page.get_by_role("link", name="내 게시글").click()
+    expect(page.locator(".postrow h3")).to_have_text(["합성 게시글 1", "합성 게시글 3"])
+    expect(page.get_by_role("heading", level=2)).to_have_text("작성한 게시글 2개")
+    assert len(reads) == 1
+
+
 def points_storage_failure(page, handlers):
     page.add_init_script("""const get = Storage.prototype.getItem, set = Storage.prototype.setItem;
       window.previewReadFails = window.previewWriteFails = true;
@@ -195,4 +216,4 @@ def reply_draft(page, handlers):
     expect(reply).to_have_value("작성 중인 답글")
 
 
-run(profile, profile_icon, long_nickname, points_storage_failure, guides, comments, reply_draft)
+run(profile, profile_icon, long_nickname, my_posts_profile, points_storage_failure, guides, comments, reply_draft)

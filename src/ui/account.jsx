@@ -141,11 +141,20 @@ export function PageList({ load, render, empty, extra, keepOnReload = false }) {
     );
   return <PageRows s={s} page={page} set={(page) => update({ page })} render={render} empty={empty} />;
 }
-function PageRows({s, page, set, render, empty}) {
+function PageRows({ s, page, set, render, empty }) {
   const loading = (s.data?.page ?? s.data?.number) !== page;
   const [listRef, turn] = useBoardPaging(page, loading, ({ page }) => set(page));
+  // Resolving a case or unblocking a member can remove the last page.
+  const lastPage = !loading && page > 0 && !s.data.content.length && page >= s.data.totalPages
+    ? Math.max(0, s.data.totalPages - 1)
+    : null;
+  useEffect(() => {
+    if (lastPage === null) return;
+    if (document.activeElement === document.body) turn(lastPage);
+    else set(lastPage);
+  }, [lastPage, turn, set]);
   return (
-    <Result state={s}>
+    <Result state={lastPage === null ? s : { busy: true }}>
       {(r) => (
         <div className="panel" ref={listRef}>
           {r.content.length ? (
@@ -610,11 +619,6 @@ function TicketList({ report, admin, title, base }) {
     (signal) => fetcher({ page, size: 20, status: filter || undefined }, undefined, signal),
     [page, filter],
   );
-  useEffect(() => {
-    // Resolving the last pending report can remove an entire page from the filter.
-    if (s.data?.page === page && page > 0 && !s.data.content.length && page >= s.data.totalPages)
-      update({ page: Math.max(0, s.data.totalPages - 1) });
-  }, [s.data, page]);
   return (
     <>
       <Title

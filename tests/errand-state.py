@@ -1,4 +1,6 @@
 """Synthetic applicant selection and review loading, without a live service."""
+from urllib.parse import parse_qs, urlsplit
+
 from playwright.sync_api import expect
 
 from isolated_web import BASE, DEMO, button, field, login, run
@@ -258,5 +260,42 @@ def review_queue(page, handlers):
     expect(rows).to_have_count(0)
 
 
+def last_review_page(page, handlers):
+    cases = [{"title": f"검토 사례 {i}", "errandId": i, "actionId": 100 + i,
+              "cause": "TIMEOUT", "kind": "COMPLETION"} for i in range(1, 22)]
+    reads, writes = [], []
+
+    def listing(route):
+        index = int(parse_qs(urlsplit(route.request.url).query)["page"][0])
+        reads.append(index)
+        if len(reads) == 4:
+            return route.fulfill(status=503, json={})
+        route.fulfill(json={"content": cases[index * 20:(index + 1) * 20], "page": index, "size": 20,
+                            "totalPages": (len(cases) + 19) // 20, "totalElements": len(cases),
+                            "hasNext": len(cases) > (index + 1) * 20})
+
+    def resolve(route):
+        writes.append(cases.pop()["actionId"])
+        route.fulfill(json={"errandId": 21, "currentAction": {"id": 121}, "workflowStatus": "CANCELLED"})
+
+    handlers["GET", REVIEWS] = listing
+    handlers["GET", "/api/errands/21/actions/121/opinions"] = lambda r: r.fulfill(
+        json={"content": [], "totalPages": 0, "page": 0})
+    handlers["POST", REVIEWS + "/121/resolve"] = resolve
+    page.on("dialog", lambda d: d.accept())
+    login(page, "/admin/reviews")
+    button(page, "다음").press("Enter")
+    expect(page.get_by_role("link", name="검토 사례 21")).to_be_focused()
+    page.locator("main summary").click()
+    page.locator("main select").select_option("CANCEL")
+    field(page, "판정 사유").fill("확인한 사유")
+    button(page, "판정 확정").press("Enter")
+    button(page, "다시 시도").press("Enter")
+    expect(page.locator("main .article")).to_have_count(20)
+    expect(page.locator("main .article a").first).to_be_focused()
+    expect(page.locator("main .pager")).to_have_count(0)
+    assert reads == [0, 1, 1, 0, 0] and writes == [121]
+
+
 run(selection, respond, changed_while_responding)
-run(observer, reviews, review_queue, admin=True)
+run(observer, reviews, review_queue, last_review_page, admin=True)

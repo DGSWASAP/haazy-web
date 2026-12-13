@@ -145,6 +145,36 @@ def points_pages(page, handlers):
         expect(first).to_be_in_viewport()
 
 
+def unblock_last_page(page, handlers):
+    path = "/api/users/me/blocks"
+    rows = [{"userId": i, "nickname": f"합성 회원 {i}"} for i in range(1, 22)]
+    reads = []
+
+    def listing(route):
+        index = int(parse_qs(urlsplit(route.request.url).query)["page"][0])
+        reads.append(index)
+        route.fulfill(json={"content": rows[20 * index:20 * (index + 1)], "page": index, "size": 20,
+                            "totalPages": (len(rows) + 19) // 20, "totalElements": len(rows),
+                            "hasNext": len(rows) > 20 * (index + 1)})
+
+    def unblock(route):
+        removed = rows.pop()
+        assert removed["userId"] == 21
+        route.fulfill(status=204)
+
+    handlers["GET", path] = listing
+    handlers["DELETE", path + "/21"] = unblock
+    page.on("dialog", lambda d: d.accept())
+    login(page, "/me/blocks")
+    button(page, "다음").press("Enter")
+    expect(page.get_by_text("합성 회원 21", exact=True)).to_be_visible()
+    button(page, "차단 해제").press("Enter")
+    expect(button(page, "차단 해제")).to_have_count(20)
+    expect(page.locator("main [data-page-item]").first).to_be_focused()
+    expect(page.locator("main .pager")).to_have_count(0)
+    assert reads == [0, 1, 1, 0]
+
+
 def points_storage_failure(page, handlers):
     page.add_init_script("""const get = Storage.prototype.getItem, set = Storage.prototype.setItem;
       window.previewReadFails = window.previewWriteFails = true;
@@ -269,4 +299,4 @@ def reply_draft(page, handlers):
 
 
 run(profile, profile_icon, long_nickname, my_posts_profile, my_activity, points_pages,
-    points_storage_failure, guides, comments, reply_draft)
+    unblock_last_page, points_storage_failure, guides, comments, reply_draft)

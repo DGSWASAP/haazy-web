@@ -95,6 +95,39 @@ def my_posts_profile(page, handlers):
     assert len(reads) == 1
 
 
+def my_activity(page, handlers):
+    def applications(route):
+        n = int(parse_qs(urlsplit(route.request.url).query)["page"][0])
+        rows = [{"id": n + 1, "errandId": 5, "errandTitle": f"신청 내역 {n + 1}", "status": "APPLIED"}]
+        route.fulfill(json={"content": rows, "page": n, "totalPages": 2, "hasNext": n == 0})
+
+    handlers["GET", "/api/errands/me/applications"] = applications
+    login(page, "/me")
+    page.get_by_role("link", name="내 심부름").click()
+    tab = button(page, "내 신청")
+    tab.press("Enter")
+    button(page, "다음").press("Enter")
+    second = page.get_by_role("link", name="신청 내역 2")
+    for browser_back in [True, False]:
+        second.click()
+        back = page.locator("main a.back")
+        expect(back).to_be_visible()
+        if browser_back:
+            page.go_back()
+        else:
+            back.press("Enter")
+        expect(page).to_have_url(BASE + "/me/errands")
+        expect(tab).to_have_attribute("aria-pressed", "true")
+        expect(second).to_be_visible()
+    button(page, "요청한 심부름").click()
+    tab.click()
+    expect(page.get_by_role("link", name="신청 내역 1")).to_be_visible()
+    page.goto(BASE + "/me/posts")
+    page.locator(".postrow").first.click()
+    page.locator("main a.back").click()
+    expect(page).to_have_url(BASE + "/me/posts")
+
+
 def points_pages(page, handlers):
     def transactions(route):
         number = int(parse_qs(urlsplit(route.request.url).query)["page"][0])
@@ -235,4 +268,5 @@ def reply_draft(page, handlers):
     expect(reply).to_have_value("작성 중인 답글")
 
 
-run(profile, profile_icon, long_nickname, my_posts_profile, points_pages, points_storage_failure, guides, comments, reply_draft)
+run(profile, profile_icon, long_nickname, my_posts_profile, my_activity, points_pages,
+    points_storage_failure, guides, comments, reply_draft)

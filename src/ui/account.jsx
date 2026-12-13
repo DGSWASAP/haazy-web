@@ -133,13 +133,13 @@ function ProfileCard({ u, own = false }) {
   );
 }
 export function PageList({ load, render, empty, extra, keepOnReload = false }) {
-  const [page, set] = useState(0),
+  const [{ page }, update] = useBoardView({ page: 0 }),
     s = useData(
       (sig) => load({ page, size: 20 }, undefined, sig),
       [page, extra],
       { keepOnReload },
     );
-  return <PageRows s={s} page={page} set={set} render={render} empty={empty} />;
+  return <PageRows s={s} page={page} set={(page) => update({ page })} render={render} empty={empty} />;
 }
 function PageRows({s, page, set, render, empty}) {
   const loading = (s.data?.page ?? s.data?.number) !== page;
@@ -312,12 +312,13 @@ export function Account({ parts: [root, page, id] }) {
 }
 function PublicProfile({ id }) {
   const navigate = usePageNavigation();
-  const [page, set] = useState(0),
+  const [{ page }, update] = useBoardView({ page: 0 }),
     s = useData(
       (sig) => Me.getPublicProfile(id, { page, size: 20 }, undefined, sig),
       [page, id],
     ),
     { user } = useApp();
+  const [list, turn] = useBoardPaging(page, s.data?.recruitingErrands.page !== page, update);
   return (
     <>
       <Title title="회원 프로필" />
@@ -349,11 +350,13 @@ function PublicProfile({ id }) {
               </div>
             )}
             <Section title="모집 중인 심부름">
-              {u.recruitingErrands.content.map((e) => (
-                <Row key={e.id} to={"/errands/" + e.id} title={e.title} />
-              ))}
+              <div ref={list}>
+                {u.recruitingErrands.content.map((e) => (
+                  <Row key={e.id} to={"/errands/" + e.id} title={e.title} />
+                ))}
+              </div>
               {!u.recruitingErrands.content.length && <Empty />}
-              <Pager page={page} set={set} more={u.recruitingErrands.hasNext} />
+              <Pager page={page} set={turn} more={u.recruitingErrands.hasNext} />
             </Section>
           </>
         )}
@@ -385,24 +388,25 @@ function MyPosts() {
   );
 }
 function MyErrands() {
-  const [tab, set] = useState(0);
+  const [{ tab, page }, update] = useBoardView({ tab: 0, page: 0 });
+  const load = [E.listMyErrands, E.listMyErrandsHistory, E.listMyErrandApplications][tab];
+  const s = useData((signal) => load({ page, size: 20 }, undefined, signal), [tab, page]);
   return (
     <>
       <Title title="내 심부름" back="/me" />
       <div className="seg">
         {["요청한 심부름", "활동 내역", "내 신청"].map((n, i) => (
-          <button key={n} aria-pressed={tab === i} onClick={() => set(i)}>
+          <button key={n} aria-pressed={tab === i} onClick={() => {
+            if (tab !== i) update({ tab: i, page: 0 });
+          }}>
             {n}
           </button>
         ))}
       </div>
-      <PageList
-        key={tab}
-        load={
-          [E.listMyErrands, E.listMyErrandsHistory, E.listMyErrandApplications][
-            tab
-          ]
-        }
+      <PageRows
+        s={s}
+        page={page}
+        set={(page) => update({ page })}
         render={(x) => (
           <Row
             to={"/errands/" + (x.errandId || x.id)}

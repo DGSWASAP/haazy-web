@@ -1,4 +1,6 @@
 """Run after npm run build:vercel. Only synthetic members and ticket data are used."""
+from urllib.parse import parse_qs, urlsplit
+
 from playwright.sync_api import expect
 
 from isolated_web import BASE, button, field, login, run
@@ -95,6 +97,53 @@ def processed_elsewhere(page, handlers):
     expect(submit).to_have_count(0)
 
 
+def report_queue(page, handlers):
+    path = "/api/admin/reports"
+    last = {"report": {"id": 21, "reason": "마지막 신고", "status": "PENDING",
+                       "targetId": 5, "targetType": "COMMUNITY_POST"}}
+    calls = []
+
+    def listing(route):
+        query = parse_qs(urlsplit(route.request.url).query)
+        index = int(query["page"][0])
+        status = query.get("status", [""])[0]
+        calls.append((index, status))
+        total = 21 if last["report"]["status"] == "PENDING" else 20
+        rows = [{"report": {**last["report"], "id": i, "reason": f"대기 {i}", "status": "PENDING"}}
+                for i in range(1, 21)] if not index else ([last] if total > 20 else [])
+        route.fulfill(json={"page": index, "size": 20, "totalPages": (total + 19) // 20,
+                            "totalElements": total, "hasNext": not index and total > 20, "content": rows})
+
+    def process(route):
+        last["report"]["status"] = route.request.post_data_json["status"]
+        route.fulfill(json=last)
+
+    handlers["GET", path] = listing
+    handlers["GET", path + "/21"] = lambda r: r.fulfill(json={"summary": last, "target": {"available": False}})
+    handlers["PATCH", path + "/21"] = process
+    login(page, "/admin")
+    page.get_by_role("link", name="신고 처리").click()
+    status = page.get_by_role("combobox", name="처리 상태")
+    with page.expect_response(lambda r: "status=PENDING" in r.url):
+        status.select_option("PENDING")
+    button(page, "다음").click()
+    row = page.get_by_role("link", name="마지막 신고")
+    expect(row).to_be_focused()
+    row.press("Enter")
+    page.get_by_role("link", name="돌아가기").click()
+    expect(row).to_be_visible()
+    expect(status).to_have_value("PENDING")
+    row.click()
+    status.select_option("RESOLVED")
+    button(page, "처리 결과 저장").click()
+    expect(page.get_by_text("처리 결과를 저장했어요.")).to_be_visible()
+    page.go_back()
+    expect(page.get_by_role("link", name="대기 20")).to_be_visible()
+    expect(status).to_have_value("PENDING")
+    assert calls == [(0, ""), (0, "PENDING"), (1, "PENDING"), (1, "PENDING"),
+                     (1, "PENDING"), (0, "PENDING")]
+
+
 def member_selection(page, handlers):
     users = "/auth/admin/users"
     people = [dict(id=i, name=f"회원{i}", nickname=f"별명{i}", grade="BRONZE",
@@ -134,4 +183,4 @@ def member_selection(page, handlers):
     expect(button(page, "포인트 충전")).to_have_count(0)
 
 
-run(ticket_status, processed_elsewhere, member_selection, admin=True)
+run(ticket_status, processed_elsewhere, report_queue, member_selection, admin=True)

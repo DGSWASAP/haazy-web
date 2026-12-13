@@ -39,6 +39,7 @@ import {
   Row,
   useData,
   useListData,
+  useBoardPaging,
   useBoardView,
   Result,
   Empty,
@@ -139,11 +140,11 @@ export function PageList({ load, render, empty, extra, keepOnReload = false }) {
     );
   return <PageRows s={s} page={page} set={set} render={render} empty={empty} />;
 }
-function PageRows({s, page, set, render, empty}) {
+function PageRows({s, page, set, render, empty, listRef}) {
   return (
     <Result state={s}>
       {(r) => (
-        <div className="panel">
+        <div className="panel" ref={listRef}>
           {r.content.length ? (
             r.content.map((x) => (
               <React.Fragment key={x.source ? x.source + "/" + x.id : x.id ?? x.actionId ?? x.userId}>
@@ -559,8 +560,7 @@ function Tickets({ kind, id, admin = false }) {
   const report = kind === "reports",
     base = (admin ? "/admin/" : "/me/") + kind,
     title = (admin ? "" : "내 ") + (report ? "신고" : "문의"),
-    key = useRequestKey(),
-    [filter, set] = useState("");
+    key = useRequestKey();
   if (id === "new" && !report && !admin)
     return (
       <Simple title="문의 작성" back={base}>
@@ -585,6 +585,10 @@ function Tickets({ kind, id, admin = false }) {
       </Simple>
     );
   if (id) return <TicketDetail {...{ report, admin, id, base }} />;
+  return <TicketList {...{ report, admin, title, base }} />;
+}
+function TicketList({ report, admin, title, base }) {
+  const [{ page, filter }, update] = useBoardView({ page: 0, filter: "" });
   const fetcher = admin
     ? report
       ? Support.listAdminReports
@@ -592,6 +596,16 @@ function Tickets({ kind, id, admin = false }) {
     : report
       ? Safety.listMyReports
       : Member.listMyInquiries;
+  const s = useData(
+    (signal) => fetcher({ page, size: 20, status: filter || undefined }, undefined, signal),
+    [page, filter],
+  );
+  const [listRef, turn] = useBoardPaging(page, s.data?.page !== page, update);
+  useEffect(() => {
+    // Resolving the last pending report can remove an entire page from the filter.
+    if (s.data?.page === page && page > 0 && !s.data.content.length && page >= s.data.totalPages)
+      update({ page: Math.max(0, s.data.totalPages - 1) });
+  }, [s.data, page]);
   return (
     <>
       <Title
@@ -612,7 +626,7 @@ function Tickets({ kind, id, admin = false }) {
         <select
           aria-label="처리 상태"
           value={filter}
-          onChange={(e) => set(e.target.value)}
+          onChange={(e) => update({ filter: e.target.value, page: 0 })}
         >
           <option value="">전체</option>
           {Object.entries(Safety.REPORT_LABELS).map(([k, v]) => (
@@ -622,9 +636,11 @@ function Tickets({ kind, id, admin = false }) {
           ))}
         </select>
       )}
-      <PageList
-        key={filter}
-        load={(o, t, s) => fetcher({ ...o, status: filter || undefined }, t, s)}
+      <PageRows
+        s={s}
+        page={page}
+        set={turn}
+        listRef={listRef}
         render={(x) => (
           <Row
             to={base + "/" + x.id}

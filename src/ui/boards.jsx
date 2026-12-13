@@ -27,6 +27,7 @@ import {
   useData,
   useListData,
   useBoardView,
+  useBoardPaging,
   Result,
   Empty,
   Title,
@@ -100,6 +101,7 @@ function BoardList({ kind }) {
       return L.listLostItems(undefined, s);
     },
   );
+  const [list, turn] = useBoardPaging(page, state.busy, update);
   return (
     <>
       <Title
@@ -144,6 +146,7 @@ function BoardList({ kind }) {
             <>
               {rows.length ? (
                 <div
+                  ref={list}
                   className={
                     kind === "community" ? "panel communitylist" : "boardtiles"
                   }
@@ -161,7 +164,7 @@ function BoardList({ kind }) {
               ) : (
                 <Empty>{q.trim() || type ? "검색 결과가 없어요." : undefined}</Empty>
               )}
-              <Pager page={page} set={page => update({page})} more={more} />
+              <Pager page={page} set={turn} more={more} />
             </>
           );
         }}

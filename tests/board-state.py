@@ -32,9 +32,16 @@ def pages(page, handlers):
             button(page, "다음").click()
         expect(cards.first.locator("h3")).to_have_text("심부름 " + str(12 * i + 1))
         expect(cards).to_have_count(5 if i == 3 else 12)
+        if i:
+            expect(cards.first).to_be_focused()
+            expect(cards.first).to_be_in_viewport()
     assert calls == [(i, "") for i in range(4)]
+    button(page, "이전").press("Enter")
+    expect(cards.first.locator("h3")).to_have_text("심부름 25")
+    expect(cards.first).to_be_focused()
+    expect(cards.first).to_be_in_viewport()
     field(page, "검색").fill("  ")
-    expect(page.locator(".pager span")).to_have_text("4페이지")
+    expect(page.locator(".pager span")).to_have_text("3페이지")
     field(page, "검색").press_sequentially("abcde")
     expect(cards.first.locator("h3")).to_have_text("심부름 1")
     assert calls[4:] == [(0, "abcde")]
@@ -55,6 +62,7 @@ def local_filters(page, handlers):
     login(page, "/community")
     button(page, "다음").click()
     expect(page.locator(".postrow h3")).to_have_text("두 번째")
+    expect(page.locator(".postrow")).to_be_focused()
     field(page, "검색").fill("  두 번째 ")
     expect(page.locator(".pager span")).to_have_text("2페이지")
     expect(page.locator(".postrow")).to_have_count(1)

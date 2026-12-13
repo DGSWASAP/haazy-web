@@ -139,6 +139,26 @@ export function useBoardView(defaults) {
   }
   return [view, update];
 }
+// The pager can disappear while loading, or stay at the bottom on a cache hit.
+export function useBoardPaging(page, busy, update) {
+  const list = useRef(null);
+  const origin = useRef(null);
+  useLayoutEffect(() => {
+    if (!origin.current || busy) return;
+    const previous = origin.current;
+    origin.current = null;
+    // Do not interrupt someone who moved to the search box while waiting.
+    if (document.activeElement !== document.body && document.activeElement !== previous) return;
+    const first = list.current?.querySelector("a[href]");
+    first?.focus({ preventScroll: true });
+    first?.scrollIntoView({ block: "nearest" });
+  }, [page, busy]);
+  function turn(nextPage) {
+    origin.current = document.activeElement;
+    update({ page: nextPage });
+  }
+  return [list, turn];
+}
 // Identity includes every server query parameter and the shape returned by load.
 export function useListData(domain, parameters, load) {
   const cache = useSyncExternalStore(watchListSession, currentListCache);

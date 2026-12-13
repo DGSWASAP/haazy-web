@@ -11,6 +11,7 @@ import {
   Empty,
   useListData,
   useBoardView,
+  useBoardPaging,
   Pager,
   date,
 } from "./common";
@@ -68,6 +69,7 @@ export function Explore() {
   const found = (lost.data || []).filter((x) => matchesBoardText(x, q));
   const incomplete = errands.error || lost.error;
   const busy = errands.busy || lost.busy;
+  const [list, turn] = useBoardPaging(page, busy, update);
   const { items, more } = mergedBoardPage(
     errands.data?.content || [],
     found,
@@ -124,7 +126,7 @@ export function Explore() {
       {!busy && (items.length ? (
         <>
           {incomplete && <p>불러온 글 중 최신 글만 표시하고 있어요.</p>}
-          <div className="boardtiles">
+          <div className="boardtiles" ref={list}>
             {items.map(({ k, x }) =>
               k === "errands" ? (
                 <ErrandCard board key={k + x.id} item={x} />
@@ -136,7 +138,7 @@ export function Explore() {
         </>
       ) : !incomplete && <Empty>{q.trim() ? "검색 결과가 없어요." : undefined}</Empty>)}
       {!incomplete && !busy && (
-        <Pager page={page} set={page => update({page})} more={more || errands.data?.more} />
+        <Pager page={page} set={turn} more={more || errands.data?.more} />
       )}
     </>
   );

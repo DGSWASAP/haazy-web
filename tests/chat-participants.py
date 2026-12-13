@@ -80,6 +80,31 @@ def invitation(page, handlers):
     expect(button(page, "초대 보내기").nth(1)).to_be_enabled()
 
 
+def invitation_without_list(page, handlers):
+    path = ROOM + "/invitations"
+    sent = []
+    handlers["GET", ROOM] = lambda r: r.fulfill(json={
+        **DEMO[ROOM]["json"], "canInvite": True, "members": [PEOPLE[0]],
+    })
+    handlers["GET", path] = lambda r: r.fulfill(status=405, json={})
+    handlers["POST", path] = sent.append
+    search(page, handlers, "/chats/5/members")
+    actions = button(page, "초대 보내기")
+    expect(actions.first).to_be_disabled()
+    expect(page.locator("#candidate-1")).to_contain_text("참여 중")
+    with page.expect_request(BASE + path):
+        actions.nth(1).click()
+    field(page, "회원 이름").fill("동명")
+    button(page, "회원 검색").click()
+    expect(actions.nth(1)).to_be_disabled()
+    invite = sent.pop()
+    assert invite.request.post_data_json["recipientId"] == 2
+    invite.fulfill(json={"id": 77, "roomId": 5, "status": "PENDING"})
+    expect(page.locator("#candidate-2")).to_contain_text("초대 보냄")
+    expect(actions.nth(1)).to_be_disabled()
+    expect(actions.nth(2)).to_be_enabled()
+
+
 def share_target(page, handlers):
     rooms = [{**DEMO[ROOMS + "/" + i]["json"], "name": "같은 이름"} for i in ("1", "5")]
     handlers["GET", ROOMS + "/my"] = lambda r: r.fulfill(json=rooms)
@@ -128,4 +153,4 @@ def manual_link(page, handlers):
     expect(page.locator(".share [role=status]")).to_contain_text("직접 복사")
 
 
-run(group, direct, invitation, share_target, manual_link)
+run(group, direct, invitation, invitation_without_list, share_target, manual_link)

@@ -158,7 +158,7 @@ function Rooms({ active }) {
     </>
   );
 }
-function Candidates({ pick, disabledFor, action = "선택" }) {
+function Candidates({ pick, disabledFor, statusFor, action = "선택" }) {
   const [q, set] = useState(""),
     [term, find] = useState(""),
     state = useData(
@@ -183,18 +183,24 @@ function Candidates({ pick, disabledFor, action = "선택" }) {
       {term && <Result state={state}>
         {(list) =>
           list.length
-            ? list.map((m) => (
+            ? list.map((m) => {
+              const status = statusFor?.(m);
+              return (
                 <div className="row" key={m.id}>
-                  <b id={"candidate-" + m.id}>{memberLabel(m, list)}</b>
+                  <b id={"candidate-" + m.id}>
+                    {memberLabel(m, list)}
+                    {status && <small> · {status}</small>}
+                  </b>
                   <Action
                     aria-describedby={"candidate-" + m.id}
-                    disabled={disabledFor?.(m)}
+                    disabled={!!status || disabledFor?.(m)}
                     fn={() => pick(m, memberLabel(m, list))}
                   >
                     {action}
                   </Action>
                 </div>
-              ))
+              );
+            })
             : <Empty>일치하는 회원이 없어요.</Empty>
         }
       </Result>}
@@ -297,7 +303,7 @@ function Members({ id }) {
             {!room.members.length && room.participantCount > 0 && (
               <p>참여자 {room.participantCount}명 · 닉네임 정보 없음</p>
             )}
-            {room.canInvite && <Invite id={id} />}
+            {room.canInvite && <Invite id={id} members={room.members} />}
             <Action
               ask="채팅방에서 나갈까요?"
               kind="danger"
@@ -314,8 +320,10 @@ function Members({ id }) {
     </>
   );
 }
-function Invite({ id }) {
+function Invite({ id, members }) {
   const [sent, setSent] = useState("");
+  const [sending, setSending] = useState([]);
+  const [confirmed, setConfirmed] = useState([]);
   const pending = useData(async (signal) => {
     try {
       return await Chat.listPendingChatInvites(id, undefined, signal);
@@ -328,11 +336,23 @@ function Invite({ id }) {
     <Section title="멤버 초대">
       <Candidates
         action="초대 보내기"
-        disabledFor={(m) => pending.busy || pending.data?.some((x) => x.id === m.id)}
+        disabledFor={() => pending.busy}
+        statusFor={(m) => {
+          if (members.some((member) => member.id === m.id)) return "참여 중";
+          if (sending.includes(m.id)) return "전송 중";
+          if (pending.data?.some((x) => x.id === m.id)) return "초대 대기";
+          if (!pending.data && confirmed.includes(m.id)) return "초대 보냄";
+        }}
         pick={async (m, label) => {
-          await Chat.inviteChatParticipant(id, m.id);
-          setSent(label + "님에게 초대를 보냈어요.");
-          pending.reload();
+          setSending((ids) => [...ids, m.id]);
+          try {
+            await Chat.inviteChatParticipant(id, m.id);
+            setConfirmed((ids) => [...ids, m.id]);
+            setSent(label + "님에게 초대를 보냈어요.");
+            pending.reload();
+          } finally {
+            setSending((ids) => ids.filter((value) => value !== m.id));
+          }
         }}
       />
       {sent && <p role="status">{sent}</p>}

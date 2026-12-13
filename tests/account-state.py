@@ -72,6 +72,34 @@ def long_nickname(page, handlers):
     expect(page.get_by_role("heading", name=nickname)).to_be_visible()
 
 
+def points_storage_failure(page, handlers):
+    page.add_init_script("""const get = Storage.prototype.getItem, set = Storage.prototype.setItem;
+      window.previewReadFails = window.previewWriteFails = true;
+      Storage.prototype.getItem = function(key) {
+        if (window.previewReadFails && key.startsWith('haazy.point-preview.')) throw new Error('fixture');
+        return get.call(this, key);
+      };
+      Storage.prototype.setItem = function(key, value) {
+        if (window.previewWriteFails && key.startsWith('haazy.point-preview.')) throw new Error('fixture');
+        return set.call(this, key, value);
+      };""")
+    login(page, "/login")
+    page.locator(".accountlink").click()
+    page.get_by_role("link", name="12,400 포인트").click()
+    expect(page.get_by_text("사용 가능", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="거래 내역")).to_be_visible()
+    page.get_by_text("포인트 충전 체험", exact=True).click()
+    expect(page.get_by_role("alert")).to_contain_text("체험 포인트를 불러올 수 없어요")
+    page.evaluate("window.previewReadFails = false")
+    button(page, "다시 시도").click()
+    field(page, "체험 포인트").fill("10")
+    button(page, "체험 포인트 추가").click()
+    expect(page.get_by_role("alert")).to_contain_text("저장하지 못했어요")
+    page.evaluate("window.previewWriteFails = false")
+    button(page, "체험 포인트 추가").click()
+    expect(page.get_by_text("체험 포인트 10 P", exact=False)).to_be_visible()
+
+
 def guides(page, handlers):
     public = "/api/info/public"
     member = "/api/info/member"
@@ -131,4 +159,4 @@ def comments(page, handlers):
     assert calls == ["댓글", "댓글", "답글"]
 
 
-run(profile, profile_icon, long_nickname, guides, comments)
+run(profile, profile_icon, long_nickname, points_storage_failure, guides, comments)

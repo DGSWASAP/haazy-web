@@ -408,27 +408,30 @@ function MyErrands() {
 }
 function PointPreview({ user }) {
   const key = "haazy.point-preview." + BASE_URL + "." + user.id;
-  const [amount, setAmount] = useState(
-    () => Number(localStorage.getItem(key)) || 0,
-  );
+  const stored = useData(() => {
+    try {
+      return Number(localStorage.getItem(key)) || 0;
+    } catch {
+      throw Error("이 브라우저에서 체험 포인트를 불러올 수 없어요.");
+    }
+  }, [key], { keepOnReload: true });
   return (
     <Extras title="포인트 충전 체험">
-      <p>
-        체험 포인트 {fmt(amount)} P · 실제 사용 가능한 잔액과 별도로 보관합니다.
-      </p>
-      <Form
-        label="체험 포인트 추가"
-        onSave={(d) => {
-          const n = Number(d.amount),
-            next = n + amount;
-          if (n <= 0 || !Number.isSafeInteger(next))
-            throw Error("금액을 확인해주세요.");
-          localStorage.setItem(key, String(next));
-          setAmount(next);
-        }}
-      >
-        <Field name="amount" type="number" min="1" label="체험 포인트" />
-      </Form>
+      <Result state={stored}>{amount => <>
+        <p>체험 포인트 {fmt(amount)} P · 실제 사용 가능한 잔액과 별도로 보관합니다.</p>
+        <Form label="체험 포인트 추가" onSave={(d) => {
+          const n = Number(d.amount), next = n + amount;
+          if (n <= 0 || !Number.isSafeInteger(next)) throw Error("금액을 확인해주세요.");
+          try {
+            localStorage.setItem(key, String(next));
+          } catch {
+            throw Error("체험 포인트를 저장하지 못했어요. 브라우저 저장 공간을 확인해주세요.");
+          }
+          stored.reload();
+        }}>
+          <Field name="amount" type="number" min="1" label="체험 포인트" />
+        </Form>
+      </>}</Result>
     </Extras>
   );
 }

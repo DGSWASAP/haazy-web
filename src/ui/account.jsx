@@ -781,17 +781,68 @@ function TicketDetail({ id, report, admin, base }) {
     </Simple>
   );
 }
+const notificationLabels = {
+  pushEnabled: "전체 푸시",
+  chatEnabled: "채팅 알림",
+  errandEnabled: "심부름 알림",
+  noticeEnabled: "공지 알림",
+};
+
+function NotificationDevice({ device, label, reload }) {
+  const heading = React.useId();
+  const updated = Date.parse(device.updatedAt);
+  return (
+    <fieldset className="inset">
+      <legend id={heading}><strong>{label}</strong></legend>
+      {Number.isFinite(updated) && (
+        <small>최근 변경 · <time dateTime={device.updatedAt}>
+          {new Date(updated).toLocaleString("ko-KR", { dateStyle: "long", timeStyle: "short" })}
+        </time></small>
+      )}
+      {!device.registered && <p>푸시를 받으려면 앱에서 기기를 다시 등록해 주세요.</p>}
+      <Form
+        label="기기 설정 저장"
+        onSave={async (d) => {
+          await Settings.updatePushDevice(
+            device.installationId,
+            Object.fromEntries(["enabled", "chatEnabled", "errandEnabled"].map((k) => [k, d[k] === "on"])),
+          );
+          reload();
+        }}
+      >
+        {["enabled", "chatEnabled", "errandEnabled"].map((k) => (
+          <label className="check" key={k}>
+            <input type="checkbox" name={k} defaultChecked={device[k]} />
+            {notificationLabels[k] || "이 기기에서 받기"}
+          </label>
+        ))}
+      </Form>
+      <Action
+        aria-describedby={heading}
+        ask={`${label} 기기 등록을 해제할까요?`}
+        fn={async () => {
+          await Settings.deletePushDevice(device.installationId);
+          reload();
+        }}
+      >
+        등록 해제
+      </Action>
+    </fieldset>
+  );
+}
+
+function deviceLabel(device, index, items) {
+  const platform = device.platform === "IOS" ? "iOS" : device.platform === "ANDROID" ? "Android" : "모바일";
+  const suffix = device.installationId.slice(-4);
+  const duplicate = items.some((x) => x !== device && x.installationId.endsWith(suffix));
+  return `${platform} · ${suffix}${duplicate ? " (기기 " + (index + 1) + ")" : ""}`;
+}
+
 function Preferences() {
   const s = useData((sig) =>
       Settings.getNotificationPreferences(undefined, sig),
     ),
     devices = useData((sig) => Settings.listPushDevices(undefined, sig));
-  const labels = {
-    pushEnabled: "전체 푸시",
-    chatEnabled: "채팅 알림",
-    errandEnabled: "심부름 알림",
-    noticeEnabled: "공지 알림",
-  };
   return (
     <Simple title="알림 설정" back="/settings">
       <Result state={s}>
@@ -800,7 +851,7 @@ function Preferences() {
             onSave={async (d) => {
               await Settings.updateNotificationPreferences(
                 Object.fromEntries(
-                  Object.keys(labels)
+                  Object.keys(notificationLabels)
                     .filter((k) => k in p)
                     .map((k) => [k, d[k] === "on"]),
                 ),
@@ -808,12 +859,12 @@ function Preferences() {
               s.reload();
             }}
           >
-            {Object.keys(labels)
+            {Object.keys(notificationLabels)
               .filter((k) => k in p)
               .map((k) => (
                 <label className="check" key={k}>
                   <input type="checkbox" name={k} defaultChecked={p[k]} />
-                  {labels[k]}
+                  {notificationLabels[k]}
                 </label>
               ))}
           </Form>
@@ -823,41 +874,19 @@ function Preferences() {
         <Result state={devices}>
           {(items) =>
             items.length ? (
-              items.map((x) => (
-                <div key={x.installationId}>
-                  <b>{x.platform}</b>
-                  <Form
-                    label="기기 설정 저장"
-                    onSave={async (d) => {
-                      await Settings.updatePushDevice(
-                        x.installationId,
-                        Object.fromEntries(
-                          ["enabled", "chatEnabled", "errandEnabled"].map(
-                            (k) => [k, d[k] === "on"],
-                          ),
-                        ),
-                      );
-                      devices.reload();
-                    }}
-                  >
-                    {["enabled", "chatEnabled", "errandEnabled"].map((k) => (
-                      <label className="check" key={k}>
-                        <input type="checkbox" name={k} defaultChecked={x[k]} />
-                        {labels[k] || "이 기기에서 받기"}
-                      </label>
-                    ))}
-                  </Form>
-                  <Action
-                    ask="이 기기 등록을 해제할까요?"
-                    fn={async () => {
-                      await Settings.deletePushDevice(x.installationId);
-                      devices.reload();
-                    }}
-                  >
-                    등록 해제
-                  </Action>
-                </div>
-              ))
+              <>
+                {items.some((x) => !x.dispatchEnabled) && (
+                  <p>서버의 푸시 발송이 꺼져 있어 지금은 기기 알림을 받을 수 없어요.</p>
+                )}
+                {items.map((x, index) => (
+                  <NotificationDevice
+                    key={x.installationId}
+                    device={x}
+                    label={deviceLabel(x, index, items)}
+                    reload={devices.reload}
+                  />
+                ))}
+              </>
             ) : (
               <Empty>등록된 모바일 기기가 없어요.</Empty>
             )

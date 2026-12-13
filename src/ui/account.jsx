@@ -32,6 +32,7 @@ import {
   Support,
 } from "../data";
 import {
+  Avatar,
   Title,
   Section,
   Link,
@@ -88,13 +89,10 @@ function Menu({ items }) {
   );
 }
 function ProfileCard({ u, own = false }) {
-  const symbol = { star: "★", heart: "♥", clover: "♣" }[u.avatarId];
   return (
     <section className="profilecard">
       <div className="profiletop">
-        <span className="avatar big">
-          {symbol || <img src="/brand/logo.webp" alt="" />}
-        </span>
+        <Avatar id={u.avatarId} large />
         <div>
           <h2>{u.nickname}</h2>
           <small>{u.tier}</small>

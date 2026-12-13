@@ -26,7 +26,7 @@ import { Auth, Me, Inbox } from "./data";
 import { getSession, getSessionRevision, sessionCleanupFailed, subscribeSession } from "./services/session";
 import { prepareCommunityBoard } from "./services/communityBoard";
 import { prepareChatPage } from "./services/initialChatPage";
-import { Context, Link, go, useData, Result, Action } from "./ui/common";
+import { Avatar, Context, Link, go, useData, Result, Action } from "./ui/common";
 import { Home } from "./ui/home";
 import { AuthPage } from "./ui/auth";
 import { RouteContent } from "./ui/routeContent";
@@ -271,7 +271,7 @@ function Layout({ user, route, onProfile, onLogout }) {
                 to="/me"
                 aria-label={user.nickname + " 마이페이지"}
               >
-                <img className="avatar" src="/brand/logo.webp" alt="" />
+                <Avatar id={user.avatarId} />
                 <strong>{user.nickname}</strong>
               </Link>
             </div>

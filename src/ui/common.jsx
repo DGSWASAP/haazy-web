@@ -8,10 +8,19 @@ import {
   ArrowUpRight,
   ImagePlus,
 } from "lucide-react";
+import { AVATAR_PRESETS } from "../constants/profile";
 import { currentListCache, isTemporaryReadError, listKey, watchListSession } from "../services/listCache.js";
 
 export const Context = React.createContext(null);
 export const useApp = () => useContext(Context);
+export function Avatar({ id, large = false }) {
+  const preset = AVATAR_PRESETS.find(item => item.id === id);
+  return (
+    <span className={large ? "avatar big" : "avatar"} aria-hidden="true">
+      {preset?.symbol || <img src="/brand/logo.webp" alt="" />}
+    </span>
+  );
+}
 export function useMediaQuery(query) {
   const [matches, setMatches] = useState(() => matchMedia(query).matches);
   useEffect(() => {

@@ -30,6 +30,34 @@ def profile(page, handlers):
     expect(page.get_by_role("heading", name="변경한 합성 별명")).to_be_visible()
 
 
+def profile_icon(page, handlers):
+    profile = {**DEMO[PROFILE]["json"], "avatarId": "default"}
+    handlers["GET", PROFILE] = lambda r: r.fulfill(json=profile)
+
+    def save(route):
+        profile["avatarId"] = route.request.post_data_json["avatarId"]
+        route.fulfill(json=profile)
+
+    handlers["PATCH", PROFILE] = save
+    login(page, "/login")
+    menu = ".dock" if page.viewport_size["width"] <= 900 else ".sidebar"
+    def open_tab(path):
+        page.locator(menu + f' a[href="{path}"]').first.click()
+
+    for preset, symbol in [("heart", "♥"), ("default", "")]:
+        open_tab("/me")
+        page.get_by_role("link", name="프로필 수정").click()
+        page.get_by_role("combobox", name="프로필 아이콘").select_option(preset)
+        button(page, "저장").click()
+        expect(page.locator(".profiletop .avatar")).to_have_text(symbol)
+        open_tab("/")
+        expect(page.locator(".accountlink .avatar")).to_have_text(symbol)
+        if page.viewport_size["width"] > 700:
+            expect(page.locator(".railprofile .avatar")).to_have_text(symbol)
+        if not symbol:
+            expect(page.locator(".accountlink img")).to_be_visible()
+
+
 def guides(page, handlers):
     public = "/api/info/public"
     member = "/api/info/member"
@@ -89,4 +117,4 @@ def comments(page, handlers):
     assert calls == ["댓글", "댓글", "답글"]
 
 
-run(profile, guides, comments)
+run(profile, profile_icon, guides, comments)

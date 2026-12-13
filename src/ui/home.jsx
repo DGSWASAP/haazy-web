@@ -19,6 +19,7 @@ import { C, E, L, Me, Notices } from "../data";
 import { requestPhoto } from "../services/api/photoResponse";
 import { getErrandStatusLabel } from "../constants/errands";
 import {
+  Avatar,
   Link,
   Section,
   Row,
@@ -458,7 +459,7 @@ export function Home() {
         <aside className="homeaside">
           <div className="mycard">
             <div className="railprofile">
-              <img src="/brand/logo.webp" alt="" />
+              <Avatar id={user.avatarId} />
               <div>
                 <strong>{user.nickname}</strong>
                 <small>{user.tier || "내 프로필"}</small>

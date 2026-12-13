@@ -344,7 +344,7 @@ a.primary:hover {
   gap: 10px;
   margin-bottom: 13px;
 }
-.railprofile > img {
+.railprofile > .avatar {
   width: 48px;
   height: 48px;
   border-radius: 50%;
@@ -1117,7 +1117,8 @@ a.primary:hover {
   background: #eaf1e7;
   overflow: hidden;
 }
-.profiletop img {
+.avatar > img {
+  border-radius: inherit;
   width: 100%;
   height: 100%;
   object-fit: cover;

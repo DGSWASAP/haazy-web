@@ -58,6 +58,20 @@ def profile_icon(page, handlers):
             expect(page.locator(".accountlink img")).to_be_visible()
 
 
+def long_nickname(page, handlers):
+    nickname = "꿈" * 30
+    handlers["GET", PROFILE] = lambda r: r.fulfill(json={**DEMO[PROFILE]["json"], "nickname": nickname})
+    login(page, "/login")
+    for width in [601, 640]:
+        page.set_viewport_size({"width": width, "height": 420})
+        account = page.get_by_role("link", name=nickname + " 마이페이지")
+        expect(account).to_be_in_viewport(ratio=1)
+        expect(page.get_by_role("link", name="알림함 열기")).to_be_in_viewport(ratio=1)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    account.press("Enter")
+    expect(page.get_by_role("heading", name=nickname)).to_be_visible()
+
+
 def guides(page, handlers):
     public = "/api/info/public"
     member = "/api/info/member"
@@ -117,4 +131,4 @@ def comments(page, handlers):
     assert calls == ["댓글", "댓글", "답글"]
 
 
-run(profile, profile_icon, guides, comments)
+run(profile, profile_icon, long_nickname, guides, comments)

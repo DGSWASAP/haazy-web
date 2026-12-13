@@ -129,11 +129,25 @@ a.primary:hover {
   color: #292a30;
 }
 .accountlink .avatar {
+  flex: none;
   width: 35px;
   height: 35px;
   background: #fbfaf6;
   border: 1px solid var(--border);
   object-fit: cover;
+}
+.topbar .topactions,
+.topbar .accountlink {
+  min-width: 0;
+}
+.topbar .accountlink strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topactions > .bell,
+.topactions > .sampleflag {
+  flex: none;
 }
 .workspace main {
   max-width: 1450px;
@@ -1498,7 +1512,6 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
 @media (max-width: 700px) {
   .topbar .crumb > svg, .topbar .crumb strong { display: none; }
   .topbar .crumb { flex: 1; }
-  .topbar .topactions { flex-shrink: 0; }
   .workspace:has(main[data-page="chats"] .composer) {
     height: var(--chat-view,100dvh);
     display: flex;

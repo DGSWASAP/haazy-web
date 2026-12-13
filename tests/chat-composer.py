@@ -132,6 +132,36 @@ def room_retry(page, handlers):
         assert page.locator(".messages").bounding_box()["height"] > 0
 
 
+def confirmed_send(page, handlers):
+    pending = []
+    messages = list(DEMO[MESSAGES]["json"])
+
+    def post(route):
+        messages.append({**messages[-1], **route.request.post_data_json, "id": 13})
+        route.fulfill(json=messages[-1])
+
+    handlers["POST", MESSAGES] = post
+    start(page, handlers)
+    expect(page.locator(".statuspill")).to_have_text("실시간 연결")
+    handlers["GET", MESSAGES] = pending.append
+    with page.expect_request(BASE + MESSAGES):
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    text = field(page, "메시지")
+    text.fill("전송 완료")
+    text.press("Enter")
+    sent = page.get_by_text("전송 완료", exact=True)
+    expect(sent).to_be_visible()
+    handlers["GET", MESSAGES] = lambda r: r.fulfill(status=503, json={})
+    pending.pop().fulfill(json=messages[:-1])
+    expect(button(page, "다시 확인")).to_be_visible()
+    expect(sent).to_be_visible()
+    handlers["GET", MESSAGES] = lambda r: r.fulfill(json=messages)
+    button(page, "다시 확인").click()
+    expect(button(page, "다시 확인")).to_have_count(0)
+    expect(sent).to_have_count(1)
+    assert len(messages) == 4
+
+
 def reveal_latest(page, handlers):
     messages = [{"id": i, "chatRoomId": 5, "content": f"이전 대화 {i}"} for i in range(1, 26)]
     reads = []
@@ -188,4 +218,4 @@ def reveal_latest(page, handlers):
     assert reads == [26, 26]
 
 
-run(send_text, attach_and_resize, replace_photo, room_retry, reveal_latest)
+run(send_text, attach_and_resize, replace_photo, room_retry, reveal_latest, confirmed_send)

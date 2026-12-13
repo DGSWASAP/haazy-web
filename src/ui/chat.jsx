@@ -387,6 +387,7 @@ function Room({ id }) {
     [ready, setReady] = useState(false),
     task = useTask(),
     textRequestId = useRef(uuid()),
+    writes = useRef(0),
     reload = useRef(),
     scroller = useRef(),
     flow = useRef(),
@@ -447,12 +448,13 @@ function Room({ id }) {
         return;
       }
       reading = true;
+      const before = writes.current;
       try {
         const list = await Chat.fetchChatMessages({
           conversationId: id,
           signal: c.signal,
         });
-        if (c.signal.aborted) return;
+        if (c.signal.aborted || before !== writes.current) return;
         set(list);
         setReady(true);
         fail("");
@@ -494,16 +496,32 @@ function Room({ id }) {
     if (follow.current && latest.current) toLatest();
     else setUnseen(true);
   }, [lastId]);
+  function applyConfirmed(message) {
+    // A successful write already contains the validated message. An older poll
+    // must not undo it while the follow-up read is pending or unavailable.
+    writes.current++;
+    set((list) => {
+      const current = list.find((item) => item.id === message.id);
+      if (current) {
+        if (current.revision > message.revision) return list;
+        return list.map((item) => item.id === message.id ? message : item);
+      }
+      if (message.photo?.deletedAt) return list;
+      return [...list, message].sort((a, b) => Chat.compareChatIds(a.id, b.id));
+    });
+    reload.current();
+  }
   async function send() {
+    let message;
     if (photo) {
-      await Media.sendChatPhoto({
+      message = await Media.sendChatPhoto({
         conversationId: id,
         image: photo,
         requestId: photo.requestId,
       });
       setPhoto(null);
     } else {
-      await Chat.createChatMessage({
+      message = await Chat.createChatMessage({
         conversationId: id,
         content: draft,
         requestId: textRequestId.current,
@@ -514,7 +532,7 @@ function Room({ id }) {
     // Clear the filter that hid this send, but keep a newer search made in flight.
     search((current) => current === q ? "" : current);
     follow.current = true;
-    reload.current();
+    applyConfirmed(message);
   }
   return (
     <>
@@ -609,8 +627,7 @@ function Room({ id }) {
                       <Action
                         ask="이 사진을 삭제할까요?"
                         fn={async () => {
-                          await Media.deleteChatPhoto(id, m.id);
-                          reload.current();
+                          applyConfirmed(await Media.deleteChatPhoto(id, m.id));
                         }}
                       >
                         사진 삭제

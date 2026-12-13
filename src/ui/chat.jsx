@@ -30,6 +30,8 @@ import {
   Feedback,
   useTask,
   useData,
+  useBoardView,
+  useBoardPaging,
   Pager,
   Extras,
   FilePick,
@@ -43,14 +45,15 @@ import {
 } from "./common";
 export function ChatPages({ parts: [_, id, mode] }) {
   const wide = useMediaQuery("(min-width: 1000px)");
+  const [view, update] = useBoardView({ page: 0, q: "" });
   if (id === "new") return <NewRoom />;
   if (mode === "members") return <Members id={id} />;
-  if (!wide && !id) return <Rooms />;
+  if (!wide && !id) return <Rooms view={view} update={update} />;
   return (
     <div className={wide ? "chatdesk" : "chatmobile"}>
       {wide && (
         <aside className="roomrail" aria-label="대화방 목록">
-          <Rooms active={id} />
+          <Rooms active={id} view={view} update={update} />
         </aside>
       )}
       <div key="conversation" className={wide ? "roomdetail" : undefined}>
@@ -69,16 +72,15 @@ export function ChatPages({ parts: [_, id, mode] }) {
     </div>
   );
 }
-function Rooms({ active }) {
-  const [page, setPage] = useState(0),
-    [q, search] = useState(""),
-    state = useData(
-      (s) =>
-        (!active && page === 0 ? takeChatPage(s) : undefined) ??
-        Chat.fetchConversationPage({ page, size: chatPageSize, signal: s }),
-      [page],
-      { keepOnReload: true },
-    );
+function Rooms({ active, view: { page, q }, update }) {
+  const state = useData(
+    (s) =>
+      (!active && page === 0 ? takeChatPage(s) : undefined) ??
+      Chat.fetchConversationPage({ page, size: chatPageSize, signal: s }),
+    [page],
+    { keepOnReload: true },
+  );
+  const [list, turn] = useBoardPaging(page, state.data?.page !== page, update);
   const reload = useRef(state.reload);
   reload.current = state.reload;
   const ids = state.data?.content?.map((r) => r.id).sort().join(",") || "";
@@ -115,10 +117,10 @@ function Rooms({ active }) {
       />
       <SearchBox
         value={q}
-        onChange={search}
+        onChange={(q) => update({ q })}
         placeholder="현재 페이지 대화방 검색"
       />
-      <div className="panel roomlist">
+      <div className="panel roomlist" ref={list}>
         <Result state={state}>
           {(r) => (
             <>
@@ -150,7 +152,7 @@ function Rooms({ active }) {
               {!r.content.some((x) => x.name.includes(q)) && (
                 <Empty>{q ? "검색 결과가 없어요." : "참여 중인 대화방이 없어요."}</Empty>
               )}
-              <Pager page={page} set={setPage} more={r.hasNext} />
+              <Pager page={page} set={turn} more={r.hasNext} />
             </>
           )}
         </Result>

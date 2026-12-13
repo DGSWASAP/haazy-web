@@ -36,11 +36,11 @@ export function go(path, replace = false, fromLink = false) {
   if (!path.startsWith("/") || path.startsWith("//")) return;
   // Only mark a known list → detail click; a bookmark still returns to its board.
   const board = path.match(/^(\/(?:community|errands|lost|notices))\/\d+$/)?.[1];
-  const tickets = path.match(/^(\/(?:admin|me)\/(?:reports|inquiries))\/\d+$/)?.[1];
+  const detailList = path.match(/^(\/chats|\/(?:admin|me)\/(?:reports|inquiries))\/\d+$/)?.[1];
   const fromInbox = !replace && location.pathname === "/inbox" && /^\/(?:notices|errands|chats)\/\d+$/.test(path);
   const fromList = fromLink && !replace && (
     (board && [board, "/", "/explore"].includes(location.pathname)) ||
-    tickets === location.pathname
+    detailList === location.pathname
   );
   const origin = fromInbox ? { fromInbox: true } : fromList ? { fromList: true } : {};
   history[replace ? "replaceState" : "pushState"](origin, "", path);

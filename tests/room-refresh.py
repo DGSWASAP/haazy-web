@@ -48,6 +48,34 @@ def refresh(page, handlers):
         expect(field(page, "검색")).to_have_value("합성 방 5")
 
 
+def return_to_room_list(page, handlers):
+    def listing(route):
+        index = int(parse_qs(urlsplit(route.request.url).query)["page"][0])
+        item = LIST["content"][0]
+        rows = [{**item, "name": "작업 모임"}] if index else [
+            {**item, "id": i + 10, "name": f"합성 방 {i}"} for i in range(20)]
+        route.fulfill(json={**LIST, "content": rows, "page": index, "totalPages": 2,
+                            "totalElements": 21, "hasNext": not index})
+
+    handlers["GET", ROOMS] = listing
+    handlers["PUT", "/api/chat/rooms/5/read"] = lambda r: r.fulfill(status=204)
+    login(page, "/chats")
+    button(page, "다음").press("Enter")
+    row = page.get_by_role("link", name="작업 모임")
+    expect(row).to_be_focused()
+    field(page, "검색").fill("작업")
+    for browser in [True, False]:
+        row.press("Enter")
+        expect(page.locator(".bubble")).to_have_count(3)
+        if browser:
+            page.go_back()
+        elif page.viewport_size["width"] < 1000:
+            page.get_by_role("link", name="돌아가기").click()
+        expect(field(page, "검색")).to_have_value("작업")
+        expect(page.locator(".roomlist .pager span")).to_have_text("2페이지")
+        expect(row).to_be_visible()
+
+
 def selected_room(page, handlers):
     path = "/api/chat/rooms/5/messages"
     handlers["PUT", "/api/chat/rooms/5/read"] = lambda r: r.fulfill(status=204)
@@ -229,4 +257,5 @@ def mark_failure(page, handlers):
     expect(page).to_have_url(BASE + "/inbox")
 
 
-run(refresh, selected_room, invitation, pending_decision, changed_invitation, return_to_inbox, mark_failure)
+run(refresh, return_to_room_list, selected_room, invitation, pending_decision,
+    changed_invitation, return_to_inbox, mark_failure)

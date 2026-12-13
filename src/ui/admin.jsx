@@ -162,8 +162,12 @@ function UsersAdmin() {
       </Form>
       {results?.length === 0 && <Empty>검색 결과가 없어요.</Empty>}
       {results?.map((r) => (
-        <Row key={r.id} title={r.name} meta={r.email}>
-          <Action fn={() => read((signal) => Admin.getUser(r.email, undefined, signal), pick)}>
+        <Row key={r.id} title={r.name} meta={<span id={"member-email-" + r.id}>{r.email}</span>}>
+          <Action
+            aria-describedby={"member-email-" + r.id}
+            aria-current={String(who?.id) === r.id ? "true" : undefined}
+            fn={() => read((signal) => Admin.getUser(r.email, undefined, signal), pick)}
+          >
             회원 선택
           </Action>
         </Row>
@@ -209,7 +213,7 @@ function MemberControls({ who, update, remove }) {
   }
   return (
     <fieldset className="inset" disabled={busy}>
-      <strong>{who.email}</strong>
+      <strong>{who.email} · 회원 ID {who.id}</strong>
       <Form onSave={(data) => run(() => update(data))}>
         <Field label="이름" name="name" value={who.name} />
         <Field label="닉네임" name="nickname" value={who.nickname} />
@@ -238,7 +242,8 @@ function Charge({ who, run }) {
       amount > Admin.MAX_POINT_CHARGE
     )
       throw Error("충전 금액과 계정을 확인해주세요.");
-    if (!confirm(who.nickname + "에게 " + fmt(amount) + " P를 충전할까요?"))
+    const recipient = `${who.nickname} (회원 ID ${who.id})`;
+    if (!confirm(`${recipient}\n${who.email}\n${fmt(amount)} P를 충전할까요?`))
       return false;
     await submitCharge({
       origin: BASE_URL,
@@ -253,7 +258,7 @@ function Charge({ who, run }) {
           snapshot.accessToken,
         ),
     });
-    announce(who.nickname + "에게 " + fmt(amount) + " P 충전을 완료했어요.");
+    announce(recipient + "에게 " + fmt(amount) + " P 충전을 완료했어요.");
   };
   return (
     <Form label="포인트 충전" onSave={(d) => run(() => save(d))} resetOnSuccess>

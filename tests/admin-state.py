@@ -157,11 +157,14 @@ def member_selection(page, handlers):
     field(page, "이메일 검색어").fill("member")
     button(page, "회원 검색").click()
     choices = button(page, "회원 선택")
+    expect(choices.first).to_have_accessible_description(people[0]["email"])
+    expect(choices.last).to_have_accessible_description(people[1]["email"])
     name = page.locator(".inset input[name=name]")
     with page.expect_request(BASE + first):
         choices.first.click()
     choices.last.click()
     expect(name).to_have_value("회원2")
+    expect(choices.last).to_have_attribute("aria-current", "true")
     held.pop().fulfill(json=people[0])
     expect(name).to_have_value("회원2")
 
@@ -183,4 +186,49 @@ def member_selection(page, handlers):
     expect(button(page, "포인트 충전")).to_have_count(0)
 
 
-run(ticket_status, processed_elsewhere, report_queue, member_selection, admin=True)
+def charge_recipient(page, handlers):
+    path = "/auth/admin/users"
+    people = [dict(id=i, name="학생", nickname="합성 회원", grade="BRONZE",
+                   email=f"member{i}@example.invalid") for i in (1, 2)]
+    handlers["GET", path] = lambda r: r.fulfill(json=people)
+    for person in people:
+        handlers["GET", path + f"/member{person['id']}%40example.invalid"] = lambda r, p=person: r.fulfill(json=p)
+    dialogs, submitted = [], []
+
+    def confirm(dialog):
+        dialogs.append(dialog.message)
+        if len(dialogs) <= 2:
+            dialog.dismiss()
+        else:
+            dialog.accept()
+
+    def charge(route):
+        submitted.append(route.request.post_data_json)
+        if len(submitted) == 1:
+            return route.fulfill(status=503, json={})
+        route.fulfill(status=204)
+
+    handlers["POST", path + "/2/points"] = charge
+    page.on("dialog", confirm)
+    login(page, "/admin/users")
+    field(page, "이메일 검색어").fill("member")
+    button(page, "회원 검색").click()
+    amount = field(page, "충전 포인트")
+    submit = button(page, "포인트 충전")
+    for i, person in enumerate(people):
+        button(page, "회원 선택").nth(i).press("Enter")
+        expect(page.locator(".inset")).to_contain_text(person["email"])
+        amount.fill("120")
+        submit.click()
+        assert person["email"] in dialogs[i] and f"회원 ID {i+1}" in dialogs[i]
+        expect(amount).to_have_value("120")
+        assert not submitted
+    submit.click()
+    expect(page.locator(".inset [role=alert]")).to_be_visible()
+    submit.click()
+    expect(page.locator("button.toast")).to_contain_text("회원 ID 2")
+    expect(amount).to_have_value("")
+    assert len(submitted) == 2 and submitted[0] == submitted[1] and submitted[0]["amount"] == 120
+
+
+run(ticket_status, processed_elsewhere, report_queue, member_selection, charge_recipient, admin=True)

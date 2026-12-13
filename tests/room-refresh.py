@@ -220,7 +220,8 @@ def return_to_inbox(page, handlers):
 
     handlers["GET", "/api/users/me/notifications"] = read
     login(page, "/inbox")
-    button(page, "다음").click()
+    button(page, "다음").press("Enter")
+    expect(page.locator(".inboxrow button")).to_be_focused()
     for use_browser in (False, True):
         expect(page.locator(".pager span")).to_have_text("2페이지")
         page.locator(".inboxrow button").press("Enter")

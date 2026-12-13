@@ -141,7 +141,9 @@ export function PageList({ load, render, empty, extra, keepOnReload = false }) {
     );
   return <PageRows s={s} page={page} set={set} render={render} empty={empty} />;
 }
-function PageRows({s, page, set, render, empty, listRef}) {
+function PageRows({s, page, set, render, empty}) {
+  const loading = (s.data?.page ?? s.data?.number) !== page;
+  const [listRef, turn] = useBoardPaging(page, loading, ({ page }) => set(page));
   return (
     <Result state={s}>
       {(r) => (
@@ -157,7 +159,7 @@ function PageRows({s, page, set, render, empty, listRef}) {
           )}
           <Pager
             page={page}
-            set={set}
+            set={turn}
             more={r.hasNext ?? page + 1 < r.totalPages}
           />
         </div>
@@ -284,7 +286,7 @@ export function Account({ parts: [root, page, id] }) {
           <PageList
             load={Safety.listBlockedUsers}
             render={(x, reload) => (
-              <Row title={x.nickname}>
+              <Row pageItem title={x.nickname}>
                 <Action
                   ask="차단을 해제할까요?"
                   fn={async () => {
@@ -477,6 +479,7 @@ function Points() {
           load={Me.listMyPointTransactions}
           render={(x) => (
             <Row
+              pageItem
               title={x.title}
               meta={x.date}
               end={(x.amount > 0 ? "+" : "") + fmt(x.amount) + " P"}
@@ -603,7 +606,6 @@ function TicketList({ report, admin, title, base }) {
     (signal) => fetcher({ page, size: 20, status: filter || undefined }, undefined, signal),
     [page, filter],
   );
-  const [listRef, turn] = useBoardPaging(page, s.data?.page !== page, update);
   useEffect(() => {
     // Resolving the last pending report can remove an entire page from the filter.
     if (s.data?.page === page && page > 0 && !s.data.content.length && page >= s.data.totalPages)
@@ -642,8 +644,7 @@ function TicketList({ report, admin, title, base }) {
       <PageRows
         s={s}
         page={page}
-        set={turn}
-        listRef={listRef}
+        set={(page) => update({ page })}
         render={(x) => (
           <Row
             to={base + "/" + x.id}
@@ -1216,7 +1217,7 @@ function InboxRow({ x, reload }) {
   }
   return (
     <div className="inboxrow">
-      <span className="action"><button type="button" aria-busy={task.busy || decision.busy}
+      <span className="action"><button type="button" data-page-item aria-busy={task.busy || decision.busy}
         aria-disabled={disabled} onClick={() => !disabled && task.run(async () => {
           if (invite && status === "PENDING") {
             open.current = true;

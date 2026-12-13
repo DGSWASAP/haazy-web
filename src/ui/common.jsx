@@ -156,7 +156,7 @@ export function useBoardPaging(page, busy, update) {
     origin.current = null;
     // Do not interrupt someone who moved to the search box while waiting.
     if (document.activeElement !== document.body && document.activeElement !== previous) return;
-    const first = list.current?.querySelector("a[href]");
+    const first = list.current?.querySelector("a[href], [data-page-item]");
     first?.focus({ preventScroll: true });
     first?.scrollIntoView({ block: "nearest" });
   }, [page, busy]);
@@ -406,6 +406,7 @@ export function Row({
   end,
   icon: Icon,
   tone = "mint",
+  pageItem,
   children,
 }) {
   const body = (
@@ -429,7 +430,7 @@ export function Row({
       {body}
     </Link>
   ) : (
-    <div className="row">{body}</div>
+    <div className="row" data-page-item={pageItem} tabIndex={pageItem ? -1 : undefined}>{body}</div>
   );
 }
 export function SearchBox({

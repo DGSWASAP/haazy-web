@@ -1,4 +1,6 @@
 """Profile refresh, independent guide reads and comment forms with local replies."""
+from urllib.parse import parse_qs, urlsplit
+
 from playwright.sync_api import expect
 
 from isolated_web import BASE, DEMO, PROFILE, button, field, login, run
@@ -91,6 +93,23 @@ def my_posts_profile(page, handlers):
     expect(page.locator(".postrow h3")).to_have_text(["합성 게시글 1", "합성 게시글 3"])
     expect(page.get_by_role("heading", level=2)).to_have_text("작성한 게시글 2개")
     assert len(reads) == 1
+
+
+def points_pages(page, handlers):
+    def transactions(route):
+        number = int(parse_qs(urlsplit(route.request.url).query)["page"][0])
+        rows = [{"id": i, "description": f"합성 거래 {number * 20 + i}", "amount": 10}
+                for i in range(1, 21)]
+        route.fulfill(json={"number": number, "totalPages": 2, "content": rows})
+
+    handlers["GET", "/api/points/me/transactions"] = transactions
+    login(page, "/me/points")
+    first = page.locator("main .panel > .row").first
+    for name, index in [("다음", 21), ("이전", 1)]:
+        button(page, name).press("Enter")
+        expect(first.locator("strong")).to_have_text(f"합성 거래 {index}")
+        expect(first).to_be_focused()
+        expect(first).to_be_in_viewport()
 
 
 def points_storage_failure(page, handlers):
@@ -216,4 +235,4 @@ def reply_draft(page, handlers):
     expect(reply).to_have_value("작성 중인 답글")
 
 
-run(profile, profile_icon, long_nickname, my_posts_profile, points_storage_failure, guides, comments, reply_draft)
+run(profile, profile_icon, long_nickname, my_posts_profile, points_pages, points_storage_failure, guides, comments, reply_draft)

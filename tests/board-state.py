@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect
 
-from isolated_web import BASE, DEMO, button, field, login, run
+from isolated_web import BASE, DEMO, ROOT, button, field, login, run
 
 ERRANDS = "/api/errands"
 LOST = "/lost/items"
@@ -57,10 +57,18 @@ def local_filters(page, handlers):
     handlers["GET", photo] = lambda r: r.fulfill(status=503, json={})
     page.locator(".postrow").click()
     expect(page.locator(".gallery img")).to_have_count(1)
+    retry = page.get_by_role("button", name=re.compile("사진 1 다시 불러오기"))
+    # A partial download may still have a successful status and JPEG content type.
+    partial = (ROOT / "demo/media" / DEMO[photo]["media"]).read_bytes()[:20]
+    handlers["GET", photo] = lambda r: r.fulfill(content_type="image/jpeg", body=partial)
+    with page.expect_response(BASE + photo):
+        retry.click()
+    expect(retry).to_be_visible()
     del handlers["GET", photo]
-    page.get_by_role("button", name=re.compile("사진 1 다시 불러오기")).click()
+    retry.press("Enter")
     expect(page.locator(".gallery img")).to_have_count(2)
-    assert requests.count(photo) == 2 and requests.count(other) == 1
+    page.wait_for_function("Array.from(document.querySelectorAll('.gallery img')).every(img => img.naturalWidth)")
+    assert requests.count(photo) == 3 and requests.count(other) == 1
     page.locator("main a.back").click()
     expect(page.locator(".pager span")).to_have_text("2페이지")
     expect(field(page, "검색")).to_have_value("  두 번째 ")

@@ -101,6 +101,7 @@ export function ItemPicture({ url, load, alt = "", kind, ready = true }) {
       src={url && src?.url === url ? src.local : "/brand/logo.webp"}
       alt={alt}
       loading="lazy"
+      onError={() => setSrc(null)}
     />
   );
 }

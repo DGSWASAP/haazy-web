@@ -460,7 +460,14 @@ export function SecureImage({ load, label, download = false }) {
   ) : url ? (
     <figure>
       <a href={url} target="_blank" rel="noopener noreferrer">
-        <img src={url} alt={label} />
+        <img
+          src={url}
+          alt={label}
+          onError={() => {
+            set("");
+            fail(true);
+          }}
+        />
       </a>
       {download && (
         <a href={url} download="haazy-photo.jpg">

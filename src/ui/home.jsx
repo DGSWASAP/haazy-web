@@ -182,7 +182,19 @@ export function PostRow({ p, deferPhoto = false, layoutReady = true }) {
     </Link>
   );
 }
+const posterDescriptions = [
+  "막히면 부탁해. 잘하면 도와줘. 코딩부터 공부까지 학교에서 서로 도와요.",
+  "네가 잘하는 게 누군가에겐 큰 도움. 코딩과 공부, 작은 부탁까지 함께 해결해요.",
+  "혼자 끙끙? 같이 haazy! 코드 질문부터 잃어버린 이어폰 찾기까지 우리 학교에서 연결해요.",
+  "막힌 코드부터 잃어버린 물건까지. 채팅으로 도움을 주고받고 분실물을 등록해요.",
+  "부탁도, 질문도, 분실물도. 학교에서 필요한 연결을 한곳에 모았어요.",
+  "학교생활, 혼자 해결하지 마. 코드 설명을 부탁하고 같이 공부할 친구를 찾고 분실물을 올려요.",
+  "작은 부탁이 가까운 학교를 만든다. 묻고 돕고 찾는 우리 학교생활.",
+  "혼자 고민하던 순간, 연결이 시작된다. 코드가 안 풀리거나 물건을 잃어버렸다면 우리 학교에 물어봐요.",
+  "학교생활 퀘스트, 혼자 깨지 마. 막힌 코드 질문하기, 필요한 도움 부탁하기, 분실물 등록하기.",
+];
 function PosterGallery({ layoutReady }) {
+  const count = posterDescriptions.length;
   const [index, select] = useState(2),
     [open, setOpen] = useState(false),
     dialog = useRef(null);
@@ -201,6 +213,7 @@ function PosterGallery({ layoutReady }) {
         className="posterthumb"
         ref={image.ref}
         aria-label="포스터 크게 보기"
+        aria-describedby="poster-description"
         onClick={() => {
           image.reveal();
           setOpen(true);
@@ -208,24 +221,27 @@ function PosterGallery({ layoutReady }) {
       >
         <img
           src={image.ready ? "/brand/poster-" + (index + 1) + ".webp" : undefined}
-          alt={"Haazy 홍보 포스터 " + (index + 1)}
+          alt=""
         />
         <span>
           <ArrowUpRight size={16} />
         </span>
       </button>
+      <span id="poster-description" className="sr" aria-live="polite" aria-atomic="true">
+        {count}장 중 {index + 1}번째. {posterDescriptions[index]}
+      </span>
       <div className="posternav">
         <span>홍보 포스터</span>
         <div>
           <button
-            onClick={() => select((index + 8) % 9)}
+            onClick={() => select((index + count - 1) % count)}
             aria-label="이전 포스터"
           >
             <ArrowLeft size={15} />
           </button>
-          <small>{index + 1} / 9</small>
+          <small aria-hidden="true">{index + 1} / {count}</small>
           <button
-            onClick={() => select((index + 1) % 9)}
+            onClick={() => select((index + 1) % count)}
             aria-label="다음 포스터"
           >
             <ArrowRight size={15} />
@@ -233,11 +249,15 @@ function PosterGallery({ layoutReady }) {
         </div>
       </div>
       {open && (
-        <dialog ref={dialog} onClose={() => setOpen(false)}>
+        <dialog
+          ref={dialog}
+          aria-label={"홍보 포스터 " + (index + 1) + "번"}
+          onClose={() => setOpen(false)}
+        >
           <img
             className="posterlarge"
             src={"/brand/poster-" + (index + 1) + ".webp"}
-            alt={"Haazy 홍보 포스터 " + (index + 1)}
+            alt={posterDescriptions[index]}
           />
           <button autoFocus onClick={() => dialog.current.close()}>
             닫기

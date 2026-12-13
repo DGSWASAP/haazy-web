@@ -86,12 +86,20 @@ def home_controls(page, handlers):
         link = main.get_by_role("link", name=name + " 전체보기", exact=True)
         expect(link).to_have_attribute("href", path)
     poster = button(page, "포스터 크게 보기")
-    for key in ["Escape", "Enter"]:
+    description = page.locator(".posterpanel [aria-live=polite]")
+    for index, key in [(3, "Escape"), (4, "Enter")]:
+        expect(description).to_contain_text(f"9장 중 {index}번째")
+        expect(poster).to_have_accessible_description(description.inner_text())
         poster.press("Enter")
+        dialog = page.get_by_role("dialog", name=f"홍보 포스터 {index}번")
+        expect(dialog).to_be_visible()
+        expect(description).to_contain_text(dialog.get_by_role("img").get_attribute("alt"))
         close = button(page, "닫기")
         expect(close).to_be_focused()
         close.press(key)
         expect(poster).to_be_focused()
+        button(page, "다음 포스터").press("Enter")
+        expect(button(page, "다음 포스터")).to_be_focused()
     if page.viewport_size["width"] < 701:
         assert not calls
         page.set_viewport_size({"width": 1440, "height": 900})

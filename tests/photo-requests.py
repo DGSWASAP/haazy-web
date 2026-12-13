@@ -21,6 +21,27 @@ PHOTOS = {
 }
 
 
+def check_gallery_responses(page, detail_path, photo_path):
+    photo_url = BASE + photo_path
+    gallery = page.locator(".article .gallery")
+    for response in (
+        {"path": PHOTOS["b"], "content_type": "application/octet-stream"},
+        {"body": b"", "content_type": "image/jpeg"},
+        {"body": bytes(5 * 1024 * 1024 + 1), "content_type": "image/jpeg"},
+    ):
+        page.route(photo_url, lambda route: route.fulfill(**response), times=1)
+        with page.expect_response(photo_url) as received:
+            page.goto(BASE + detail_path)
+        assert received.value.status == 200
+        expect(gallery.get_by_text("사진을 열 수 없어요.")).to_be_visible()
+        expect(gallery.get_by_role("link")).to_have_count(0)
+
+    page.route(photo_url, lambda route: route.fulfill(path=PHOTOS["b"], content_type="image/jpeg"), times=1)
+    page.goto(BASE + detail_path)
+    expect(gallery.locator('a[href^="blob:"] img')).to_be_visible()
+    page.wait_for_function('document.querySelector(".gallery img")?.naturalWidth > 0')
+
+
 def run(browser):
     context = browser.new_context(locale="ko-KR", viewport={"width": 1440, "height": 960}, service_workers="block")
     requests = Counter()
@@ -104,6 +125,8 @@ def run(browser):
     expect(page.locator(".gallery img")).to_have_count(1)
     page.wait_for_function('document.querySelector(".gallery img")?.naturalWidth === 700')
     assert requests["b"] == 2
+    check_gallery_responses(page, "/lost/2", "/lost/items/2/photos/1")
+    check_gallery_responses(page, "/errands/6", PHOTO)
     page.get_by_role("link", name="수정", exact=True).click()
     expect(page.locator(".gallery img")).to_have_count(1)
     page.once("dialog", lambda dialog: dialog.accept())
@@ -114,7 +137,7 @@ def run(browser):
     expect(page.locator(".gallery img")).to_have_count(0)
     assert deleted and requests["b"] == 3
     context.close()
-    print("PASS overlap, object URL cleanup, two accounts, 403, fresh reads and deletion", flush=True)
+    print("PASS errand/lost photo MIME and size, valid images, overlap, cleanup, two accounts, 403 and deletion", flush=True)
 
 
 with sync_playwright() as playwright:

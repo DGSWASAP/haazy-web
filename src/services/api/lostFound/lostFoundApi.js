@@ -1,7 +1,7 @@
 import { request } from "../api";
 import { integerJson } from "../integerJson";
 import { appendPhoto } from "../photoFormData";
-import { photoResponseType } from "../photoResponse";
+import { requestPhoto } from "../photoResponse";
 
 function itemId(value) {
   if (
@@ -202,10 +202,7 @@ export async function uploadLostPhoto(id, asset, requestId, token, signal) {
 }
 
 export function getLostPhoto(id, photoId, token, signal) {
-  return request(`/lost/items/${itemId(id)}/photos/${itemId(photoId)}`, token, {
-    responseType: photoResponseType,
-    signal,
-  });
+  return requestPhoto(`/lost/items/${itemId(id)}/photos/${itemId(photoId)}`, token, signal);
 }
 
 export function deleteLostPhoto(id, photoId, token, signal) {

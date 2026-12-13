@@ -1,0 +1,92 @@
+"""Synthetic applicant selection and review loading, without a live service."""
+from playwright.sync_api import expect
+
+from isolated_web import BASE, DEMO, button, field, login, run
+
+ERRAND = "/api/errands/5"
+APPLICATIONS = ERRAND + "/applications"
+REVIEWS = "/auth/admin/errand-reviews"
+
+
+def page_data(rows):
+    return {"content": rows, "page": 0, "size": 20, "totalPages": 1, "totalElements": len(rows), "hasNext": False}
+
+
+def selection(page, handlers):
+    rows = [{"id": i + 1, "errandId": 5, "status": "APPLIED", "applicantNickname": "합성 " + str(i + 1)}
+            for i in range(2)]
+    handlers["GET", APPLICATIONS] = lambda r: r.fulfill(json=page_data(rows))
+    selected = APPLICATIONS + "/1/select"
+    pending = []
+    handlers["POST", selected] = pending.append
+    login(page, "/errands/5")
+    page.on("dialog", lambda d: d.accept())
+    choose = button(page, "선정")
+    random = button(page, "랜덤 매칭")
+    with page.expect_request(BASE + selected):
+        choose.first.click()
+    expect(choose.last).to_be_disabled()
+    expect(random).to_be_disabled()
+    pending.pop().fulfill(status=503, json={})
+    expect(button(page, "최신 상태 확인")).to_be_visible()
+    expect(choose.last).to_be_disabled()
+    rows[0]["status"] = "WITHDRAWN"
+    button(page, "최신 상태 확인").click()
+    expect(choose).to_have_count(1)
+    expect(choose).to_be_enabled()
+    handlers["POST", ERRAND + "/random-match"] = pending.append
+    with page.expect_request(BASE + ERRAND + "/random-match"):
+        random.click()
+    expect(choose).to_be_disabled()
+    handlers["GET", ERRAND] = lambda r: r.fulfill(json={**DEMO[ERRAND]["json"], "status": "MATCHED"})
+    handlers["GET", ERRAND + "/workflow"] = lambda r: r.fulfill(json={"errandId": 5, "workflowStatus": "IN_PROGRESS"})
+    pending.pop().fulfill(json={"errandId": 5, "status": "MATCHED", "performerId": 2,
+                                "workflowStatus": "IN_PROGRESS", "newlyMatched": True, "nickname": "합성"})
+    expect(choose).to_have_count(0)
+    expect(page.get_by_role("heading", name="진행중", exact=True)).to_be_visible()
+
+
+def reviews(page, handlers):
+    cases = [{"title": "검토 " + str(i), "errandId": i, "actionId": 100 + i,
+              "cause": "TIMEOUT", "kind": "COMPLETION"} for i in range(1, 21)]
+    handlers["GET", REVIEWS] = lambda r: r.fulfill(json=page_data(cases))
+    reads, sent = [], []
+
+    def opinions(route):
+        reads.append(route.request.url)
+        if len(reads) == 1:
+            return route.fulfill(status=503, json={})
+        route.fulfill(json={"content": [], "totalPages": 0, "page": 0})
+
+    def resolve(route):
+        sent.append(route.request.post_data_json)
+        cases.pop(0)
+        route.fulfill(json={"errandId": 1, "currentAction": {"id": 101}, "workflowStatus": "CANCELLED"})
+
+    handlers["GET", "/api/errands/1/actions/101/opinions"] = opinions
+    handlers["POST", REVIEWS + "/101/resolve"] = resolve
+    login(page, "/admin/reviews")
+    items = page.locator("main details summary")
+    expect(items).to_have_count(20)
+    assert not reads
+    items.first.click()
+    decision = page.get_by_role("combobox", name="판정", exact=True)
+    expect(button(page, "다시 시도")).to_be_visible()
+    expect(decision).to_be_disabled()
+    button(page, "다시 시도").click()
+    expect(page.get_by_text("등록된 의견이 없어요.")).to_be_visible()
+    expect(decision).to_have_value("")
+    decision.select_option("CANCEL")
+    field(page, "판정 사유").fill("합성 판정")
+    items.first.click()
+    items.first.click()
+    expect(field(page, "판정 사유")).to_have_value("합성 판정")
+    assert len(reads) == 2
+    page.on("dialog", lambda d: d.accept())
+    button(page, "판정 확정").click()
+    expect(items).to_have_count(19)
+    assert sent == [{"decision": "CANCEL", "reason": "합성 판정"}]
+
+
+run(selection)
+run(reviews, admin=True)

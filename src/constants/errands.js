@@ -1,4 +1,8 @@
 const STATUS_LABELS = {
+  APPLIED: "신청 중",
+  WITHDRAWN: "신청 철회",
+  SELECTED: "선정",
+  REJECTED: "미선정",
   MATCHING: "모집중",
   MATCHED: "매칭완료",
   IN_PROGRESS: "진행중",

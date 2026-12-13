@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Auth } from "../data";
 import { REGEX } from "../constants/regex";
-import { Form, Field, Action, Link, go } from "./common";
+import { validateNewPassword } from "../constants/password";
+import { Form, Field, Action, Link, go, useRequestScope } from "./common";
+import { PasswordReset } from "./passwordReset";
 
 const googleLoadError = "Google 인증 화면을 열 수 없습니다.";
 const googleButtonUrl = "https://accounts.google.com/gsi/button";
@@ -212,19 +214,30 @@ export function Google({ onCredential, emailAlternative = false }) {
     </div>
   );
 }
-export function AuthPage({ route, logoutWarning }) {
+export function AuthPage({ route, logoutWarning, storageWarning }) {
+  const reset = route.split("?")[0] === "/login/reset-password";
   const signup = route.startsWith("/signup"),
     [step, setStep] = useState(0),
     [email, setEmail] = useState(""),
+    [expired, setExpired] = useState(false),
     [proof, setProof] = useState(null);
+  const emailRequest = useRequestScope();
+
+  async function loginWithEmail(email, password) {
+    if (await Auth.login(email, password, emailRequest.start())) next();
+  }
+  function restartSignup(hasExpired) {
+    emailRequest.cancel();
+    setProof(null);
+    setExpired(hasExpired);
+    setStep(0);
+  }
   const next = () => {
     if (["/", "/login", "/signup"].includes(location.pathname)) go("/", true);
   };
   useEffect(() => {
-    document.title = (signup ? "회원가입" : "로그인") + " · Haazy";
-    setStep(0);
-    setProof(null);
-  }, [signup]);
+    document.title = (reset ? "비밀번호 찾기" : signup ? "회원가입" : "로그인") + " · Haazy";
+  }, [signup, reset]);
   return (
     <main className="auth">
       <div className="authbrand">
@@ -254,7 +267,7 @@ export function AuthPage({ route, logoutWarning }) {
           alt="Haazy"
         />
         <h1>
-          {signup ? (
+          {reset ? "비밀번호 찾기" : signup ? (
             "Create your account."
           ) : (
             <>
@@ -265,28 +278,43 @@ export function AuthPage({ route, logoutWarning }) {
           )}
         </h1>
         {(["connected", "vercel"].includes(import.meta.env.MODE)) && <p className="offlinenote">Haazy 서버 연동 · 실제 학교 계정을 사용하세요.</p>}
-        {!signup && logoutWarning && (
+        {!signup && !reset && storageWarning && (
+          <p className="error" role="alert">
+            브라우저에 남은 로그인 정보를 지우지 못했어요.
+            {logoutWarning && " 서버 세션 종료도 확인하지 못했어요."}
+            {" "}공용 기기라면 이 탭을 닫고 사이트 데이터를 지워 주세요.
+          </p>
+        )}
+        {!signup && !reset && !storageWarning && logoutWarning && (
           <p className="error" role="alert">
             이 브라우저에서는 로그아웃했지만 서버 세션 종료를 확인하지 못했습니다.
           </p>
         )}
-        {signup ? (
+        {reset ? <PasswordReset /> : signup ? (
           <>
             {step === 0 ? (
               <Form
+                key="send"
                 label="인증번호 보내기"
                 onSave={async (d) => {
-                  if (!REGEX.EMAIL.test(d.email))
+                  const address = d.email.trim().replace(/@dgsw\.hs\.kr$/i, "@dgsw.hs.kr");
+                  if (!REGEX.EMAIL.test(address))
                     throw Error("학교 이메일을 입력해주세요.");
-                  await Auth.sendEmailVerification(d.email);
-                  setEmail(d.email);
+                  const signal = emailRequest.start();
+                  setExpired(false);
+                  await Auth.sendEmailVerification(address, signal);
+                  if (signal.aborted) return;
+                  setEmail(address);
                   setStep(1);
                 }}
               >
+                {expired && <p role="alert">인증 시간이 만료됐어요. 다시 인증해주세요.</p>}
                 <Field
                   name="email"
                   label="학교 이메일"
                   type="email"
+                  value={email}
+                  maxLength={254}
                   autoComplete="email"
                 />
               </Form>
@@ -294,12 +322,16 @@ export function AuthPage({ route, logoutWarning }) {
               <>
                 <p>{email}</p>
                 <Form
+                  key="verify"
                   label="인증하기"
                   onSave={async (d) => {
+                    const signal = emailRequest.start();
                     const v = await Auth.confirmEmailVerification(
                       email,
                       d.code,
+                      signal,
                     );
+                    if (signal.aborted) return;
                     if (!v?.verificationToken || !(v.expiresIn > 0))
                       throw Error("인증 응답을 확인해주세요.");
                     setProof({
@@ -316,29 +348,26 @@ export function AuthPage({ route, logoutWarning }) {
                     autoComplete="one-time-code"
                   />
                 </Form>
-                <button onClick={() => setStep(0)}>이메일 다시 입력</button>
+                <button onClick={() => restartSignup(false)}>이메일 다시 입력</button>
               </>
             ) : (
               <Form
+                key="signup"
                 label="가입하기"
                 onSave={async (d) => {
                   if (Date.now() >= proof.expires) {
-                    setStep(0);
-                    throw Error("다시 인증해주세요.");
+                    restartSignup(true);
+                    return;
                   }
-                  if (
-                    d.password !== d.confirm ||
-                    !REGEX.PASSWORD.test(d.password)
-                  )
-                    throw Error(
-                      "영문·숫자·특수문자를 포함한 비밀번호를 확인해주세요.",
-                    );
+                  validateNewPassword(d.password);
+                  if (d.password !== d.confirm) throw Error("비밀번호가 서로 다릅니다.");
+                  const signal = emailRequest.start();
                   await Auth.signup({
                     ...d,
                     email,
                     emailVerificationToken: proof.token,
-                  });
-                  go("/login");
+                  }, signal);
+                  if (!signal.aborted) go("/login");
                 }}
               >
                 <Field name="name" label="이름" maxLength={30} />
@@ -349,7 +378,9 @@ export function AuthPage({ route, logoutWarning }) {
                   type="password"
                   autoComplete="new-password"
                   minLength={8}
+                  aria-describedby="signup-password-rule"
                 />
+                <small id="signup-password-rule">영문·숫자·특수문자 포함 8~72자, UTF-8 최대 72바이트</small>
                 <Field
                   name="confirm"
                   label="비밀번호 확인"
@@ -364,10 +395,7 @@ export function AuthPage({ route, logoutWarning }) {
           <>
             <Form
               label="로그인"
-              onSave={async (d) => {
-                await Auth.login(d.email, d.password);
-                next();
-              }}
+              onSave={(d) => loginWithEmail(d.email, d.password)}
             >
               <Field
                 name="email"
@@ -393,12 +421,11 @@ export function AuthPage({ route, logoutWarning }) {
               emailAlternative
               key={route}
               onCredential={async (t, s) => {
-                await Auth.googleLogin(t, s);
-                if (!s.aborted) next();
+                if (await Auth.googleLogin(t, s)) next();
               }}
             />
             <p className="joinline">
-              계정이 없나요? <Link to="/signup">회원가입</Link>
+              <Link to="/login/reset-password">비밀번호 찾기</Link> · 계정이 없나요? <Link to="/signup">회원가입</Link>
             </p>
             {import.meta.env.MODE === "demo" && (
               <details className="demologin">
@@ -407,11 +434,10 @@ export function AuthPage({ route, logoutWarning }) {
                   <Action
                     key={n}
                     fn={async () => {
-                      await Auth.login(
+                      await loginWithEmail(
                         i ? "admin@dgsw.hs.kr" : "demo@dgsw.hs.kr",
                         "demo-only",
                       );
-                      next();
                     }}
                   >
                     {n} 계정으로 둘러보기
@@ -422,7 +448,7 @@ export function AuthPage({ route, logoutWarning }) {
           </>
         )}
         <Link className="authlegal" to="/guides">
-          이용약관 · 개인정보처리방침
+          <span>이용약관</span> · <span>개인정보처리방침</span>
         </Link>
       </div>
     </main>

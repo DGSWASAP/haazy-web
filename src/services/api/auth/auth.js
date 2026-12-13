@@ -1,5 +1,5 @@
 import { API_ENDPOINTS } from "../../../constants/api";
-import { saveSession } from "../../session";
+import { getSessionRevision, saveSession } from "../../session";
 import { request, retryPreviousSessionLogouts } from "../api";
 export { logoutCurrentSession } from "../api";
 
@@ -22,9 +22,22 @@ export function normalizeAccessToken(value) {
   return token;
 }
 
+let latestLogin = 0;
+
 async function authenticate(path, body, signal) {
-  const response = await publicRequest(path, { method: "POST", body, signal });
   if (signal?.aborted) return null;
+  const attempt = ++latestLogin;
+  const revision = getSessionRevision();
+  const isCurrent = () =>
+    attempt === latestLogin && revision === getSessionRevision() && !signal?.aborted;
+  let response;
+  try {
+    response = await publicRequest(path, { method: "POST", body, signal });
+  } catch (error) {
+    if (!isCurrent()) return null;
+    throw error;
+  }
+  if (!isCurrent()) return null;
   const accessToken = normalizeAccessToken(response?.accessToken || "");
   if (!(await saveSession({ ...response, accessToken }, signal))) return null;
   retryPreviousSessionLogouts();
@@ -35,9 +48,10 @@ export function login(email, password, signal) {
   return authenticate(API_ENDPOINTS.LOGIN.BASE, { email: email.trim(), password }, signal);
 }
 
-export function signup({ email, emailVerificationToken, password, name, nickname }) {
+export function signup({ email, emailVerificationToken, password, name, nickname }, signal) {
   return publicRequest(API_ENDPOINTS.SIGNUP, {
     method: "POST",
+    signal,
     body: {
       email: email.trim(),
       emailVerificationToken,
@@ -48,17 +62,29 @@ export function signup({ email, emailVerificationToken, password, name, nickname
   });
 }
 
-export function sendEmailVerification(email) {
+export function sendEmailVerification(email, signal) {
   return publicRequest(API_ENDPOINTS.VERIFY.EMAIL_SEND, {
     method: "POST",
+    signal,
     body: { email: email.trim() },
   });
 }
 
-export function confirmEmailVerification(email, code) {
+export function confirmEmailVerification(email, code, signal) {
   return publicRequest(API_ENDPOINTS.VERIFY.EMAIL_CONFIRM, {
     method: "POST",
+    signal,
     body: { email: email.trim(), code },
+  });
+}
+
+export function sendPasswordReset(email, signal) {
+  return publicRequest("/auth/user/password-reset/send", { method: "POST", body: { email }, signal });
+}
+
+export function confirmPasswordReset(email, code, newPassword, signal) {
+  return publicRequest("/auth/user/password-reset/confirm", {
+    method: "POST", body: { email, code, newPassword }, signal,
   });
 }
 

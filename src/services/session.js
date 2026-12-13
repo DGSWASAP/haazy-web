@@ -4,16 +4,35 @@ const listeners = new Set();
 let refreshToken = null;
 let revision = 0;
 let timer;
-function change(reason) {
+let active = false;
+let cleanupFailed = false;
+export const sessionCleanupFailed = () => cleanupFailed;
+
+function change(reason, accessToken) {
   const changedRevision = ++revision;
-  for (const listener of listeners)
-    listener(getSession()?.accessToken, { reason });
+  for (const listener of listeners) listener(accessToken, { reason });
   return changedRevision;
 }
+
+function clearStoredSession() {
+  try {
+    sessionStorage.removeItem(key);
+  } catch {
+    try {
+      sessionStorage.setItem(key, "");
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function signOut() {
-  sessionStorage.removeItem(key);
   clearTimeout(timer);
   refreshToken = null;
+  active = false;
+  // Do not restore an uncleared browser record in this tab.
+  cleanupFailed = !clearStoredSession();
   return change("logout");
 }
 export const getSessionRevision = () => revision;
@@ -30,13 +49,27 @@ function schedule(deadline) {
     );
 }
 export function getSession(expected) {
-  const raw = sessionStorage.getItem(key);
-  if (!raw) return null;
-  const record = JSON.parse(raw);
-  if (record.expiresAt && Date.now() >= record.expiresAt) {
+  if (cleanupFailed) return null;
+  let record;
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) {
+      if (active) signOut();
+      return null;
+    }
+    record = JSON.parse(raw);
+  } catch {
     signOut();
     return null;
   }
+  if (
+    typeof record?.accessToken !== "string" || !record.accessToken ||
+    (record.expiresAt != null && (!Number.isFinite(record.expiresAt) || Date.now() >= record.expiresAt))
+  ) {
+    signOut();
+    return null;
+  }
+  active = true;
   schedule(record.expiresAt);
   if (expected && expected !== record.accessToken) return null;
   return { ...record, revision, refreshToken };
@@ -44,13 +77,18 @@ export function getSession(expected) {
 export async function saveSession(tokens, signal) {
   if (signal?.aborted) return false;
   if (!tokens.accessToken) throw Error("로그인 정보를 확인해주세요.");
-  refreshToken = tokens.refreshToken || null;
   const expiresAt =
     tokens.expiresIn > 0 ? Date.now() + tokens.expiresIn * 1000 : null;
-  sessionStorage.setItem(
-    key,
-    JSON.stringify({ accessToken: tokens.accessToken, expiresAt }),
-  );
-  change("login");
+  try {
+    sessionStorage.setItem(key, JSON.stringify({ accessToken: tokens.accessToken, expiresAt }));
+  } catch {
+    signOut();
+    throw Error("로그인 정보를 저장하지 못했어요. 브라우저의 사이트 데이터 설정을 확인해 주세요.");
+  }
+  active = true;
+  cleanupFailed = false;
+  refreshToken = tokens.refreshToken || null;
+  schedule(expiresAt);
+  change("login", tokens.accessToken);
   return true;
 }

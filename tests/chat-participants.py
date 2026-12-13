@@ -1,0 +1,100 @@
+"""Check the submitted chat targets in the local build. No backend or user account required."""
+from playwright.sync_api import expect
+
+from isolated_web import BASE, DEMO, button, field, login, run
+
+ROOMS = "/api/chat/rooms"
+ROOM = ROOMS + "/5"
+PEOPLE = [{"id": i, "nickname": "동명" if i < 3 else f"합성 회원 {i}"} for i in range(1, 21)]
+
+
+def search(page, handlers, path="/chats/new"):
+    handlers["GET", ROOMS + "/candidates"] = lambda r: r.fulfill(json=PEOPLE)
+    handlers["PUT", ROOM + "/read"] = lambda r: r.fulfill(status=204)
+    login(page, path)
+    field(page, "회원 이름").fill("합성")
+    button(page, "회원 검색").click()
+    rows = page.locator("main .row").filter(has=page.locator("b"))
+    expect(rows).to_have_count(len(PEOPLE))
+    assert rows.first.inner_text() != rows.nth(1).inner_text()
+
+
+def group(page, handlers):
+    search(page, handlers)
+    pending = []
+    handlers["POST", ROOMS + "/by-members"] = pending.append
+    button(page, "그룹 채팅").click()
+    choices = button(page, "선택")
+    chosen = page.locator("main .actions button")
+    for i in range(19):
+        choices.nth(i).click()
+    expect(chosen).to_have_count(19)
+    expect(choices.last).to_be_disabled()
+    assert chosen.first.inner_text() != chosen.nth(1).inner_text()
+    chosen.first.click()
+    choices.last.click()
+    field(page, "채팅방 이름").fill("합성 모임")
+    with page.expect_request(BASE + ROOMS + "/by-members") as req:
+        button(page, "그룹 만들기").click()
+    assert req.value.post_data_json["participantIds"] == list(range(2, 21))
+    expect(chosen.first).to_be_disabled()
+    expect(button(page, "1:1 대화")).to_be_disabled()
+    pending.pop().fulfill(status=503, json={})
+    expect(chosen.last).to_be_enabled()
+    expect(chosen).to_have_count(19)
+    handlers["POST", ROOMS + "/by-members"] = lambda r: r.fulfill(json=DEMO[ROOM]["json"])
+    button(page, "그룹 만들기").click()
+    expect(page).to_have_url(BASE + "/chats/5")
+    expect(field(page, "메시지")).to_be_visible()
+
+
+def direct(page, handlers):
+    search(page, handlers)
+    pending = []
+    handlers["POST", ROOMS + "/direct"] = pending.append
+    field(page, "회원 이름").fill("")
+    expect(button(page, "선택")).to_have_count(0)
+    field(page, "회원 이름").fill("동명")
+    button(page, "회원 검색").click()
+    with page.expect_request(BASE + ROOMS + "/direct") as request:
+        button(page, "선택").nth(1).click()
+    assert request.value.post_data_json == {"recipientId": 2}
+    expect(button(page, "그룹 채팅")).to_be_disabled()
+    expect(button(page, "선택").first).to_be_disabled()
+    pending.pop().fulfill(json={**DEMO[ROOM]["json"], "kind": "DIRECT", "members": [PEOPLE[1]]})
+    expect(page).to_have_url(BASE + "/chats/5")
+
+
+def invitation(page, handlers):
+    path = ROOM + "/invitations"
+    waiting = []
+    handlers["GET", ROOM] = lambda r: r.fulfill(json={**DEMO[ROOM]["json"], "canInvite": True})
+    handlers["GET", path] = lambda r: r.fulfill(json=waiting)
+    handlers["POST", path] = lambda r: r.fulfill(json={"roomId": 5, "id": 10, "status": "PENDING"})
+    search(page, handlers, "/chats/5/members")
+    waiting.append(PEOPLE[0])
+    with page.expect_request(lambda r: r.method == "POST" and r.url == BASE + path):
+        button(page, "초대 보내기").first.click()
+    expect(page.get_by_text("초대 대기 · 동명", exact=True)).to_be_visible()
+    expect(button(page, "초대 보내기").first).to_be_disabled()
+    expect(button(page, "초대 보내기").nth(1)).to_be_enabled()
+
+
+def share_target(page, handlers):
+    rooms = [{**DEMO[ROOMS + "/" + i]["json"], "name": "같은 이름"} for i in ("1", "5")]
+    handlers["GET", ROOMS + "/my"] = lambda r: r.fulfill(json=rooms)
+    login(page, "/community/1")
+    button(page, "공유").click()
+    target = page.locator('select[name="room"]')
+    expect(target).to_have_value("")
+    assert len(set(target.locator("option").all_inner_texts())) == 3
+    button(page, "채팅으로 공유").click()
+    assert not target.evaluate("e => e.validity.valid")
+    handlers["POST", ROOM + "/messages"] = lambda r: r.fulfill(status=503, json={})
+    target.select_option(value="5")
+    with page.expect_request(BASE + ROOM + "/messages"):
+        button(page, "채팅으로 공유").click()
+    expect(target).to_have_value("5")
+
+
+run(group, direct, invitation, share_target)

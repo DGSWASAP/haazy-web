@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { getErrandStatusLabel } from "../constants/errands";
 import {
   UserRound,
   Coins,
@@ -48,6 +49,7 @@ import {
   useApp,
   Extras,
   useRequestKey,
+  useRequestScope,
   useTask,
   Feedback,
   fmt,
@@ -128,11 +130,12 @@ function ProfileCard({ u, own = false }) {
     </section>
   );
 }
-export function PageList({ load, render, empty, extra }) {
+export function PageList({ load, render, empty, extra, keepOnReload = false }) {
   const [page, set] = useState(0),
     s = useData(
       (sig) => load({ page, size: 20 }, undefined, sig),
       [page, extra],
+      { keepOnReload },
     );
   return <PageRows s={s} page={page} set={set} render={render} empty={empty} />;
 }
@@ -143,7 +146,7 @@ function PageRows({s, page, set, render, empty}) {
         <div className="panel">
           {r.content.length ? (
             r.content.map((x) => (
-              <React.Fragment key={x.id ?? x.actionId ?? x.userId}>
+              <React.Fragment key={x.source ? x.source + "/" + x.id : x.id ?? x.actionId ?? x.userId}>
                 {render(x, s.reload)}
               </React.Fragment>
             ))
@@ -170,6 +173,7 @@ function Simple({ title, back, children }) {
 }
 export function Account({ parts: [root, page, id] }) {
   const { user, refreshUser } = useApp();
+  const profileSave = useRequestScope();
   if (root === "members") return <PublicProfile id={page} />;
   if (root === "inbox") return <InboxPage />;
   if (root === "notices") return <NoticePage id={page} op={id} />;
@@ -232,8 +236,9 @@ export function Account({ parts: [root, page, id] }) {
         <Simple title="프로필 수정" back="/me">
           <Form
             onSave={async (d) => {
+              const signal = profileSave.start();
               await Me.updateProfile(d);
-              go("/me");
+              if (!signal.aborted) go("/me");
               refreshUser();
             }}
           >
@@ -396,7 +401,7 @@ function MyErrands() {
             to={"/errands/" + (x.errandId || x.id)}
             title={x.title || x.errandTitle || "심부름 신청"}
             meta={x.message}
-            end={x.price == null ? x.status : fmt(x.price) + " P"}
+            end={x.price == null ? getErrandStatusLabel(x.status) : fmt(x.price) + " P"}
           />
         )}
       />
@@ -691,16 +696,22 @@ function TicketDetail({ id, report, admin, base }) {
                 <Field
                   label="처리 상태"
                   name="status"
-                  options={Object.entries(
+                  value={x.status === "PENDING" ? "" : x.status}
+                  options={
                     report
-                      ? { RESOLVED: "해결", DISMISSED: "기각" }
-                      : Member.INQUIRY_LABELS,
-                  )}
+                      ? [
+                          ...(x.status === "PENDING" ? [["", "처리 상태 선택"]] : []),
+                          ["RESOLVED", "해결"],
+                          ["DISMISSED", "기각"],
+                        ]
+                      : Object.entries(Member.INQUIRY_LABELS)
+                  }
                 />
                 <Field
                   label={report ? "처리 메모" : "답변"}
                   name={report ? "resolutionNote" : "answer"}
                   type="textarea"
+                  maxLength={report ? 1000 : 5000}
                   value={report ? x.resolutionNote : x.answer}
                 />
               </Form>
@@ -871,37 +882,38 @@ function Withdrawal() {
   );
 }
 export function GuidesPage({ member = false }) {
-  const s = useData(async (sig) => ({
-    ...(await Guides.getPublicGuides(sig)),
-    ...(member ? await Guides.getMemberGuides(undefined, sig) : {}),
-  }));
+  useEffect(() => {
+    if (member) return;
+    document.title = "이용 안내 · Haazy";
+    document.querySelector(".publicpage")?.focus({ preventScroll: true });
+  }, [member]);
   return (
     <Simple title="이용 안내" back={member ? "/me" : "/login"}>
-      <Result state={s}>
-        {(r) =>
-          Object.entries(r).map(([k, x]) => (
-            <div className="row" key={k}>
-              <b>
-                {
-                  {
-                    terms: "이용약관",
-                    privacy: "개인정보처리방침",
-                    notices: "공지 안내",
-                  }[k]
-                }
-              </b>
-              {x.status === "CONFIGURED" ? (
-                <a href={x.url} target="_blank" rel="noreferrer">
-                  문서 열기 ↗
-                </a>
-              ) : (
-                <span>문서 준비 중</span>
-              )}
-            </div>
-          ))
-        }
-      </Result>
+      <GuideRows />
+      {member && <GuideRows member />}
     </Simple>
+  );
+}
+const guideNames = { terms: "이용약관", privacy: "개인정보처리방침", notices: "공지 안내" };
+function GuideRows({ member = false }) {
+  const s = useData((signal) => member
+    ? Guides.getMemberGuides(undefined, signal)
+    : Guides.getPublicGuides(signal), [member]);
+  return (
+    <Result state={s}>
+      {(docs) => Object.entries(docs).map(([key, doc]) => (
+        <div className="row" key={key}>
+          <b>{guideNames[key]}</b>
+          {doc.status === "CONFIGURED" ? (
+            <a href={doc.url} target="_blank" rel="noreferrer" aria-label={guideNames[key] + " 문서 열기"}>
+              문서 열기 ↗
+            </a>
+          ) : (
+            <span>문서 준비 중</span>
+          )}
+        </div>
+      ))}
+    </Result>
   );
 }
 function NoticeList({render}) {
@@ -1015,6 +1027,7 @@ function InboxPage() {
       <Title title="알림함" />
       <PageList
         load={Inbox.listNotifications}
+        keepOnReload
         render={(x, reload) => (
           <InboxRow
             x={x}
@@ -1029,7 +1042,10 @@ function InboxPage() {
   );
 }
 function InboxRow({ x, reload }) {
-  const [show, set] = useState(false);
+  const [show, set] = useState(false),
+    [marked, setMarked] = useState(false),
+    { refreshInbox } = useApp();
+  const read = marked || !!x.readAt;
   const task = useTask();
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
@@ -1039,10 +1055,15 @@ function InboxRow({ x, reload }) {
       <span className="action"><button type="button" aria-busy={task.busy} onClick={() => task.run(async () => {
           if (invite && x.invitationStatus === "PENDING") {
             set(true);
-            if (!x.readAt) await Inbox.markNotificationRead(x);
+            if (!read) {
+              await Inbox.markNotificationRead(x);
+              if (!live.current) return;
+              setMarked(true);
+              refreshInbox();
+            }
             return;
           }
-          if (!x.readAt) await Inbox.markNotificationRead(x);
+          if (!read) await Inbox.markNotificationRead(x);
           if (!live.current) return;
           const url =
             x.type === "NOTICE"
@@ -1069,15 +1090,15 @@ function InboxRow({ x, reload }) {
           </b>
           <small>
             {invite ? "채팅 초대 · " : ""}
-            {date(x.createdAt)} · {x.readAt ? "읽음" : "읽지 않음"}
+            {date(x.createdAt)} · {read ? "읽음" : "읽지 않음"}
           </small>
         </span>
-      </button><Feedback task={task} /></span>
-      {show && <Invitation item={x} after={reload} close={() => set(false)} />}
+      </button>{!show && <Feedback task={task} />}</span>
+      {show && <Invitation item={x} readError={task.error} after={reload} close={() => set(false)} />}
     </div>
   );
 }
-function Invitation({ item: x, after, close }) {
+function Invitation({ item: x, readError, after, close }) {
   const dialog = useRef(null);
   const active = useRef(true);
   const decision = useTask();
@@ -1103,6 +1124,7 @@ function Invitation({ item: x, after, close }) {
   return (
     <dialog ref={dialog} className="invite-dialog" aria-label="채팅 초대" onCancel={(event) => { event.preventDefault(); close(); }}>
       <header><h2>채팅 초대</h2><button type="button" onClick={close}>닫기</button></header>
+      {readError && <p role="alert">읽음 표시를 저장하지 못했어요.</p>}
       <Result state={s}>{(v) => <div>
         <strong>{v.roomName}</strong>
         <p>{v.members.map((m) => m.nickname).join(", ")}</p>

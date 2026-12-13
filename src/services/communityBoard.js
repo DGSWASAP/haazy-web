@@ -1,5 +1,5 @@
 import { listPosts } from "./api/community/communityApi";
-import { currentListCache } from "./listCache";
+import { currentListCache, listKey } from "./listCache";
 
 export const communityPageSize = 12;
 
@@ -11,6 +11,6 @@ export async function readCommunityBoard(page, signal) {
 }
 
 export function prepareCommunityBoard() {
-  const key = JSON.stringify(["community", ...communityBoardQuery(0)]);
+  const key = listKey("community", communityBoardQuery(0));
   return currentListCache().prepare("community", key, signal => readCommunityBoard(0, signal));
 }

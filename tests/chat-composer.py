@@ -1,0 +1,103 @@
+"""Check mobile taps, keyboard input and the layout switch using local synthetic chats."""
+from playwright.sync_api import expect
+
+from isolated_web import BASE, DEMO, ROOT, button, field, login, run
+
+ROOM = "/api/chat/rooms/5"
+MESSAGES = ROOM + "/messages"
+
+
+def start(page, handlers):
+    handlers["PUT", ROOM + "/read"] = lambda r: r.fulfill(status=204)
+    login(page, "/chats/5")
+    expect(page.locator(".bubble")).to_have_count(3)
+
+
+def activate(page, target):
+    if page.viewport_size["width"] < 700:
+        target.tap()
+    else:
+        target.click()
+
+
+def send_text(page, handlers):
+    sent = []
+    messages = list(DEMO[MESSAGES]["json"])
+
+    def post(route):
+        data = route.request.post_data_json
+        sent.append(data["requestId"])
+        if len(sent) == 1:
+            return route.fulfill(status=503, json={})
+        messages.append({**messages[-1], **data, "id": messages[-1]["id"] + 1})
+        route.fulfill(json=messages[-1])
+
+    handlers["GET", MESSAGES] = lambda r: r.fulfill(json=messages)
+    handlers["POST", MESSAGES] = post
+    start(page, handlers)
+    text = field(page, "메시지")
+    send = button(page, "메시지 보내기")
+    text.fill("보내기")
+    page.locator(".messages").focus()
+    activate(page, send)
+    expect(page.locator(".composer [role=alert]")).to_be_visible()
+    expect(text).to_have_value("보내기")
+    activate(page, send)
+    expect(page.locator(".bubble")).to_have_count(4)
+    assert len(sent) == 2 and sent[0] == sent[1]
+    text.fill("키보드")
+    text.press("Enter")
+    expect(page.locator(".bubble")).to_have_count(5)
+    expect(text).to_be_focused()
+    page.keyboard.insert_text("다음 입력")
+    expect(text).to_have_value("다음 입력")
+
+
+def attach_and_resize(page, handlers):
+    start(page, handlers)
+    viewport = page.viewport_size
+    text = field(page, "메시지")
+    query = field(page, "대화 내용 검색")
+    text.fill("사진 뒤에 보낼 메시지")
+    query.fill("채팅")
+    page.set_viewport_size({"width": 1440 if viewport["width"] < 700 else 320, "height": 650})
+    if viewport["width"] < 700:
+        expect(page.locator(".roomrail")).to_be_visible()
+    else:
+        expect(page.locator(".roomrail")).to_have_count(0)
+    expect(text).to_have_value("사진 뒤에 보낼 메시지")
+    expect(query).to_have_value("채팅")
+    page.set_viewport_size(viewport)
+    query.fill("")
+    with page.expect_file_chooser() as picker:
+        activate(page, page.locator(".composer input[type=file]"))
+    picker.value.set_files(next((ROOT / "demo/media").glob("*.jpg")))
+    remove = page.locator(".composer button[type=button]")
+    expect(remove).to_be_enabled()
+    pending = []
+    handlers["POST", ROOM + "/photos"] = pending.append
+    with page.expect_request(BASE + ROOM + "/photos"):
+        activate(page, button(page, "메시지 보내기"))
+    expect(remove).to_be_disabled()
+    pending.pop().fulfill(status=503, json={})
+    expect(remove).to_be_enabled()
+    activate(page, remove)
+    expect(text).to_have_value("사진 뒤에 보낼 메시지")
+
+
+def room_retry(page, handlers):
+    handlers["GET", ROOM] = lambda r: r.fulfill(status=503, json={})
+    start(page, handlers)
+    field(page, "메시지").fill("입력 보존")
+    handlers["GET", ROOM] = lambda r: r.fulfill(json={**DEMO[ROOM]["json"], "name": "모임" * 50})
+    button(page, "다시 시도").click()
+    expect(page.get_by_role("heading", name="모임" * 50)).to_be_visible()
+    expect(field(page, "메시지")).to_have_value("입력 보존")
+    if page.viewport_size["width"] < 700:
+        page.set_viewport_size({"width": 320, "height": 303})
+        expect(page.locator(".dock")).to_be_hidden()
+        expect(page.locator(".composer")).to_be_in_viewport(ratio=1)
+        assert page.locator(".messages").bounding_box()["height"] > 0
+
+
+run(send_text, attach_and_resize, room_retry)

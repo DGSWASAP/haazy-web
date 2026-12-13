@@ -147,7 +147,7 @@ async def main():
             await expect(search).to_have_value("포스터")
             assert await page.locator(".boardtiles h3").all_text_contents()==filtered
             await search.fill("데이터없는검색어")
-            await expect(page.get_by_text("아직 등록된 항목이 없어요.")).to_be_visible()
+            await expect(page.get_by_text("검색 결과가 없어요.")).to_be_visible()
             print("PASS 새 서버 필터 로딩·역순 응답·뒤로가기 검색 복구·빈 목록",flush=True)
 
             # Make a visible errand through the same editor used in normal connected mode.

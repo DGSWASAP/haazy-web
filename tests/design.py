@@ -69,7 +69,7 @@ with sync_playwright() as pw:
     p.goto(BASE+path+"/members")
     p.get_by_label("회원 이름").fill("운영팀")
     p.get_by_role("button",name="회원 검색").click()
-    p.get_by_role("button",name="선택").click()
+    p.get_by_role("button",name="초대 보내기").click()
     expect(p.get_by_text(re.compile("님에게 초대를 보냈어요"))).to_be_visible()
     expect(p.get_by_text(re.compile("초대 대기 · .*헤이지 운영팀"))).to_be_visible()
     p.reload()

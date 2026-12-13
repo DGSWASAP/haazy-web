@@ -1,0 +1,92 @@
+"""Profile refresh, independent guide reads and comment forms with local replies."""
+from playwright.sync_api import expect
+
+from isolated_web import BASE, DEMO, PROFILE, button, field, login, run
+
+
+def profile(page, handlers):
+    login(page, "/me/edit")
+    field(page, "닉네임").fill("변경한 합성 별명")
+    result = {**DEMO[PROFILE]["json"], "nickname": "변경한 합성 별명", "grade": "BRONZE"}
+    save, read = [], []
+    handlers["PATCH", PROFILE] = save.append
+    handlers["GET", PROFILE] = read.append
+    with page.expect_request(lambda r: r.method == "PATCH"):
+        button(page, "저장").click()
+    page.locator(".topbar .bell").click()
+    expect(page.locator("main h1")).to_have_text("알림함")
+    with page.expect_request(BASE + PROFILE):
+        save.pop().fulfill(json=result)
+    expect(page.locator(".topbar")).to_be_visible()
+    expect(page).to_have_url(BASE + "/inbox")
+    read.pop().fulfill(json=result)
+    expect(page.locator(".accountlink")).to_have_attribute("aria-label", "변경한 합성 별명 마이페이지")
+    expect(page.locator("main h1")).to_have_text("알림함")
+    handlers["GET", PROFILE] = lambda r: r.fulfill(json=result)
+    handlers["PATCH", PROFILE] = lambda r: r.fulfill(json=result)
+    page.goto(BASE + "/me/edit")
+    button(page, "저장").click()
+    expect(page).to_have_url(BASE + "/me")
+    expect(page.get_by_role("heading", name="변경한 합성 별명")).to_be_visible()
+
+
+def guides(page, handlers):
+    public = "/api/info/public"
+    member = "/api/info/member"
+    doc = {"status": "UNCONFIGURED", "url": None}
+    reads = []
+
+    def docs(route):
+        reads.append(1)
+        route.fulfill(json={"terms": doc, "privacy": doc})
+
+    handlers["GET", public] = docs
+    handlers["GET", member] = lambda r: r.fulfill(status=503, json={})
+    page.goto(BASE + "/guides")
+    expect(page).to_have_title("이용 안내 · Haazy")
+    expect(page.locator("main")).to_be_focused()
+    expect(page.get_by_text("문서 준비 중")).to_have_count(2)
+    login(page, "/")
+    expect(page.locator(".homeview")).to_be_visible()
+    page.goto(BASE + "/guides")
+    expect(page.get_by_text("문서 준비 중")).to_have_count(2)
+    handlers["GET", member] = lambda r: r.fulfill(json={"notices": doc})
+    button(page, "다시 시도").click()
+    expect(page.get_by_text("문서 준비 중")).to_have_count(3)
+    assert len(reads) == 2
+
+
+def comments(page, handlers):
+    path = "/community/posts/6/comments"
+    replies = path + "/3/replies"
+    calls = []
+
+    def post(route):
+        calls.append(route.request.post_data_json["content"])
+        if len(calls) == 1:
+            return route.fulfill(status=503, json={})
+        route.fulfill(json={})
+
+    handlers["GET", path] = lambda r: r.fulfill(json=[{"id": 3, "content": "합성 댓글"}])
+    handlers["GET", replies] = lambda r: r.fulfill(json=[])
+    handlers["POST", path] = handlers["POST", replies] = post
+    login(page, "/community/6")
+    for label in ["댓글", "답글"]:
+        if label == "답글":
+            button(page, "답글 보기").click()
+        text = field(page, label)
+        save = button(page, label + " 등록")
+        text.fill("   ")
+        save.click()
+        expect(page.get_by_text("내용을 입력해 주세요.")).to_be_visible()
+        text.fill("  " + label + "  ")
+        save.click()
+        if label == "댓글":
+            expect(save).to_be_enabled()
+            expect(text).to_have_value("  댓글  ")
+            save.click()
+        expect(text).to_have_value("")
+    assert calls == ["댓글", "댓글", "답글"]
+
+
+run(profile, guides, comments)

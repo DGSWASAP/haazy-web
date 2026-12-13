@@ -1,0 +1,79 @@
+"""Run after npm run build:vercel. Only synthetic members and ticket data are used."""
+from playwright.sync_api import expect
+
+from isolated_web import BASE, button, field, login, run
+
+
+def ticket_status(page, handlers):
+    login(page, "/admin")
+    expect(page.locator("main h1")).to_have_text("운영 관리")
+    for kind, status in [("inquiries", "CLOSED"), ("reports", "DISMISSED"), ("reports", "PENDING")]:
+        path = "/api/admin/" + kind + "/1"
+        submitted = []
+        if kind == "reports":
+            record = {"report": {"id": 1, "reason": "확인", "status": status,
+                                 "targetId": 2, "targetType": "COMMUNITY_POST"}}
+            detail = {"summary": record, "target": {"available": False}}
+        else:
+            record = detail = {"id": 1, "title": "문의", "content": "합성 문의", "status": status}
+
+        def save(route):
+            submitted.append(route.request.post_data_json)
+            route.fulfill(json=record)
+
+        handlers["GET", path] = lambda r: r.fulfill(json=detail)
+        handlers["PATCH", path] = save
+        page.goto(BASE + "/admin/" + kind + "/1")
+        select = page.get_by_role("combobox", name="처리 상태", exact=True)
+        page.locator("textarea").fill("메모 수정")
+        if status == "PENDING":
+            expect(select).to_have_value("")
+            button(page, "처리 결과 저장").click()
+            assert not submitted and not select.evaluate("s => s.validity.valid")
+            select.select_option("RESOLVED")
+        with page.expect_response(lambda r: r.request.method == "PATCH"):
+            button(page, "처리 결과 저장").click()
+        assert len(submitted) == 1
+        assert submitted[0]["status"] == ("RESOLVED" if status == "PENDING" else status)
+
+
+def member_selection(page, handlers):
+    users = "/auth/admin/users"
+    people = [dict(id=i, name=f"회원{i}", nickname=f"별명{i}", grade="BRONZE",
+                   email=f"member{i}@example.invalid") for i in (1, 2)]
+    first, second = [users + f"/member{i}%40example.invalid" for i in (1, 2)]
+    held = []
+    handlers["GET", users] = lambda r: r.fulfill(json=people)
+    handlers["GET", first] = held.append
+    handlers["GET", second] = lambda r: r.fulfill(json=people[1])
+    login(page, "/admin/users")
+    field(page, "이메일 검색어").fill("member")
+    button(page, "회원 검색").click()
+    choices = button(page, "회원 선택")
+    name = page.locator(".inset input[name=name]")
+    with page.expect_request(BASE + first):
+        choices.first.click()
+    choices.last.click()
+    expect(name).to_have_value("회원2")
+    held.pop().fulfill(json=people[0])
+    expect(name).to_have_value("회원2")
+
+    handlers["PATCH", second] = held.append
+    handlers["GET", first] = lambda r: r.fulfill(json=people[0])
+    name.fill("수정한 이름")
+    with page.expect_request(lambda r: r.method == "PATCH"):
+        button(page, "저장").click()
+    expect(button(page, "회원 삭제")).to_be_disabled()
+    expect(button(page, "포인트 충전")).to_be_disabled()
+    choices.first.click()
+    expect(name).to_have_value("회원1")
+    held.pop().fulfill(json={**people[1], "name": "수정한 이름"})
+    expect(page.get_by_text("수정한 이름", exact=True)).to_be_visible()
+    expect(name).to_have_value("회원1")
+    handlers["GET", users] = lambda r: r.fulfill(json=[])
+    button(page, "회원 검색").click()
+    expect(page.get_by_text("검색 결과가 없어요.")).to_be_visible()
+    expect(button(page, "포인트 충전")).to_have_count(0)
+
+
+run(ticket_status, member_selection, admin=True)

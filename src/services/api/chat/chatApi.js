@@ -9,6 +9,7 @@ import { isPageRequest, matchesPage } from "../pagination";
 export const CHAT_MESSAGE_LIMIT = 1000;
 export const CHAT_REFRESH_INTERVAL_MS = 10000;
 export const CHAT_LOOKUP_LIMIT = 100;
+export const MAX_GROUP_PARTICIPANTS = 19;
 const CHAT_REQUEST_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export { parseIntegerJson as parseChatJson } from "../integerJson";
@@ -251,7 +252,7 @@ export async function searchChatCandidates(name, token, signal) {
 }
 
 export async function createChatRoomByIds({ name, participantIds }, token, signal) {
-  if (!name?.trim() || name.length > 100 || !participantIds?.length || participantIds.length > 19)
+  if (!name?.trim() || name.length > 100 || !participantIds?.length || participantIds.length > MAX_GROUP_PARTICIPANTS)
     throw new Error("채팅방 이름과 참가자 정보를 확인해주세요.");
   const ids = participantIds.map(positiveId);
   if (new Set(ids).size !== ids.length) throw new Error("중복된 참여자가 있습니다.");

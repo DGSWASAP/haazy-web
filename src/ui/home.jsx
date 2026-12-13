@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { matchesBoardText } from "../services/boardSearch";
 import {
   ArrowLeft,
   ArrowRight,
@@ -25,6 +26,7 @@ import {
   Empty,
   useData,
   useListData,
+  useMediaQuery,
   useApp,
   fmt,
   date,
@@ -224,13 +226,13 @@ function PosterGallery({ layoutReady }) {
         </div>
       </div>
       {open && (
-        <dialog ref={dialog} onCancel={() => setOpen(false)}>
+        <dialog ref={dialog} onClose={() => setOpen(false)}>
           <img
             className="posterlarge"
             src={"/brand/poster-" + (index + 1) + ".webp"}
             alt={"Haazy 홍보 포스터 " + (index + 1)}
           />
-          <button autoFocus onClick={() => setOpen(false)}>
+          <button autoFocus onClick={() => dialog.current.close()}>
             닫기
           </button>
         </dialog>
@@ -329,9 +331,26 @@ function FeaturedErrands({ items }) {
     </div>
   );
 }
+function Balance() {
+  const points = useData((s) => Me.getMyPointSummary(undefined, s));
+  const content = (
+    <>
+      <span><Coins size={17} /> 내 포인트</span>
+      <Result state={points}>
+        {(p) => <b>{fmt(p.availableBalance)} P</b>}
+      </Result>
+    </>
+  );
+  return points.error ? (
+    <div className="balance">{content}</div>
+  ) : (
+    <Link className="balance" to="/me/points">{content}</Link>
+  );
+}
 export function Home() {
   const { user } = useApp(),
-    [search, setSearch] = useState("");
+    [search, setSearch] = useState(""),
+    showBalance = !useMediaQuery("(max-width: 700px)");
   const errands = useListData("errands", ["home", 0, 20], (s) => E.listErrands({ size: 20 }, undefined, s));
   const community = useListData("community", ["home", 0, 8], (s) =>
     C.listPosts(undefined, s, { page: 0, size: 8 }),
@@ -339,17 +358,14 @@ export function Home() {
   const notices = useListData("notices", ["home", 0, 2], (s) =>
     Notices.listNotices({ size: 2 }, undefined, s),
   );
-  const lost = useListData("lost", ["items"], (s) => L.listLostItems(undefined, s)),
-    points = useData((s) => Me.getMyPointSummary(undefined, s));
+  const lost = useListData("lost", ["items"], (s) => L.listLostItems(undefined, s));
   // The mobile sections stack. Wait for the preceding placeholders to settle
   // before testing where an image falls relative to the viewport.
   const communityPositionReady = !errands.busy && !lost.busy;
-  const matches = (x) =>
-    [x.title, x.body, x.location, x.name].some((v) =>
-      v?.toLowerCase().includes(search.trim().toLowerCase()),
-    );
+  const matches = (x) => matchesBoardText(x, search);
   const available = (d) =>
-    d.content.filter((x) => x.status === "MATCHING" && matches(x)).slice(0, 3);
+    d.content.filter((x) => (x.workflowStatus || x.status) === "MATCHING" && matches(x)).slice(0, 3);
+  const noResults = search.trim() ? "검색 결과가 없어요." : undefined;
   return (
     <div className="homeview">
       <header className="homeheading">
@@ -376,27 +392,15 @@ export function Home() {
                 available(d).length ? (
                   <FeaturedErrands items={available(d)} />
                 ) : (
-                  <Empty>모집 중인 심부름이 없어요.</Empty>
+                  <Empty>{noResults ?? "모집 중인 심부름이 없어요."}</Empty>
                 )
               }
             </Result>
           </Section>
-          <Section title="모집중인 심부름" to="/errands">
+          <Section title="모집 중인 심부름" to="/errands">
             <Result state={errands}>
               {(d) => {
-                const items = d.content
-                  .filter(
-                    (x) =>
-                      [
-                        "MATCHING",
-                        "MATCHED",
-                        "IN_PROGRESS",
-                        "COMPLETION_PENDING",
-                        "CANCELLATION_PENDING",
-                        "UNDER_REVIEW",
-                      ].includes(x.status) && matches(x),
-                  )
-                  .slice(0, 3);
+                const items = available(d);
                 return items.length ? (
                   <div className="offerlist">
                     {items.map((x) => (
@@ -404,7 +408,7 @@ export function Home() {
                     ))}
                   </div>
                 ) : (
-                  <Empty />
+                  <Empty>{noResults}</Empty>
                 );
               }}
             </Result>
@@ -426,7 +430,7 @@ export function Home() {
                     ))}
                   </div>
                 ) : (
-                  <Empty />
+                  <Empty>{noResults}</Empty>
                 );
               }}
             </Result>
@@ -443,7 +447,7 @@ export function Home() {
                         <PostRow key={p.id} p={p} deferPhoto layoutReady={communityPositionReady} />
                       ))
                   ) : (
-                    <Empty />
+                    <Empty>{noResults}</Empty>
                   )
                 }
               </Result>
@@ -462,14 +466,7 @@ export function Home() {
                 <ChevronRight size={17} />
               </Link>
             </div>
-            <Link className="balance" to="/me/points">
-              <span>
-                <Coins size={17} /> 내 포인트
-              </span>
-              <Result state={points}>
-                {(p) => <b>{fmt(p.availableBalance)} P</b>}
-              </Result>
-            </Link>
+            {showBalance && <Balance />}
           </div>
           <PosterGallery layoutReady={communityPositionReady && !community.busy} />
           <Section title="공지사항" to="/notices">

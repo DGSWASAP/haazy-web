@@ -1,7 +1,8 @@
 import React from "react";
 import { MapPin, Plus } from "lucide-react";
 import { mergedBoardPage } from "../services/boardOrder";
-import { E, L } from "../data";
+import { matchesBoardText, readErrandPage } from "../services/boardSearch";
+import { L } from "../data";
 import {
   Link,
   Title,
@@ -44,16 +45,16 @@ export function FoundCard({ item }) {
 export function Explore() {
   const [{q, filter, page}, update] = useBoardView({q:"", filter:"all", page:0});
   const size = 12;
-  const errands = useListData("errands", ["explore", page, size, q, filter],
-    async (signal) => {
-      const content = [];
-      if (filter === "lost") return { content, more: false };
-      for (let n = 0; n <= page; n++) {
-        const data = await E.listErrands(
-          { page: n, size, keyword: q },
-          undefined,
-          signal,
-        );
+  const errandQuery = (n) => ["explore", n, size, q];
+  const errands = useListData("errands", filter === "lost" ? ["explore-skipped"] : errandQuery(page),
+    async (signal, reuse) => {
+      if (filter === "lost") return { content: [], more: false };
+      // The merged order needs every preceding errand, including on a direct return.
+      const previous = page > 0 ? reuse(errandQuery(page - 1)) : undefined;
+      if (previous && !previous.more) return previous;
+      const content = previous ? [...previous.content] : [];
+      for (let n = previous ? page : 0; n <= page; n++) {
+        const data = await readErrandPage(n, size, q, signal);
         content.push(...data.content);
         if (n + 1 >= data.totalPages) return { content, more: false };
       }
@@ -63,13 +64,13 @@ export function Explore() {
   const lost = useListData("lost", filter === "errands" ? ["explore-skipped"] : ["items"],
     (s) => (filter === "errands" ? [] : L.listLostItems(undefined, s)),
   );
-  const found = (lost.data || []).filter((x) =>
-    [x.title, x.content, x.location].some((v) => v?.includes(q)),
-  );
+  const found = (lost.data || []).filter((x) => matchesBoardText(x, q));
+  const incomplete = errands.error || lost.error;
+  const busy = errands.busy || lost.busy;
   const { items, more } = mergedBoardPage(
     errands.data?.content || [],
     found,
-    page,
+    incomplete ? 0 : page,
     size,
   );
   return (
@@ -109,28 +110,33 @@ export function Explore() {
           ))}
         </div>
       </div>
-      <Result state={errands}>
-        {() => (
-          <Result state={lost}>
-            {() =>
-              items.length ? (
-                <div className="boardtiles">
-                  {items.map(({ k, x }) =>
-                    k === "errands" ? (
-                      <ErrandCard board key={k + x.id} item={x} />
-                    ) : (
-                      <FoundCard key={k + x.id} item={x} />
-                    ),
-                  )}
-                </div>
+      {[[errands, "심부름"], [lost, "분실물"]].map(([state, name]) =>
+        state.error ? (
+          <div key={name} className="state" role="alert">
+            {name} 목록을 불러오지 못했어요.
+            <button onClick={state.reload}>다시 시도</button>
+          </div>
+        ) : (
+          <Result key={name} state={state}>{() => null}</Result>
+        ),
+      )}
+      {!busy && (items.length ? (
+        <>
+          {incomplete && <p>불러온 글 중 최신 글만 표시하고 있어요.</p>}
+          <div className="boardtiles">
+            {items.map(({ k, x }) =>
+              k === "errands" ? (
+                <ErrandCard board key={k + x.id} item={x} />
               ) : (
-                <Empty />
-              )
-            }
-          </Result>
-        )}
-      </Result>
-      <Pager page={page} set={page => update({page})} more={more || errands.data?.more} />
+                <FoundCard key={k + x.id} item={x} />
+              ),
+            )}
+          </div>
+        </>
+      ) : !incomplete && <Empty>{q.trim() ? "검색 결과가 없어요." : undefined}</Empty>)}
+      {!incomplete && !busy && (
+        <Pager page={page} set={page => update({page})} more={more || errands.data?.more} />
+      )}
     </>
   );
 }

@@ -612,6 +612,9 @@ a.primary:hover {
   }
 }
 @media (max-width: 900px) {
+  html {
+    scroll-padding-bottom: calc(62px + max(10px, env(safe-area-inset-bottom)));
+  }
   .shell {
     display: block;
   }
@@ -1229,6 +1232,26 @@ dl.admin-report-identities {
   border-top: 1px solid var(--border);
   align-items: center;
 }
+.composer > button[type="button"] {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.chatmobile,
+.chatmobile > div {
+  display: contents;
+}
+.chatnotice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
 .chatdesk {
   display: grid;
   grid-template-columns: minmax(235px, 31%) minmax(0, 1fr);
@@ -1319,9 +1342,6 @@ dl.admin-report-identities {
   .postrow,
   .inboxrow {
     padding: 14px;
-  }
-  .workspace main[data-page="chats"]:has(.composer) {
-    padding-bottom: 84px;
   }
   .composer .upload {
     min-height: 36px;
@@ -1436,15 +1456,10 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
   .boardtiles .offerimg:has(.photohint) { height: 55px; }
   .photohint { padding-inline: 12px; }
   .photohint svg { width: 20px; height: 20px; padding: 6px; }
-  .workspace main[data-page="chats"]:has(.composer) { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
-  .workspace main[data-page="chats"]:has(.composer:focus-within) { padding-bottom: 8px; }
-  body:has(.composer:focus-within) .dock, body:has(.chatbox .tools input:focus) .dock { display: none; }
-  .chatbox .messages { height: clamp(90px,calc(var(--chat-view,100dvh) - 335px),610px); }
-  .chatbox:focus-within .messages { max-height: max(80px,calc(var(--chat-view,100dvh) - 250px)); }
   .composer > input { min-width: 0; font-size: 16px; }
   .composer > .upload { font-size: 0; padding: 9px; gap: 0; }
   .composer .primary { padding-inline: 11px; }
-  .composer .feedback { flex-basis: 100%; }
+  .composer .error { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
   .mobileword { width: clamp(116px,33vw,145px); margin-bottom: clamp(16px,4dvh,34px); }
   .authform { width: min(calc(100% - 56px),360px); padding-block: clamp(24px,5dvh,50px); }
   .authform fieldset { gap: clamp(12px,2.4dvh,22px); }
@@ -1471,11 +1486,21 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
     padding-block: 6px calc(70px + env(safe-area-inset-bottom));
   }
   .workspace main[data-page="chats"]:has(.composer) .pagehead { flex: none; margin-bottom: 8px; }
-  .workspace main[data-page="chats"]:has(.composer) .pagehead h1 { font-size: clamp(19px,5.4vw,25px); }
+  .chatmobile .pagehead > div { min-width: 0; }
+  .chatmobile .pagehead .button { flex: none; }
+  .chatmobile .pagehead h1 {
+    font-size: clamp(19px,5.4vw,25px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .workspace main[data-page="chats"]:has(.composer) .chatbox { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .chatbox .tools, .chatbox .composer { flex: none; }
-  .chatbox .messages, .chatbox:focus-within .messages { flex: 1; min-height: 0; height: auto; max-height: none; }
-  .workspace main[data-page="chats"]:has(.composer:focus-within) { padding-bottom: max(6px,env(safe-area-inset-bottom)); }
+  .chatbox .messages { flex: 1; min-height: 0; height: auto; }
+  :root[data-compact-chat] .workspace main[data-page="chats"]:has(.composer) {
+    padding-bottom: max(6px,env(safe-area-inset-bottom));
+  }
+  :root[data-compact-chat] .dock { display: none; }
 }
 @media (min-width: 1000px) {
   .topbar .crumbbrand, .topbar .crumbbrand + svg { display: none; }

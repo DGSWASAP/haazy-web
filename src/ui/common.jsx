@@ -8,16 +8,30 @@ import {
   ArrowUpRight,
   ImagePlus,
 } from "lucide-react";
-import { currentListCache, watchListSession } from "../services/listCache.js";
+import { currentListCache, isTemporaryReadError, listKey, watchListSession } from "../services/listCache.js";
 
 export const Context = React.createContext(null);
 export const useApp = () => useContext(Context);
+export function useMediaQuery(query) {
+  const [matches, setMatches] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const media = matchMedia(query);
+    const update = () => setMatches(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, [query]);
+  return matches;
+}
 export function go(path, replace = false, fromLink = false) {
   if (!path.startsWith("/") || path.startsWith("//")) return;
-  history[replace ? "replaceState" : "pushState"]({}, "", path);
+  // Only a direct list → detail click may use history for the return link.
+  const board = path.match(/^(\/(?:community|errands|lost))\/\d+$/)?.[1];
+  const fromBoard = fromLink && !replace && !location.search && board === location.pathname;
+  history[replace ? "replaceState" : "pushState"](fromBoard ? { fromBoard: true } : {}, "", path);
   window.dispatchEvent(new CustomEvent("popstate", { detail: { fromLink } }));
 }
-export function Link({ to, children, ...other }) {
+export function Link({ to, children, onNavigate, returnToList, ...other }) {
   return (
     <a
       href={to}
@@ -32,7 +46,13 @@ export function Link({ to, children, ...other }) {
           !e.altKey
         ) {
           e.preventDefault();
-          go(to, false, true);
+          onNavigate?.();
+          if (returnToList && history.state?.fromBoard && history.length > 1 &&
+              location.pathname.startsWith(to + "/")) {
+            history.back();
+          } else if (to !== location.pathname + location.search) {
+            go(to, false, true);
+          }
         }
       }}
     >
@@ -40,24 +60,43 @@ export function Link({ to, children, ...other }) {
     </a>
   );
 }
-export function useData(load, deps = []) {
+export function useData(load, deps = [], { keepOnReload = false, keepOnError = keepOnReload } = {}) {
   const [attempt, retry] = useState(0),
-    [state, set] = useState({ busy: true });
+    [state, set] = useState({ busy: true }),
+    previous = useRef(null);
   useEffect(() => {
     let active = true;
     const c = new AbortController();
-    set({ busy: true });
+    const saved = previous.current;
+    const same = keepOnReload && saved && saved.deps.length === deps.length &&
+      deps.every((value, i) => Object.is(value, saved.deps[i]));
+    if (!same) {
+      previous.current = null;
+      set({ busy: true });
+    }
     Promise.resolve()
       .then(() => load(c.signal))
       .then(
-        (data) => active && set({ data }),
-        (error) => active && set({ error }),
+        (data) => {
+          if (!active) return;
+          if (keepOnReload) previous.current = { data, deps };
+          set({ data });
+        },
+        (error) => {
+          if (!active) return;
+          if (same && keepOnError && isTemporaryReadError(error)) {
+            set({ data: saved.data, refreshError: error });
+          } else {
+            previous.current = null;
+            set({ error });
+          }
+        },
       );
     return () => {
       active = false;
       c.abort();
     };
-  }, [...deps, attempt]);
+  }, [...deps, attempt, keepOnReload, keepOnError]);
   return { ...state, reload: () => retry((x) => x + 1) };
 }
 // History carries only an opaque id. Search text and pagination stay in this login's memory.
@@ -81,7 +120,7 @@ export function useBoardView(defaults) {
 // Identity includes every server query parameter and the shape returned by load.
 export function useListData(domain, parameters, load) {
   const cache = useSyncExternalStore(watchListSession, currentListCache);
-  const key = JSON.stringify([domain, ...parameters]);
+  const key = listKey(domain, parameters);
   const subscribe = useCallback(notify => cache.watch(domain, key, load, notify), [cache, domain, key]);
   const state = useSyncExternalStore(subscribe, () => cache.snapshot(key));
   return { ...state, reload: () => cache.retry(key) };
@@ -101,11 +140,17 @@ export function Result({ state, children }) {
         <button onClick={state.reload}>다시 시도</button>
       </div>
     );
-  if (state.refreshError) return <>
-    <div role="status" className="actions"><small>최신 목록을 불러오지 못했어요.</small><button onClick={state.reload}>다시 시도</button></div>
-    {children(state.data)}
-  </>;
-  return children(state.data);
+  return (
+    <>
+      {state.refreshError && (
+        <div role="status" className="actions">
+          <small>최신 목록을 불러오지 못했어요.</small>
+          <button onClick={state.reload}>다시 시도</button>
+        </div>
+      )}
+      {children(state.data)}
+    </>
+  );
 }
 export function Empty({ children = "아직 등록된 항목이 없어요." }) {
   return (
@@ -114,6 +159,21 @@ export function Empty({ children = "아직 등록된 항목이 없어요." }) {
       {children}
     </div>
   );
+}
+// A superseded request and an unmounted view both relinquish their result.
+export function useRequestScope() {
+  const current = useRef(null);
+  const cancel = useCallback(() => {
+    current.current?.abort();
+    current.current = null;
+  }, []);
+  useEffect(() => cancel, [cancel]);
+  function start() {
+    cancel();
+    current.current = new AbortController();
+    return current.current.signal;
+  }
+  return { start, cancel };
 }
 export function useTask() {
   const gate = useRef(false),
@@ -152,6 +212,7 @@ export function Form({
   label = "저장",
   danger = false,
   disabled = false,
+  resetOnSuccess = false,
 }) {
   const t = useTask();
   return (
@@ -159,8 +220,13 @@ export function Form({
       className="form"
       onSubmit={(e) => {
         e.preventDefault();
-        const data = Object.fromEntries(new FormData(e.currentTarget));
-        t.run(() => onSave(data));
+        if (disabled) return;
+        const form = e.currentTarget;
+        const data = Object.fromEntries(new FormData(form));
+        t.run(async () => {
+          const saved = await onSave(data);
+          if (resetOnSuccess && saved !== false) form.reset();
+        });
       }}
     >
       <fieldset disabled={t.busy || disabled}>
@@ -180,14 +246,14 @@ export function Feedback({ task }) {
     </p>
   ) : null;
 }
-export function Action({ children, fn, ask, kind = "", ...attrs }) {
+export function Action({ children, fn, ask, kind = "", disabled = false, ...attrs }) {
   const t = useTask();
   return (
     <span className="action">
       <button
         type="button"
         className={kind}
-        disabled={t.busy}
+        disabled={disabled || t.busy}
         {...attrs}
         onClick={() => {
           if (!ask || window.confirm(ask)) t.run(fn);
@@ -236,7 +302,7 @@ export function Title({ title, back, action, sub }) {
     <header className="pagehead">
       <div>
         {back && (
-          <Link className="back" to={back}>
+          <Link className="back" to={back} returnToList>
             <ChevronLeft size={16} /> 돌아가기
           </Link>
         )}
@@ -345,7 +411,8 @@ export function Extras({ children, title = "더 보기" }) {
 }
 export function SecureImage({ load, label, download = false }) {
   const [url, set] = useState(""),
-    [error, fail] = useState(false);
+    [error, fail] = useState(false),
+    [attempt, retry] = useState(0);
   useEffect(() => {
     const c = new AbortController();
     let uri;
@@ -364,9 +431,21 @@ export function SecureImage({ load, label, download = false }) {
       c.abort();
       if (uri) URL.revokeObjectURL(uri);
     };
-  }, []);
+  }, [attempt]);
   return error ? (
-    <span>사진을 열 수 없어요.</span>
+    <span>
+      <span role="alert">사진을 열 수 없어요.</span>
+      <button
+        type="button"
+        aria-label={label + " 다시 불러오기"}
+        onClick={() => {
+          fail(false);
+          retry((n) => n + 1);
+        }}
+      >
+        다시 불러오기
+      </button>
+    </span>
   ) : url ? (
     <figure>
       <a href={url} target="_blank" rel="noopener noreferrer">

@@ -1,0 +1,84 @@
+"""Exercise the first script fallback, home retry, and mobile keyboard navigation locally."""
+from playwright.sync_api import expect
+
+from isolated_web import BASE, DEMO, STATIC, button, login, run
+
+
+def entry_script(page, handlers):
+    script = "/assets/" + next((STATIC / "assets").glob("index-*.js")).name
+    handlers["GET", script] = lambda r: r.abort()
+    url = BASE + "/login/reset-password"
+    page.goto(url)
+    retry = page.get_by_role("link", name="다시 불러오기")
+    expect(retry).to_be_visible()
+    del handlers["GET", script]
+    retry.click()
+    expect(page.get_by_label("학교 이메일")).to_be_visible()
+    expect(page).to_have_url(url)
+    expect(retry).to_have_count(0)
+
+
+def menu_and_keyboard(page, handlers):
+    login(page, "/lost/new")
+    content = page.get_by_role("textbox", name="내용", exact=True)
+    location = button(page, "현재 위치 사용")
+    expect(location).to_be_visible()
+    main = page.locator("#main")
+    main.focus()
+    for _ in range(15):
+        page.keyboard.press("Tab")
+        if page.viewport_size["width"] <= 900 and content.evaluate("e => e === document.activeElement"):
+            page.wait_for_function("""() => document.activeElement.getBoundingClientRect().bottom
+                <= document.querySelector('.dock').getBoundingClientRect().top""")
+        if location.evaluate("button => button === document.activeElement"):
+            break
+    expect(location).to_be_focused()
+    if page.viewport_size["width"] > 900:
+        return
+    rect = location.bounding_box()
+    assert rect["y"] + rect["height"] <= page.locator(".dock").bounding_box()["y"]
+    open_menu = button(page, "메뉴 열기")
+    panel = page.get_by_role("dialog", name="탐색 메뉴")
+    open_menu.click()
+    panel.get_by_role("link", name="홈", exact=True).press("Enter")
+    expect(main).to_be_focused()
+    expect(page).to_have_url(BASE + "/")
+    depth = page.evaluate("history.length")
+    open_menu.click()
+    panel.get_by_role("link", name="홈", exact=True).press("Enter")
+    expect(panel).to_have_count(0)
+    expect(open_menu).to_be_focused()
+    assert not page.locator(".workspace[inert]").count()
+    assert page.evaluate("history.length") == depth
+
+
+def home_controls(page, handlers):
+    points = "/api/points/me/summary"
+    calls = []
+
+    def summary(route):
+        calls.append(1)
+        if len(calls) == 1:
+            return route.fulfill(status=503, json={})
+        route.fulfill(json=DEMO[points]["json"])
+
+    handlers["GET", points] = summary
+    login(page, "/")
+    expect(page.locator(".showcase .offer").first).to_be_visible()
+    poster = button(page, "포스터 크게 보기")
+    for key in ["Escape", "Enter"]:
+        poster.press("Enter")
+        close = button(page, "닫기")
+        expect(close).to_be_focused()
+        close.press(key)
+        expect(poster).to_be_focused()
+    if page.viewport_size["width"] < 701:
+        assert not calls
+        page.set_viewport_size({"width": 1440, "height": 900})
+    page.locator(".balance button").click()
+    expect(page.locator("a.balance b")).to_be_visible()
+    expect(page).to_have_url(BASE + "/")
+    assert len(calls) == 2
+
+
+run(entry_script, menu_and_keyboard, home_controls)

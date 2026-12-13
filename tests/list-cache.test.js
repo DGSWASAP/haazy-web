@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ListCache } from "../src/services/listCache.js";
+import { ListCache, listKey } from "../src/services/listCache.js";
 
 const turn = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => Promise.withResolvers();
@@ -111,4 +111,41 @@ test("many search terms cannot retain more than 32 inactive list results", async
   assert.equal(store.entries.size,32);
   assert.deepEqual(store.snapshot("0"),{busy:true});
   assert.deepEqual(store.snapshot("39"),{data:39});
+});
+
+test("page reuse inherits the source age and respects query, domain and expiry", async () => {
+  const store = new ListCache();
+  const query = ["explore", 0, 12, "찾기"];
+  const key = listKey("errands", query);
+  const leave = store.watch("errands", key, async () => ["first"], () => {});
+  await turn();
+  leave();
+  const age = store.entries.get(key).updated;
+  store.watch("errands", "next", async (_, reuse) => reuse(query), () => {});
+  store.watch("errands", "different", async (_, reuse) => reuse([...query, "other"]), () => {});
+  store.watch("lost", "other", async (_, reuse) => reuse(query), () => {});
+  await turn();
+  assert.deepEqual(store.snapshot("next"), { data: ["first"] });
+  assert.equal(store.entries.get("next").updated, age);
+  for (const page of ["different", "other"]) assert.deepEqual(store.snapshot(page), { data: undefined });
+  store.entries.get(key).updated = performance.now() - 3001;
+  await store.retry("next");
+  assert.deepEqual(store.snapshot("next"), { data: undefined });
+});
+
+test("a write clears every prefix before subscribed pages reload, regardless of visit order", async () => {
+  const store = new ListCache();
+  const prefix = ["explore", 0];
+  const key = listKey("errands", prefix);
+  const read = async () => ["original"];
+  const leave = store.watch("errands", key, read, () => {});
+  await turn();
+  leave();
+  store.watch("errands", "next", async (_, reuse) => reuse(prefix) ?? ["reloaded"], () => {});
+  await turn();
+  assert.deepEqual(store.snapshot("next"), { data: ["original"] });
+  store.watch("errands", key, read, () => {})();
+  store.invalidate("errands");
+  await turn();
+  assert.deepEqual(store.snapshot("next"), { data: ["reloaded"] });
 });

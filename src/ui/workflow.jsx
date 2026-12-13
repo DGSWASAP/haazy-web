@@ -13,6 +13,7 @@ import {
   Action,
   Pager,
   useRequestKey,
+  useTask,
   Extras,
 } from "./common";
 export function Workflow({ item, after }) {
@@ -20,6 +21,7 @@ export function Workflow({ item, after }) {
     owner = user.id === item.requesterId,
     performer = user.id === item.performerId,
     id = item.id;
+  if (item.status !== "MATCHING" && !owner && !performer && user.grade !== "ADMIN") return null;
   return (
     <Section title="심부름 진행">
       <div className="panel article">
@@ -89,47 +91,54 @@ function Apply({ id, after }) {
 }
 function Applicants({ id, after }) {
   const [page, set] = useState(0),
+    selection = useTask(),
     s = useData(
       (sig) => E.listErrandApplications(id, { page, size: 20 }, undefined, sig),
       [page],
     );
+  const select = (question, request) => {
+    if (!window.confirm(question)) return;
+    selection.run(async () => {
+      await request();
+      after();
+    });
+  };
   return (
     <Result state={s}>
-      {(r) => (
-        <>
-          <h3>신청자</h3>
-          {r.content
-            .filter((x) => x.status === "APPLIED")
-            .map((a) => (
-              <div key={a.id} className="row">
-                <b>{a.applicantNickname || a.nickname || "신청자"}</b>
-                <span>{a.message}</span>
-                <Action
-                  ask="이 신청자를 수행자로 선정할까요?"
-                  fn={async () => {
-                    await E.selectErrandApplication(id, a.id);
-                    after();
-                  }}
-                >
-                  선정
-                </Action>
+      {(r) => {
+        const candidates = r.content.filter((x) => x.status === "APPLIED");
+        return (
+          <>
+            <h3>신청자</h3>
+            <fieldset disabled={selection.busy || !!selection.error}>
+              {candidates.map((a) => (
+                <div key={a.id} className="row">
+                  <b>{a.applicantNickname || a.nickname || "신청자"}</b>
+                  <span>{a.message}</span>
+                  <button onClick={() => select("이 신청자를 수행자로 선정할까요?",
+                    () => E.selectErrandApplication(id, a.id))}>
+                    선정
+                  </button>
+                </div>
+              ))}
+              {!candidates.length && <Empty>이 페이지에 선정할 수 있는 신청자가 없어요.</Empty>}
+              <Pager page={page} set={set} more={page + 1 < r.totalPages} />
+              {candidates.length > 0 && (
+                <button onClick={() => select("신청자 중 한 명을 무작위로 선정할까요?",
+                  () => E.randomMatchErrand(id))}>
+                  랜덤 매칭
+                </button>
+              )}
+            </fieldset>
+            {selection.error && (
+              <div role="alert" className="actions">
+                선정 결과를 확인하지 못했어요.
+                <button onClick={after}>최신 상태 확인</button>
               </div>
-            ))}
-          {!r.content.length && <Empty>아직 신청자가 없어요.</Empty>}
-          <Pager page={page} set={set} more={page + 1 < r.totalPages} />
-          {r.content.some((x) => x.status === "APPLIED") && (
-            <Action
-              ask="신청자 중 한 명을 무작위로 선정할까요?"
-              fn={async () => {
-                await E.randomMatchErrand(id);
-                after();
-              }}
-            >
-              랜덤 매칭
-            </Action>
-          )}
-        </>
-      )}
+            )}
+          </>
+        );
+      }}
     </Result>
   );
 }
@@ -217,7 +226,7 @@ function Actions({ id, after }) {
     </Result>
   );
 }
-export function Opinions({ id, action, write }) {
+export function Opinions({ id, action, write, children }) {
   const [page, set] = useState(0),
     s = useData(
       (sig) =>
@@ -228,7 +237,7 @@ export function Opinions({ id, action, write }) {
           undefined,
           sig,
         ),
-      [page],
+      [page, id, action],
     ),
     key = useRequestKey();
   return (
@@ -236,6 +245,7 @@ export function Opinions({ id, action, write }) {
       <Result state={s}>
         {(r) => (
           <>
+            {!r.content.length && <Empty>등록된 의견이 없어요.</Empty>}
             {r.content.map((x) => (
               <p key={x.id}>{x.content}</p>
             ))}
@@ -243,9 +253,11 @@ export function Opinions({ id, action, write }) {
           </>
         )}
       </Result>
+      {children && <fieldset disabled={!s.data}>{children}</fieldset>}
       {write && (
         <Form
           label="의견 제출"
+          resetOnSuccess
           onSave={async (d) => {
             await E.submitErrandActionOpinion(id, action, {
               ...d,

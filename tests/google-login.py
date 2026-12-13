@@ -304,8 +304,55 @@ def navigation_and_email(browser):
     print("PASS stale SDK and credential results, email during setup, account linking", flush=True)
 
 
+def overlapping_login(browser):
+    context, page = page_context(browser)
+    emails = []
+    page.route(EMAIL_LOGIN, lambda route: emails.append(route))
+    page.route(GOOGLE_LOGIN, lambda route: route.fulfill(status=401, json={}))
+    page.goto(BASE + "/login")
+    page.get_by_label("학교 이메일").fill("demo@dgsw.hs.kr")
+    page.get_by_label("비밀번호", exact=True).fill("demo-only")
+    with page.expect_request(EMAIL_LOGIN):
+        button(page, "로그인").click()
+    google_button(page).click()
+    expect(page.locator(".google-signin [role=alert]")).to_be_visible()
+    emails.pop().fulfill(json={"accessToken": "mock-older-login"})
+    expect(button(page, "로그인")).to_be_enabled()
+    assert page.evaluate("sessionStorage.getItem('haazy.web.session.v1')") is None
+    page.route(EMAIL_LOGIN, lambda route: route.fulfill(json={"accessToken": "mock-latest-login"}))
+    button(page, "로그인").click()
+    expect(page.get_by_role("heading", name="홈", exact=True)).to_be_visible()
+    context.close()
+    print("PASS overlapping email and Google attempts, followed by successful retry", flush=True)
+
+
+def leaving_email_login(browser):
+    context, page = page_context(browser)
+    pending = []
+    page.route(EMAIL_LOGIN, lambda route: pending.append(route))
+    page.route(GOOGLE_LOGIN, lambda route: route.fulfill(json={"accessToken": "mock-next-account"}))
+    page.goto(BASE + "/login")
+    page.get_by_label("학교 이메일").fill("demo@dgsw.hs.kr")
+    page.get_by_label("비밀번호", exact=True).fill("demo-only")
+    with page.expect_request(EMAIL_LOGIN):
+        button(page, "로그인").click()
+    with page.expect_event("requestfailed", predicate=lambda request: request.url == EMAIL_LOGIN):
+        page.get_by_role("link", name="회원가입", exact=True).click()
+        pending.pop().fulfill(json={"accessToken": "mock-abandoned-login"})
+    expect(page.get_by_role("heading", name="Create your account.")).to_be_visible()
+    assert page.evaluate("sessionStorage.getItem('haazy.web.session.v1')") is None
+    page.get_by_role("link", name="로그인으로 돌아가기").click()
+    google_button(page).click()
+    expect(page.get_by_role("heading", name="홈", exact=True)).to_be_visible()
+    assert page.evaluate("JSON.parse(sessionStorage.getItem('haazy.web.session.v1')).accessToken") == "mock-next-account"
+    context.close()
+    print("PASS leaving a pending email login cancels it and the next account can sign in", flush=True)
+
+
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN", "/usr/bin/chromium"))
+    overlapping_login(browser)
+    leaving_email_login(browser)
     login_once(browser)
     setup_retries(browser)
     navigation_and_email(browser)

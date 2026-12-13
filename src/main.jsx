@@ -23,7 +23,7 @@ import {
   Send,
 } from "lucide-react";
 import { Auth, Me, Inbox } from "./data";
-import { getSession, getSessionRevision, subscribeSession } from "./services/session";
+import { getSession, getSessionRevision, sessionCleanupFailed, subscribeSession } from "./services/session";
 import { prepareCommunityBoard } from "./services/communityBoard";
 import { prepareChatPage } from "./services/initialChatPage";
 import { Context, Link, go, useData, Result, Action } from "./ui/common";
@@ -57,6 +57,23 @@ const personal = [
   ["/me", "마이페이지", UserRound],
   ["/settings", "설정", Settings],
 ];
+function NewNotification({ until }) {
+  const [now, setNow] = useState(Date.now);
+  const deadline = Date.parse(until);
+  useEffect(() => {
+    if (!(deadline > now)) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(deadline - Date.now(), 2147483647));
+    return () => clearTimeout(timer);
+  }, [deadline, now]);
+  return deadline > now ? <i /> : null;
+}
+function revealTextarea({ target }) {
+  // Native focus scrolling can reveal just the caret behind the bottom menu.
+  if (!target.matches("textarea") || !matchMedia("(max-width: 900px)").matches) return;
+  requestAnimationFrame(() => {
+    if (document.activeElement === target) target.scrollIntoView({ block: "nearest" });
+  });
+}
 function Layout({ user, route, onProfile, onLogout }) {
   const [open, setOpen] = useState(false),
     [notice, announce] = useState(""),
@@ -64,6 +81,8 @@ function Layout({ user, route, onProfile, onLogout }) {
   const path = route.split("?")[0],
     parts = path.split("/").filter(Boolean),
     key = parts[0] || "home";
+  // The desktop chat rail stays mounted when only the selected room changes.
+  const pageKey = /^\/chats(?:\/\d+)?$/.test(path) ? "chats" : route;
   const inbox = useData(
     (s) => Inbox.listNotifications({ page: 0, size: 1 }, undefined, s),
     [tick, path],
@@ -93,11 +112,13 @@ function Layout({ user, route, onProfile, onLogout }) {
     document.addEventListener("keydown", cb);
     return () => document.removeEventListener("keydown", cb);
   }, []);
+  const closeMenu = () => setOpen(false);
   const links = (items) =>
     items.map(([p, label, Icon]) => (
       <Link
         to={p}
         key={p}
+        onNavigate={closeMenu}
         aria-current={
           (p === "/" ? path === "/" : path === p || path.startsWith(p + "/"))
             ? "page"
@@ -141,7 +162,8 @@ function Layout({ user, route, onProfile, onLogout }) {
       document.body.style.overflow = previous;
       document.removeEventListener("keydown", trap);
       media.removeEventListener("change", resize);
-      document.querySelector(".menubtn")?.focus({ preventScroll: true });
+      if (route === location.pathname + location.search)
+        document.querySelector(".menubtn")?.focus({ preventScroll: true });
     };
   }, [open]);
   let content;
@@ -187,7 +209,7 @@ function Layout({ user, route, onProfile, onLogout }) {
           aria-modal={open || undefined}
           aria-label={open ? "탐색 메뉴" : undefined}
         >
-          <Link to="/" className="brand">
+          <Link to="/" className="brand" onNavigate={closeMenu}>
             <img src="/brand/wordmark-deco.svg" alt="Haazy" />
           </Link>
           <button
@@ -199,7 +221,7 @@ function Layout({ user, route, onProfile, onLogout }) {
           </button>
           <nav aria-label="주 메뉴">
             {links(nav)}
-            <Link to="/write" className="navwrite">
+            <Link to="/write" className="navwrite" onNavigate={closeMenu}>
               <CirclePlus size={20} />
               글쓰기
             </Link>
@@ -209,7 +231,7 @@ function Layout({ user, route, onProfile, onLogout }) {
               links([["/admin", "운영 관리", ShieldCheck]])}
           </nav>
           <div className="sidefooter">
-            <Link to="/guides">
+            <Link to="/guides" onNavigate={closeMenu}>
               <BookOpen size={17} /> 이용 안내
             </Link>
             <Action fn={onLogout}>
@@ -242,7 +264,7 @@ function Layout({ user, route, onProfile, onLogout }) {
                 className="iconbtn bell"
               >
                 <Bell size={20} />
-                {Date.parse(inbox.data?.newUntil) > Date.now() && <i />}
+                {inbox.data?.newUntil && <NewNotification key={inbox.data.newUntil} until={inbox.data.newUntil} />}
               </Link>
               <Link
                 className="accountlink"
@@ -254,7 +276,7 @@ function Layout({ user, route, onProfile, onLogout }) {
               </Link>
             </div>
           </header>
-          <main data-page={key} id="main" tabIndex="-1" key={route}>
+          <main data-page={key} id="main" tabIndex="-1" key={pageKey} onFocus={revealTextarea}>
             {key === "home" ? content : <RouteContent>{content}</RouteContent>}
           </main>
           <nav className="dock" aria-label="빠른 이동">
@@ -282,7 +304,6 @@ function Layout({ user, route, onProfile, onLogout }) {
 function Main() {
   const [token, setToken] = useState(() => getSession()?.accessToken),
     [route, setRoute] = useState(location.pathname + location.search),
-    [profileRev, refresh] = useState(0),
     [logoutWarning, setLogoutWarning] = useState(false);
   useEffect(() => {
     let currentRoute = location.pathname + location.search;
@@ -319,11 +340,12 @@ function Main() {
     };
   }, []);
   useEffect(() => {
-    if (token && ["/login", "/signup"].includes(route.split("?")[0])) go("/", true);
+    if (token && ["/login", "/signup", "/login/reset-password"].includes(route.split("?")[0])) go("/", true);
   }, [token, route]);
   const profile = useData(
     (s) => (token ? Me.getMyProfile(token, s) : null),
-    [token, profileRev],
+    [token],
+    { keepOnReload: true, keepOnError: false },
   );
   const logout = async () => {
     const pending = Auth.logoutCurrentSession(token);
@@ -334,12 +356,25 @@ function Main() {
   };
   if (!token)
     return route.split("?")[0] === "/guides" ? (
-      <div className="publicpage">
+      <main className="publicpage" tabIndex="-1">
         <Link to="/login">로그인</Link>
         <RouteContent><GuidesPage /></RouteContent>
-      </div>
+      </main>
     ) : (
-      <AuthPage route={route} logoutWarning={logoutWarning} />
+      <AuthPage
+        key={route}
+        route={route}
+        logoutWarning={logoutWarning}
+        storageWarning={sessionCleanupFailed()}
+      />
+    );
+  if (profile.error)
+    return (
+      <main className="state">
+        <p role="alert">회원 정보를 불러오지 못했어요.</p>
+        <button onClick={profile.reload}>다시 시도</button>
+        <button onClick={logout}>로그아웃</button>
+      </main>
     );
   return (
     <Result state={profile}>
@@ -350,7 +385,7 @@ function Main() {
             route={route}
             user={user}
             onLogout={logout}
-            onProfile={() => refresh((x) => x + 1)}
+            onProfile={profile.reload}
           />
         ) : null
       }

@@ -1,7 +1,7 @@
 import { getValidAccessToken, request } from "./api";
 import { listPosts } from "./community/communityApi";
 import { getErrandRole, normalizeErrand } from "./errand/errandApi";
-import { REGEX } from "../../constants/regex";
+import { validateNewPassword } from "../../constants/password";
 import { AVATAR_PRESETS } from "../../constants/profile";
 import { isPageRequest, matchesPage } from "./pagination";
 import { positiveId } from "./id";
@@ -106,24 +106,7 @@ export async function getPublicProfile(userId, { page = 0, size = 20 } = {}, tok
 export async function changePassword({ currentPassword, newPassword }, token) {
   if (typeof currentPassword !== "string" || !currentPassword || currentPassword.length > 72)
     throw new Error("현재 비밀번호를 1~72자로 입력해주세요.");
-  let bytes = Infinity;
-  if (typeof newPassword === "string") {
-    try {
-      bytes = encodeURIComponent(newPassword).replace(/%[0-9A-F]{2}/g, "x").length;
-    } catch {
-      // 잘못된 서로게이트 문자는 UTF-8 비밀번호로 전송하지 않는다.
-    }
-  }
-  if (
-    typeof newPassword !== "string" ||
-    newPassword.length < 8 ||
-    newPassword.length > 72 ||
-    !REGEX.PASSWORD.test(newPassword) ||
-    bytes > 72
-  )
-    throw new Error(
-      "새 비밀번호는 영문·숫자·특수문자를 포함한 8~72자이며 UTF-8 72바이트 이하여야 합니다."
-    );
+  validateNewPassword(newPassword);
   return request("/api/users/me/password", token, {
     method: "PATCH",
     body: { currentPassword, newPassword },

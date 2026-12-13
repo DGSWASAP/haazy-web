@@ -5,6 +5,7 @@ import { submitCharge } from "../src/services/pointCharge.js";
 import {
   getSession,
   saveSession,
+  sessionCleanupFailed,
   signOut,
   subscribeSession,
 } from "../src/services/session.js";
@@ -35,6 +36,57 @@ test("tab session scopes a request to its original account and clears on logout"
   assert.deepEqual(events, ["demo-a", "demo-b", undefined]);
   assert.equal(getSession(), null);
 });
+test("session storage errors leave no live session and a later sign-in can recover", async () => {
+  const tab = storage();
+  const unavailable = () => { throw new Error("storage unavailable"); };
+  const events = [];
+  const unsubscribe = subscribeSession((token, event) => events.push([!!token, event.reason]));
+  const login = () => saveSession({ accessToken: webcrypto.randomUUID(), refreshToken: webcrypto.randomUUID() });
+  try {
+    globalThis.sessionStorage = tab;
+    await login();
+    const before = getSession().revision;
+    globalThis.sessionStorage = { getItem: unavailable, setItem: unavailable, removeItem: unavailable };
+    assert.equal(getSession(), null);
+    assert.equal(sessionCleanupFailed(), true);
+    globalThis.sessionStorage = tab;
+    assert.equal(getSession(), null);
+    assert.deepEqual(events, [[true, "login"], [false, "logout"]]);
+    await login();
+    assert.equal(sessionCleanupFailed(), false);
+    assert.ok(getSession().revision > before);
+
+    globalThis.sessionStorage = { ...tab, setItem: unavailable };
+    await assert.rejects(login(), /저장하지 못했어요/);
+    assert.equal(getSession(), null);
+    assert.equal(events.at(-1)[1], "logout");
+    globalThis.sessionStorage = tab;
+    await saveSession({ accessToken: webcrypto.randomUUID() });
+    assert.equal(getSession().refreshToken, null);
+  } finally {
+    unsubscribe();
+    globalThis.sessionStorage = tab;
+    signOut();
+  }
+});
+
+test("clearing a damaged or expired tab record never reuses the previous login", async () => {
+  const key = "haazy.web.session.v1";
+  const tab = storage();
+  globalThis.sessionStorage = tab;
+  for (const record of ["{", "null", "{}", JSON.stringify({ accessToken: webcrypto.randomUUID(), expiresAt: 1 })]) {
+    tab.setItem(key, record);
+    assert.equal(getSession(), null);
+    assert.equal(tab.getItem(key), null);
+  }
+  await saveSession({ accessToken: webcrypto.randomUUID() });
+  globalThis.sessionStorage = { ...tab, removeItem: () => { throw new Error("unavailable"); } };
+  signOut();
+  assert.equal(tab.getItem(key), "");
+  assert.equal(sessionCleanupFailed(), false);
+  assert.equal(getSession(), null);
+});
+
 test("uncertain point response reuses a request id across a new submission", async () => {
   globalThis.localStorage = storage();
   Object.defineProperty(globalThis, "crypto", {

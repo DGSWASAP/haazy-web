@@ -1,7 +1,7 @@
 import { request } from "../api";
 import { positiveId } from "../id";
 import { appendPhoto } from "../photoFormData";
-import { photoResponseType } from "../photoResponse";
+import { requestPhoto } from "../photoResponse";
 import { validateDraftImage } from "../ai/postDraftApi";
 import { integerJson } from "../integerJson";
 
@@ -32,17 +32,7 @@ export function validateCommunityPhotos(photos) {
 export async function getCommunityPhoto(postId, path, signal) {
   if (!isPostPhoto(path, positiveId(postId)))
     throw new Error("게시글 사진 주소가 올바르지 않습니다.");
-  const photo = await request(path, undefined, { responseType: photoResponseType, signal });
-  if (
-    photo?.type !== "image/jpeg" ||
-    !Number.isSafeInteger(photo.size) ||
-    photo.size <= 0 ||
-    photo.size > MAX_PHOTO_BYTES
-  ) {
-    photo?.close?.();
-    throw new Error("게시글 사진 응답을 확인하지 못했습니다.");
-  }
-  return photo;
+  return requestPhoto(path, undefined, signal, "게시글 사진 응답을 확인하지 못했습니다.");
 }
 
 function validatePost(title, content) {

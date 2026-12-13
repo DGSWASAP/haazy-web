@@ -3,6 +3,9 @@ import { subscribeSession } from "./session.js";
 const loading = Object.freeze({ busy: true });
 const freshMs = 3000;
 const capacity = 32;
+export const isTemporaryReadError = (error) =>
+  [0, 408, 429].includes(error.status) || error.status >= 500;
+export const listKey = (domain, parameters) => JSON.stringify([domain, ...parameters]);
 
 // One store per login. Only explicitly opted-in list projections enter this map.
 export class ListCache {
@@ -77,16 +80,25 @@ export class ListCache {
     if (!("data" in entry.state)) this.publish(entry, loading);
     try {
       const load = entry.subscribers.values().next().value;
-      const data = await load(controller.signal);
+      // A page assembled from a cached prefix expires with its oldest source.
+      let oldest;
+      const reuse = parameters => {
+        const source = this.entries.get(listKey(entry.domain, parameters));
+        if (!source?.updated || source.controller || performance.now() - source.updated >= freshMs)
+          return undefined;
+        oldest = Math.min(oldest ?? source.updated, source.updated);
+        return source.state.data;
+      };
+      const data = await load(controller.signal, reuse);
       if (controller.signal.aborted) return;
-      entry.updated = performance.now();
+      entry.updated = oldest ?? performance.now();
       this.publish(entry, { data });
     } catch (error) {
       if (controller.signal.aborted) return;
       entry.updated = 0;
       if (error.status === 401 || error.status === 403) {
         this.invalidate(entry.domain, error);
-      } else if ("data" in entry.state && (error.status === 0 || error.status === 408 || error.status === 429 || error.status >= 500)) {
+      } else if ("data" in entry.state && isTemporaryReadError(error)) {
         this.publish(entry, { data: entry.state.data, refreshError: error });
       } else {
         this.publish(entry, { error });
@@ -101,6 +113,7 @@ export class ListCache {
   }
 
   invalidate(domain, denial) {
+    const reload = [];
     for (const [key, entry] of this.entries) {
       if (domain && entry.domain !== domain) continue;
       entry.controller?.abort();
@@ -110,9 +123,11 @@ export class ListCache {
         this.entries.delete(key);
       } else {
         this.publish(entry, denial ? { error: denial } : loading);
-        if (!denial) this.fetch(entry);
+        if (!denial) reload.push(entry);
       }
     }
+    // Invalidate every page before a reload can reuse another page.
+    for (const entry of reload) this.fetch(entry);
   }
 
   dispose() {

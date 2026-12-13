@@ -56,6 +56,7 @@ def run(browser):
         window.cspViolations.push({ directive: event.effectiveDirective, uri: event.blockedURI });
       });
     """)
+    room = {**RECORDS[ROOM]["json"], "participants": ["호환 식별자 A", "호환 식별자 B"]}
     messages = list(RECORDS[ROOM + "/messages"]["json"])
     messages.extend((
         {**messages[0], "id": 7, "senderId": None, "senderNickname": None,
@@ -118,6 +119,8 @@ def run(browser):
         if key == "/auth/user/google-login":
             assert request.post_data_json == {"googleIdToken": "synthetic-gis"}
             return route.fulfill(json={"accessToken": "synthetic-session"})
+        if key == ROOM:
+            return route.fulfill(json=room)
         if key == ROOM + "/messages":
             if request.method == "POST":
                 body = request.post_data_json
@@ -177,6 +180,21 @@ def run(browser):
     expect(page.locator(".msg.mine").get_by_text("보내는 합성 메시지")).to_be_visible()
     page.get_by_role("link", name="대화방 정보").click()
     expect(page.get_by_role("heading", name="대화방 정보")).to_be_visible()
+    panel = page.locator(".panel.article")
+    for member in room["members"]:
+        link = panel.locator(f'a[href="/members/{member["id"]}"]')
+        expect(link).to_contain_text(member["nickname"])
+    for identifier in room["participants"]:
+        expect(panel.get_by_text(identifier, exact=True)).to_have_count(0)
+
+    # Older room responses can contain only compatibility identifiers.
+    room.pop("members")
+    room.pop("participantIds", None)
+    page.reload()
+    expect(panel.get_by_text("참여자 2명 · 닉네임 정보 없음", exact=True)).to_be_visible()
+    for identifier in room["participants"]:
+        expect(panel.get_by_text(identifier, exact=True)).to_have_count(0)
+    expect(panel.get_by_role("button", name="채팅방 나가기")).to_be_enabled()
     page.go_back()
     expect(page.get_by_text("보내는 합성 메시지", exact=True)).to_be_visible()
     assert page.evaluate("cspViolations") == []

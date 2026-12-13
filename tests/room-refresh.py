@@ -1,0 +1,90 @@
+"""A room poll may retain the visible page on 503 but must drop it on 403."""
+from playwright.sync_api import expect
+
+from isolated_web import BASE, DEMO, button, field, login, run
+
+ROOMS = "/api/chat/rooms/my/page"
+LIST = DEMO[ROOMS + "?page=0&size=20"]["json"]
+
+
+def refresh(page, handlers):
+    page.clock.install()
+    current = {**LIST, "content": [{**LIST["content"][0], "id": i + 1, "name": "합성 방 " + str(i + 1)}
+                                  for i in range(5)], "totalElements": 5}
+    handlers["GET", ROOMS] = lambda r: r.fulfill(json=current)
+    login(page, "/chats")
+    rooms = page.locator(".roomrow")
+    expect(rooms).to_have_count(5)
+    rooms.first.focus()
+    pending = []
+    handlers["GET", ROOMS] = pending.append
+    with page.expect_request(BASE + ROOMS + "*"):
+        page.clock.fast_forward(10001)
+        page.clock.fast_forward(300)
+    expect(rooms).to_have_count(5)
+    expect(rooms.first).to_be_focused()
+    pending.pop().fulfill(status=503, json={})
+    expect(page.get_by_text("최신 목록을 불러오지 못했어요.")).to_be_visible()
+    expect(rooms.first).to_be_focused()
+    expect(rooms).to_have_count(5)
+    handlers["GET", ROOMS] = lambda r: r.fulfill(status=403, json={})
+    button(page, "다시 시도").click()
+    expect(rooms).to_have_count(0)
+    expect(page.locator(".roomlist [role=alert]")).to_be_visible()
+    handlers["GET", ROOMS] = lambda r: r.fulfill(json=current)
+    button(page, "다시 시도").click()
+    expect(rooms).to_have_count(5)
+    if page.viewport_size["width"] > 1000:
+        handlers["PUT", "/api/chat/rooms/5/read"] = lambda r: r.fulfill(status=204)
+        field(page, "검색").fill("합성 방 5")
+        rooms.click()
+        expect(page.locator(".bubble")).to_have_count(3)
+        expect(field(page, "검색")).to_have_value("합성 방 5")
+        page.go_back()
+        expect(page).to_have_url(BASE + "/chats")
+        expect(field(page, "검색")).to_have_value("합성 방 5")
+
+
+def invitation(page, handlers):
+    page.clock.install()
+    inbox = "/api/users/me/notifications"
+    invitation = "/api/chat/invitations/33"
+    item = {"id": 33, "source": "EVENT", "type": "CHAT_INVITATION", "targetId": 5,
+            "invitationStatus": "PENDING", "title": "합성 초대", "createdAt": "2026-12-12T07:00:00Z"}
+    data = {"content": [item], "page": 0, "hasNext": False,
+            "newUntil": page.evaluate("new Date(Date.now() + 15000).toISOString()")}
+    reads = []
+
+    def mark(route):
+        reads.append(1)
+        item["readAt"] = "2026-12-12T07:00:15Z"
+        route.fulfill(status=204)
+
+    def decline(route):
+        item["invitationStatus"] = "DECLINED"
+        route.fulfill(json={"id": 33, "roomId": 5, "status": "DECLINED"})
+
+    handlers["GET", inbox] = lambda r: r.fulfill(json=data)
+    handlers["GET", invitation] = lambda r: r.fulfill(json={"roomName": "합성 모임", "members": []})
+    handlers["PUT", inbox + "/EVENT/33/read"] = mark
+    handlers["PUT", invitation + "/decision"] = decline
+    login(page, "/inbox")
+    row = page.locator(".inboxrow > .action button")
+    expect(row).to_be_visible()
+    dot = page.locator(".bell i")
+    expect(dot).to_be_visible()
+    page.clock.fast_forward(16000)
+    expect(dot).to_have_count(0)
+    row.press("Enter")
+    expect(button(page, "초대 수락")).to_be_visible()
+    expect(row).to_contain_text("읽음")
+    page.keyboard.press("Escape")
+    expect(row).to_be_focused()
+    row.click()
+    button(page, "초대 거절").click()
+    expect(page.locator("dialog")).to_have_count(0)
+    expect(row).to_be_focused()
+    assert len(reads) == 1
+
+
+run(refresh, invitation)

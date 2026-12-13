@@ -232,6 +232,7 @@ function MemberControls({ who, update, remove }) {
 }
 function Charge({ who, run }) {
   const { user, announce } = useApp();
+  const [receipt, setReceipt] = useState("");
   const save = async (d) => {
     const amount = Number(d.amount),
       snapshot = getSession();
@@ -245,7 +246,7 @@ function Charge({ who, run }) {
     const recipient = `${who.nickname} (회원 ID ${who.id})`;
     if (!confirm(`${recipient}\n${who.email}\n${fmt(amount)} P를 충전할까요?`))
       return false;
-    await submitCharge({
+    const result = await submitCharge({
       origin: BASE_URL,
       admin: user.id,
       recipient: who.id,
@@ -258,17 +259,27 @@ function Charge({ who, run }) {
           snapshot.accessToken,
         ),
     });
-    announce(recipient + "에게 " + fmt(amount) + " P 충전을 완료했어요.");
+    const message = recipient + "에게 " + fmt(amount) + " P 충전을 완료했어요.";
+    setReceipt(result.cleanupFailed ? message : "");
+    announce(result.cleanupFailed ? "" : message);
   };
   return (
-    <Form label="포인트 충전" onSave={(d) => run(() => save(d))} resetOnSuccess>
-      <Field
-        name="amount"
-        label="충전 포인트"
-        type="number"
-        min={1}
-        max={Admin.MAX_POINT_CHARGE}
-      />
-    </Form>
+    <>
+      <Form label="포인트 충전" onSave={(d) => run(() => save(d))} resetOnSuccess>
+        <Field
+          name="amount"
+          label="충전 포인트"
+          type="number"
+          min={1}
+          max={Admin.MAX_POINT_CHARGE}
+        />
+      </Form>
+      {receipt && (
+        <p role="status">
+          {receipt} 재시도 기록을 지우지 못해 같은 금액을 다시 보내면 이전 요청으로 처리될 수 있어요.
+          추가 충전 전 거래 내역을 확인해 주세요.
+        </p>
+      )}
+    </>
   );
 }

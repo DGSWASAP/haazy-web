@@ -126,6 +126,27 @@ test("uncertain point response reuses a request id across a new submission", asy
     }),
   );
 });
+test("a charge needs durable retry storage but cleanup cannot turn a confirmed charge into a failure", async () => {
+  Object.defineProperty(globalThis, "crypto", { configurable: true, value: webcrypto });
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { locks: { request: async (k, opt, cb) => cb({ name: k }) } },
+  });
+  const unavailable = () => { throw Error("storage unavailable"); };
+  let submitted = 0;
+  const charge = () => submitCharge({
+    origin: "http://localhost", admin: 4, recipient: 2, amount: 30,
+    current: () => true, submit: async () => { submitted++; },
+  });
+  for (const operation of ["getItem", "setItem"]) {
+    globalThis.localStorage = { ...storage(), [operation]: unavailable };
+    await assert.rejects(charge(), /충전 요청을 보내지 않았어요/);
+    assert.equal(submitted, 0);
+  }
+  globalThis.localStorage = { ...storage(), removeItem: unavailable };
+  assert.equal((await charge()).cleanupFailed, true);
+  assert.equal(submitted, 1);
+});
 test("completed lost and found articles preserve their distinct labels", () => {
   assert.equal(
     getLostStatusLabel({ type: "LOST", status: "COMPLETED" }),

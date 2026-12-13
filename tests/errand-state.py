@@ -46,6 +46,49 @@ def selection(page, handlers):
     expect(page.get_by_role("heading", name="진행중", exact=True)).to_be_visible()
 
 
+def respond(page, handlers):
+    path = "/api/errands/4"
+    action = {"id": 24, "kind": "CANCELLATION", "status": "PENDING", "initiatorId": 102}
+    workflow = {
+        **DEMO[path + "/workflow"]["json"],
+        "workflowStatus": "CANCELLATION_PENDING",
+        "currentAction": action,
+        "permissions": {"canRespond": True},
+    }
+    handlers["GET", path + "/workflow"] = lambda r: r.fulfill(json=workflow)
+    pending = []
+    endpoint = path + "/actions/24/respond"
+    handlers["POST", endpoint] = pending.append
+    login(page, "/errands/4")
+    decision = page.get_by_role("combobox", name="결정", exact=True)
+    reason = field(page, "이견 사유")
+    submit = button(page, "응답 보내기")
+    expect(decision).to_have_value("")
+    expect(reason).to_be_hidden()
+    submit.click()
+    expect(decision).to_be_focused()
+    decision.select_option("DISAGREE")
+    submit.click()
+    expect(reason).to_be_focused()
+    assert not pending
+    reason.fill("취소에 동의하지 않습니다")
+    with page.expect_request(BASE + endpoint):
+        submit.click()
+    rejected = pending.pop()
+    assert rejected.request.post_data_json == {"decision": "DISAGREE", "reason": "취소에 동의하지 않습니다"}
+    rejected.fulfill(status=400, json={})
+    expect(submit).to_be_enabled()
+    decision.select_option("AGREE")
+    expect(reason).to_be_hidden()
+    with page.expect_request(BASE + endpoint):
+        submit.click()
+    accepted = pending.pop()
+    assert accepted.request.post_data_json == {"decision": "AGREE"}
+    workflow.update(workflowStatus="CANCELLED", currentAction=None, permissions={})
+    accepted.fulfill(json=workflow)
+    expect(page.get_by_role("heading", name="취소됨", exact=True)).to_be_visible()
+
+
 def reviews(page, handlers):
     cases = [{"title": "검토 " + str(i), "errandId": i, "actionId": 100 + i,
               "cause": "TIMEOUT", "kind": "COMPLETION"} for i in range(1, 21)]
@@ -88,5 +131,5 @@ def reviews(page, handlers):
     assert sent == [{"decision": "CANCEL", "reason": "합성 판정"}]
 
 
-run(selection)
+run(selection, respond)
 run(reviews, admin=True)

@@ -144,6 +144,7 @@ function Applicants({ id, after }) {
 }
 function Actions({ id, after }) {
   const s = useData((sig) => E.getErrandWorkflow(id, undefined, sig)),
+    [disagree, setDisagree] = useState(false),
     key = useRequestKey();
   return (
     <Result state={s}>
@@ -193,12 +194,16 @@ function Actions({ id, after }) {
                 <Field
                   name="decision"
                   label="결정"
+                  onChange={(event) => setDisagree(event.target.value === "DISAGREE")}
                   options={[
+                    ["", "결정을 선택해주세요"],
                     ["AGREE", "동의"],
                     ["DISAGREE", "이견"],
                   ]}
                 />
-                <Field name="reason" label="이견 사유" optional />
+                <div hidden={!disagree}>
+                  <Field name="reason" label="이견 사유" maxLength={1000} disabled={!disagree} />
+                </div>
               </Form>
             )}
             {a?.status === "PENDING" &&

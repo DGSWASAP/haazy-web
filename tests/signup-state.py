@@ -76,6 +76,19 @@ def guides_during_auth(page, handlers):
         assert len(sends) == 1
 
 
+def auth_navigation_focus(page, handlers):
+    page.set_viewport_size({**page.viewport_size, "height": 220})
+    page.goto(BASE + "/login")
+    for label in ["회원가입", "로그인으로 돌아가기", "비밀번호 찾기", "로그인으로 돌아가기"]:
+        link = page.get_by_role("link", name=label, exact=True)
+        link.focus()
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("main")).to_be_focused()
+        expect(page.get_by_role("heading", level=1)).to_be_in_viewport()
+        page.keyboard.press("Tab")
+        expect(field(page, "학교 이메일")).to_be_focused()
+
+
 def profile_recovery(page, handlers):
     handlers["GET", PROFILE] = lambda r: r.fulfill(status=503, json={})
     handlers["POST", "/auth/user/logout/current"] = lambda r: r.fulfill(status=204)
@@ -88,4 +101,4 @@ def profile_recovery(page, handlers):
     assert page.evaluate("sessionStorage.length") == 0
 
 
-run(signup, guides_during_auth, profile_recovery)
+run(signup, guides_during_auth, auth_navigation_focus, profile_recovery)

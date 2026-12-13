@@ -222,6 +222,7 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
     [expired, setExpired] = useState(false),
     [proof, setProof] = useState(null);
   const emailRequest = useRequestScope();
+  const page = useRef(null);
 
   async function loginWithEmail(email, password) {
     if (await Auth.login(email, password, emailRequest.start())) next();
@@ -237,9 +238,11 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
   };
   useEffect(() => {
     document.title = (reset ? "비밀번호 찾기" : signup ? "회원가입" : "로그인") + " · Haazy";
+    window.scrollTo(0, 0);
+    page.current?.focus({ preventScroll: true });
   }, [signup, reset]);
   return (
-    <main className="auth">
+    <main className="auth" ref={page} tabIndex="-1" aria-labelledby="auth-heading">
       <div className="authbrand">
         <img src="/brand/wordmark-deco.svg" alt="Haazy" />
       </div>
@@ -266,7 +269,7 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
           src="/brand/wordmark-deco.svg"
           alt="Haazy"
         />
-        <h1>
+        <h1 id="auth-heading">
           {reset ? "비밀번호 찾기" : signup ? (
             "Create your account."
           ) : (

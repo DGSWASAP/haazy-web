@@ -58,6 +58,7 @@ import {
   date,
 } from "./common";
 import { BASE_URL } from "../constants/api";
+import { isTemporaryReadError } from "../services/listCache";
 import { Google } from "./auth";
 import { PostRow } from "./home";
 import { signOut } from "../services/session";
@@ -1048,6 +1049,8 @@ function InboxPage() {
   );
 }
 function InboxRow({ x, reload }) {
+  const { announce } = useApp();
+  const navigate = usePageNavigation();
   const [show, set] = useState(false),
     [marked, setMarked] = useState(false),
     [confirmed, setConfirmed] = useState(null),
@@ -1102,8 +1105,6 @@ function InboxRow({ x, reload }) {
             }
             return;
           }
-          if (!read) await Inbox.markNotificationRead(x);
-          if (!live.current) return;
           const url =
             x.type === "NOTICE"
               ? "/notices/"
@@ -1113,7 +1114,17 @@ function InboxRow({ x, reload }) {
                 : x.type.startsWith("ERRAND_")
                   ? "/errands/"
                   : null;
-          if (url) go(url + x.targetId);
+          if (!read) {
+            try {
+              await Inbox.markNotificationRead(x);
+            } catch (error) {
+              if (!url || !isTemporaryReadError(error)) throw error;
+              if (!live.current) return;
+              announce("알림 읽음 표시를 저장하지 못했어요.", url + x.targetId);
+            }
+          }
+          if (!live.current) return;
+          if (url) navigate(url + x.targetId);
           else reload();
         })}>
         <Bell size={18} />

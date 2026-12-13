@@ -201,4 +201,26 @@ def return_to_inbox(page, handlers):
         expect(page.locator(".pager span")).to_have_text("2페이지")
 
 
-run(refresh, selected_room, invitation, pending_decision, changed_invitation, return_to_inbox)
+def mark_failure(page, handlers):
+    inbox = "/api/users/me/notifications"
+    item = {"id": 8, "source": "NOTICE", "type": "NOTICE", "targetId": 1,
+            "title": "합성 공지", "createdAt": "2026-12-12T07:00:00Z"}
+    handlers["GET", inbox] = lambda r: r.fulfill(json={"page": 0, "content": [item], "hasNext": False})
+    mark = inbox + "/NOTICE/8/read"
+    handlers["PUT", mark] = lambda r: r.fulfill(status=503, json={})
+    login(page, "/inbox")
+    row = page.locator(".inboxrow button")
+    row.click()
+    expect(page).to_have_url(BASE + "/notices/1")
+    expect(page.locator("main .chatnotice")).to_contain_text("읽음 표시를 저장하지 못했어요")
+    button(page, "안내 닫기").press("Enter")
+    expect(page.locator(".sr[role=status]")).to_be_empty()
+    page.locator("main a.back").press("Enter")
+    expect(row).to_contain_text("읽지 않음")
+    handlers["PUT", mark] = lambda r: r.fulfill(status=403, json={})
+    row.press("Enter")
+    expect(page.locator(".inboxrow [role=alert]")).to_be_visible()
+    expect(page).to_have_url(BASE + "/inbox")
+
+
+run(refresh, selected_room, invitation, pending_decision, changed_invitation, return_to_inbox, mark_failure)

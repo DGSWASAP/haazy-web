@@ -76,8 +76,12 @@ function revealTextarea({ target }) {
 }
 function Layout({ user, route, onProfile, onLogout }) {
   const [open, setOpen] = useState(false),
-    [notice, announce] = useState(""),
+    [message, setMessage] = useState(null),
     [inboxUntil, setInboxUntil] = useState(null);
+  const notice = message?.route === route ? message.text : "";
+  function announce(text, destination) {
+    setMessage(text ? { text, route: destination ?? route, inline: !!destination } : null);
+  }
   const path = route.split("?")[0],
     parts = path.split("/").filter(Boolean),
     key = parts[0] || "home";
@@ -101,7 +105,7 @@ function Layout({ user, route, onProfile, onLogout }) {
     "Haazy";
   useEffect(() => {
     setOpen(false);
-    announce("");
+    setMessage((current) => current?.route === route ? current : null);
     document.title = active + " · Haazy";
     window.scrollTo(0, 0);
     document.querySelector("main")?.focus({ preventScroll: true });
@@ -278,6 +282,14 @@ function Layout({ user, route, onProfile, onLogout }) {
             </div>
           </header>
           <main data-page={key} id="main" tabIndex="-1" key={pageKey} onFocus={revealTextarea}>
+            {notice && message.inline && (
+              <div className="chatnotice">
+                {notice}
+                <button type="button" aria-label="안내 닫기" onClick={() => announce("")}>
+                  <X size={16} />
+                </button>
+              </div>
+            )}
             {key === "home" ? content : <RouteContent>{content}</RouteContent>}
           </main>
           <nav className="dock" aria-label="빠른 이동">
@@ -292,7 +304,7 @@ function Layout({ user, route, onProfile, onLogout }) {
           <div className="sr" role="status">
             {notice}
           </div>
-          {notice && (
+          {notice && !message.inline && (
             <button className="toast" onClick={() => announce("")}>
               {notice} ×
             </button>

@@ -290,7 +290,7 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
             </>
           )}
         </h1>
-        {(["connected", "vercel"].includes(import.meta.env.MODE)) && <p className="offlinenote">Haazy 서버 연동 · 실제 학교 계정을 사용하세요.</p>}
+        {(["connected", "vercel"].includes(import.meta.env.MODE)) && <p className="offlinenote">실제 학교 계정을 사용하세요.</p>}
         {!signup && !reset && storageWarning && (
           <p className="error" role="alert">
             브라우저에 남은 로그인 정보를 지우지 못했어요.

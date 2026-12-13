@@ -18,7 +18,8 @@ with sync_playwright() as pw:
             route.abort()
     page.route("**/*",guard)
     page.goto(base+"/login")
-    expect(page.get_by_text("Haazy 서버 연동 · 실제 학교 계정을 사용하세요.")).to_be_visible()
+    expect(page.get_by_text("실제 학교 계정을 사용하세요.",exact=True)).to_be_visible()
+    expect(page.get_by_text("서버 연동")).to_have_count(0)
     expect(page.locator(".demologin")).to_have_count(0)
     assert page.evaluate("async()=> (await fetch('/api/users/me',{credentials:'omit'})).status")==401
     page.get_by_label("학교 이메일").fill("demo@dgsw.hs.kr")
@@ -26,8 +27,8 @@ with sync_playwright() as pw:
     with page.expect_response(lambda r:r.url == base+"/auth/user/login" and r.request.method=="POST") as login:
         page.get_by_role("button",name="로그인",exact=True).click()
     assert login.value.ok
-    expect(page.get_by_text("서버 연동",exact=True)).to_be_visible()
     expect(page.locator(".offer").first).to_be_visible()
+    expect(page.get_by_text("서버 연동")).to_have_count(0)
     with page.expect_response(lambda r:r.url == base+"/auth/user/logout" and r.request.method=="POST") as logout:
         page.get_by_role("button",name="로그아웃").click()
     assert logout.value.ok

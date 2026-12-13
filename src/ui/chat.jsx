@@ -399,6 +399,33 @@ function useVisibleRead(id, messages, query, known) {
   return { latest, receipt };
 }
 const roomUnavailable = (error) => error?.status === 403 || error?.status === 404;
+function MessageArrival({ messages, ready, userId }) {
+  const newest = useRef(null);
+  const [arrival, setArrival] = useState(null);
+  useEffect(() => {
+    if (!ready) {
+      newest.current = null;
+      setArrival(null);
+      return;
+    }
+    const last = messages.at(-1)?.id ?? "0";
+    const previous = newest.current;
+    if (previous !== null && Chat.compareChatIds(last, previous) <= 0) return;
+    newest.current = last;
+    // Do not read the initial history, the user's own sends, or search results aloud.
+    if (previous === null) return;
+    const count = messages.filter((message) =>
+      Chat.compareChatIds(message.id, previous) > 0 && message.senderId !== String(userId),
+    ).length;
+    if (count) setArrival({ id: last, count });
+  }, [messages, ready, userId]);
+  return (
+    <div className="sr" aria-live="polite" aria-atomic="true">
+      {arrival && <span key={arrival.id}>새 메시지 {arrival.count}개가 도착했어요.</span>}
+    </div>
+  );
+}
+
 function Room({ id }) {
   const room = useData((s) => Chat.getChatRoom(id, undefined, s)),
     { user } = useApp(),
@@ -617,7 +644,8 @@ function Room({ id }) {
             읽음 표시를 저장하지 못했어요. <button onClick={receipt.reload}>읽음 다시 시도</button>
           </div>
         )}
-        <div className="messages" ref={scroller} aria-label="대화 내용" tabIndex={0} onScroll={({currentTarget: el}) => {
+        <MessageArrival ready={ready && !unavailable} messages={messages} userId={user.id} />
+        <div className="messages" ref={scroller} role="region" aria-label="대화 내용" tabIndex={0} onScroll={({currentTarget: el}) => {
           follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
           if (follow.current && latest.current) setUnseen(false);
         }}>

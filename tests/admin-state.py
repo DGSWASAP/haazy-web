@@ -8,7 +8,7 @@ def ticket_status(page, handlers):
     login(page, "/admin")
     expect(page.locator("main h1")).to_have_text("운영 관리")
     for kind, status in [("inquiries", "OPEN"), ("inquiries", "CLOSED"),
-                         ("reports", "DISMISSED"), ("reports", "PENDING")]:
+                         ("reports", "DISMISSED"), ("reports", "RESOLVED"), ("reports", "PENDING")]:
         path = "/api/admin/" + kind + "/1"
         submitted = []
         if kind == "reports":
@@ -37,8 +37,10 @@ def ticket_status(page, handlers):
             assert not submitted
             message.fill("")
             select.select_option(status)
-        elif status == "DISMISSED":
-            message.fill("메모 수정")
+        elif status != "PENDING":
+            expect(page.get_by_text("처리 메모 없음")).to_be_visible()
+            expect(button(page, "처리 결과 저장")).to_have_count(0)
+            continue
         if status == "PENDING":
             expect(select).to_have_value("")
             button(page, "처리 결과 저장").click()
@@ -48,8 +50,31 @@ def ticket_status(page, handlers):
             button(page, "처리 결과 저장").click()
         assert len(submitted) == 1
         assert submitted[0]["status"] == ("RESOLVED" if status == "PENDING" else status)
-        if status != "DISMISSED":
-            assert submitted[0]["resolutionNote" if kind == "reports" else "answer"] == ""
+        assert submitted[0]["resolutionNote" if kind == "reports" else "answer"] == ""
+
+
+def processed_elsewhere(page, handlers):
+    path = "/api/admin/reports/3"
+    record = {"report": {"id": 3, "reason": "확인", "status": "PENDING",
+                         "targetId": 2, "targetType": "COMMUNITY_POST"}}
+    detail = {"summary": record, "target": {"available": False}}
+    held = []
+    handlers["GET", path] = lambda r: r.fulfill(json=detail)
+    handlers["PATCH", path] = lambda r: r.fulfill(status=409, json={"code": "REPORT_ALREADY_PROCESSED"})
+    login(page, "/admin/reports/3")
+    page.get_by_role("combobox", name="처리 상태").select_option("RESOLVED")
+    handlers["GET", path] = held.append
+    submit = button(page, "처리 결과 저장")
+    with page.expect_request(lambda r: r.method == "GET" and r.url == BASE + path):
+        submit.click()
+    expect(submit).to_have_count(0)
+    held.pop().fulfill(status=503, json={})
+    record["report"]["status"] = "DISMISSED"
+    record["resolutionNote"] = "기존 처리 내용"
+    handlers["GET", path] = lambda r: r.fulfill(json=detail)
+    button(page, "다시 시도").click()
+    expect(page.locator("main")).to_contain_text("기존 처리 내용")
+    expect(submit).to_have_count(0)
 
 
 def member_selection(page, handlers):
@@ -91,4 +116,4 @@ def member_selection(page, handlers):
     expect(button(page, "포인트 충전")).to_have_count(0)
 
 
-run(ticket_status, member_selection, admin=True)
+run(ticket_status, processed_elsewhere, member_selection, admin=True)

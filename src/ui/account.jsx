@@ -648,6 +648,7 @@ function Tickets({ kind, id, admin = false }) {
 }
 function TicketDetail({ id, report, admin, base }) {
   const [selectedStatus, setSelectedStatus] = useState(null);
+  const [alreadyProcessed, setAlreadyProcessed] = useState(false);
   const s = useData((sig) =>
     (admin
       ? report
@@ -663,6 +664,9 @@ function TicketDetail({ id, report, admin, base }) {
   );
   return (
     <Simple title={report ? "신고 상세" : "문의 상세"} back={base}>
+      {alreadyProcessed && (
+        <p role="status">이미 처리된 신고예요. 최신 처리 결과를 확인해 주세요.</p>
+      )}
       <Result state={s}>
         {(x) => (
           <>
@@ -690,13 +694,25 @@ function TicketDetail({ id, report, admin, base }) {
                   : "확인할 수 없는 대상"}
               </p>
             )}
-            {admin && (
+            {admin && report && x.status !== "PENDING" && (
+              <p className="prose">
+                {x.resolutionNote ? "처리 메모 · " + x.resolutionNote : "처리 메모 없음"}
+              </p>
+            )}
+            {alreadyProcessed && x.status === "PENDING" && (
+              <button onClick={s.reload}>최신 상태 확인</button>
+            )}
+            {admin && (!report || (x.status === "PENDING" && !alreadyProcessed)) && (
               <Form
                 label="처리 결과 저장"
                 onSave={async (d) => {
-                  await (
-                    report ? Support.processReport : Support.processInquiry
-                  )(Number(id), d);
+                  try {
+                    await (report ? Support.processReport : Support.processInquiry)(Number(id), d);
+                  } catch (error) {
+                    if (!report || error.status !== 409 || error.data?.code !== "REPORT_ALREADY_PROCESSED")
+                      throw error;
+                    setAlreadyProcessed(true);
+                  }
                   setSelectedStatus(null);
                   s.reload();
                 }}
@@ -704,12 +720,12 @@ function TicketDetail({ id, report, admin, base }) {
                 <Field
                   label="처리 상태"
                   name="status"
-                  value={x.status === "PENDING" ? "" : x.status}
+                  value={report ? "" : x.status}
                   onChange={(event) => setSelectedStatus(event.target.value)}
                   options={
                     report
                       ? [
-                          ...(x.status === "PENDING" ? [["", "처리 상태 선택"]] : []),
+                          ["", "처리 상태 선택"],
                           ["RESOLVED", "해결"],
                           ["DISMISSED", "기각"],
                         ]

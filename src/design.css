@@ -1272,6 +1272,9 @@ dl.admin-report-identities {
 }
 .composer > button[type="button"] {
   max-width: 100%;
+}
+.attachment-name {
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1482,7 +1485,7 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
 .messageflow::before { content: ""; margin-top: auto; }
 .messageflow > .msg:last-child { margin-bottom: 0; }
 .bubble { min-width: 0; white-space: pre-wrap; }
-.latestmsg { position: absolute; z-index: 1; bottom: 64px; left: 50%; transform: translateX(-50%); border-radius: 25px; box-shadow: var(--card-shadow); }
+.latestmsg { flex: none; padding-inline: 10px; font-size: 13px; border-radius: 25px; box-shadow: var(--card-shadow); }
 .invite-dialog { width: min(390px, calc(100% - 32px)); border: 0; border-radius: 22px; padding: 22px; color: inherit; box-shadow: var(--card-shadow); }
 .invite-dialog::backdrop { background: #22273862; }
 .invite-dialog header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
@@ -1507,6 +1510,9 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
   .authform h1 { font-size: 30px; }
   .authform { width: calc(100% - 44px); }
 }
+@media (max-width: 440px) {
+  .chatbox .tools:has(.latestmsg) .statuspill { font-size: 0; gap: 0; padding-inline: 0; }
+}
 .photohint { width: 100%; }
 .boardtiles .offer:has(.photohint) .availability { left: auto; right: 11px; top: 15px; }
 @media (max-width: 700px) {
@@ -1519,7 +1525,7 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
   }
   .workspace:has(.composer) > .topbar { flex-shrink: 0; }
   .workspace main[data-page="chats"]:has(.composer) {
-    width: 100%; flex: 1; min-height: 0; display: flex; flex-direction: column;
+    width: 100%; flex: 1 0 auto; display: flex; flex-direction: column;
     padding-block: 6px calc(70px + env(safe-area-inset-bottom));
   }
   .workspace main[data-page="chats"]:has(.composer) .pagehead { flex: none; margin-bottom: 8px; }
@@ -1531,13 +1537,21 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .workspace main[data-page="chats"]:has(.composer) .chatbox { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .chatbox .tools, .chatbox .composer { flex: none; }
-  .chatbox .messages { flex: 1; min-height: 0; height: auto; }
+  /* Keep the controls in flow. On a short keyboard viewport the page can scroll
+     instead of clipping the attachment, send button or error below the panel. */
+  .workspace main[data-page="chats"]:has(.composer) .chatbox { flex: 1 0 auto; display: flex; flex-direction: column; }
+  .chatbox .tools, .chatbox .composer, .chatnotice { flex: none; }
+  .chatbox .messages { flex: 1 0 80px; height: 80px; min-height: 0; }
   :root[data-compact-chat] .workspace main[data-page="chats"]:has(.composer) {
     padding-bottom: max(6px,env(safe-area-inset-bottom));
   }
   :root[data-compact-chat] .dock { display: none; }
+  :root[data-compact-chat] .chatmobile .pagehead > div { display: flex; align-items: center; gap: 6px; }
+  :root[data-compact-chat] .chatmobile .back { flex: none; margin: 0; min-height: 38px; font-size: 0; gap: 0; }
+  :root[data-compact-chat] .chatmobile .pagehead .button { padding-inline: 8px; font-size: 14px; gap: 5px; }
+  :root[data-compact-chat] .chatbox .tools, :root[data-compact-chat] .composer { padding: 5px 8px; }
+  :root[data-compact-chat] .composer > input:disabled { display: none; }
+  :root[data-compact-chat] .composer > button[type="button"] { flex: 1; min-width: 0; }
 }
 @media (min-width: 1000px) {
   .topbar .crumbbrand, .topbar .crumbbrand + svg { display: none; }

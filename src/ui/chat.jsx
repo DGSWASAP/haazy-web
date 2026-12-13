@@ -491,7 +491,7 @@ function Room({ id }) {
   const lastId = messages.at(-1)?.id;
   useLayoutEffect(() => {
     if (!lastId) return;
-    if (follow.current) toLatest();
+    if (follow.current && latest.current) toLatest();
     else setUnseen(true);
   }, [lastId]);
   async function send() {
@@ -535,8 +535,9 @@ function Room({ id }) {
       )}
       <section className="chatbox">
         <div className="tools">
-          <span className="statuspill" data-live={connection === "실시간 연결"}>{connection}</span>
+          <span className="statuspill" title={connection} data-live={connection === "실시간 연결"}>{connection}</span>
           <SearchBox label="대화 내용 검색" value={q} onChange={search} />
+          {unseen && <button className="latestmsg" onClick={showLatest}>새 메시지 보기 ↓</button>}
         </div>
         {err && (
           <div className="chatnotice" role="alert">
@@ -550,7 +551,7 @@ function Room({ id }) {
         )}
         <div className="messages" ref={scroller} aria-label="대화 내용" tabIndex={0} onScroll={({currentTarget: el}) => {
           follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
-          if (follow.current) setUnseen(false);
+          if (follow.current && latest.current) setUnseen(false);
         }}>
           <div className="messageflow" ref={flow}>
           {!ready && !err && <p>대화를 불러오는 중…</p>}
@@ -621,7 +622,6 @@ function Room({ id }) {
             })}
           </div>
         </div>
-        {unseen && <button className="latestmsg" onClick={showLatest}>새 메시지 보기 ↓</button>}
         <form
           className="composer"
           onSubmit={(e) => {
@@ -636,7 +636,8 @@ function Room({ id }) {
               aria-label={photo.file.name + " 선택 취소"}
               onClick={() => setPhoto(null)}
             >
-              {photo.file.name} ×
+              <span className="attachment-name">{photo.file.name}</span>
+              <span aria-hidden="true">×</span>
             </button>
           )}
           <FilePick

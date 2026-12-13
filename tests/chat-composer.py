@@ -158,6 +158,23 @@ def reveal_latest(page, handlers):
     expect(jump).to_be_visible()
     expect(query).to_have_value("이전 대화")
     assert not reads
+    photo = next((ROOT / "demo/media").glob("*.jpg"))
+    page.locator(".composer input[type=file]").set_input_files({
+        "name": "긴사진이름" * 10 + ".jpg", "mimeType": "image/jpeg", "buffer": photo.read_bytes(),
+    })
+    cancel = page.locator(".composer button[type=button]")
+    expect(cancel).to_be_enabled()
+    expect(cancel.get_by_text("×", exact=True)).to_be_in_viewport()
+    assert jump.bounding_box()["y"] + jump.bounding_box()["height"] <= cancel.bounding_box()["y"]
+    if page.viewport_size["width"] < 700:
+        original = page.viewport_size
+        page.set_viewport_size({"width": 320, "height": 303})
+        expect(page.locator(".dock")).to_be_hidden()
+        expect(cancel).to_be_in_viewport(ratio=1)
+        expect(button(page, "메시지 보내기")).to_be_in_viewport(ratio=1)
+        page.set_viewport_size(original)
+    activate(page, cancel)
+    expect(cancel).to_have_count(0)
     jump.press("Enter")
     expect(box).to_be_focused()
     expect(query).to_have_value("")

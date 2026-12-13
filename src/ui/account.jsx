@@ -1050,7 +1050,8 @@ function InboxPage() {
 function InboxRow({ x, reload }) {
   const [show, set] = useState(false),
     [marked, setMarked] = useState(false),
-    [confirmed, setConfirmed] = useState(null);
+    [confirmed, setConfirmed] = useState(null),
+    [stale, setStale] = useState(null);
   const read = marked || !!x.readAt;
   const task = useTask();
   const decision = useTask();
@@ -1059,14 +1060,26 @@ function InboxRow({ x, reload }) {
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const invite = x.type === "CHAT_INVITATION";
   const status = confirmed ?? x.invitationStatus;
-  const disabled = decision.busy || (invite && status === "DECLINED" && read);
+  const disabled = decision.busy || stale === x || (invite && status === "DECLINED" && read);
   function close() {
     open.current = false;
     set(false);
   }
   function decide(choice) {
     decision.run(async () => {
-      const result = await Chat.decideChatInvitation(x.id, choice);
+      let result;
+      try {
+        result = await Chat.decideChatInvitation(x.id, choice);
+      } catch (error) {
+        if (!live.current) return;
+        if (error.status === 409 || error.data?.code === "CHAT_INVITATION_NOT_FOUND") {
+          // A different device may already have decided. Wait for a fresh list entry.
+          setStale(x);
+          close();
+          reload();
+        }
+        throw error;
+      }
       if (!live.current) return;
       if (result.roomId !== x.targetId) throw Error("초대 대상을 확인해주세요.");
       setConfirmed(result.status);
@@ -1115,7 +1128,7 @@ function InboxRow({ x, reload }) {
               "심부름 알림"}
           </b>
           <small>
-            {invite && <>채팅 초대 · {decision.busy ? "처리 중" : {
+            {invite && <>채팅 초대 · {decision.busy ? "처리 중" : stale === x ? "상태 확인 필요" : {
               PENDING: "응답 대기", ACCEPTED: "수락함", DECLINED: "거절함",
             }[status]} · </>}
             {date(x.createdAt)} · {read ? "읽음" : "읽지 않음"}

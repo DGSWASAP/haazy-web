@@ -125,7 +125,7 @@ def invitation(page, handlers):
     assert 1 not in sizes
 
 
-def pending_decision(page, handlers):
+def start_decision(page, handlers):
     inbox = "/api/users/me/notifications"
     invitation = "/api/chat/invitations/11"
     item = {"id": 11, "source": "EVENT", "type": "CHAT_INVITATION", "targetId": 5,
@@ -139,6 +139,11 @@ def pending_decision(page, handlers):
     row.click()
     with page.expect_request(BASE + invitation + "/decision"):
         button(page, "초대 수락").click()
+    return row, pending, item
+
+
+def pending_decision(page, handlers):
+    row, pending, _ = start_decision(page, handlers)
     page.keyboard.press("Escape")
     expect(row).to_be_focused()
     expect(row).to_contain_text("처리 중")
@@ -148,6 +153,28 @@ def pending_decision(page, handlers):
     pending.pop().fulfill(json={"id": 11, "roomId": 5, "status": "ACCEPTED"})
     expect(row).to_contain_text("수락함")
     expect(page).to_have_url(BASE + "/inbox")
+
+
+def changed_invitation(page, handlers):
+    row, pending, item = start_decision(page, handlers)
+    pending.pop().fulfill(status=503, json={})
+    expect(button(page, "초대 수락")).to_be_enabled()
+    with page.expect_request(BASE + "/api/chat/invitations/11/decision"):
+        button(page, "초대 수락").press("Enter")
+    inbox = "/api/users/me/notifications"
+    valid = handlers["GET", inbox]
+    handlers["GET", inbox] = lambda r: r.fulfill(status=503, json={})
+    pending.pop().fulfill(status=409, json={"code": "CHAT_INVITATION_CONFLICT"})
+    expect(page.locator("dialog")).to_have_count(0)
+    expect(row).to_contain_text("상태 확인 필요")
+    expect(row).to_be_disabled()
+    row.press("Enter")
+    expect(page.locator("dialog")).to_have_count(0)
+    item["invitationStatus"] = "DECLINED"
+    handlers["GET", inbox] = valid
+    button(page, "다시 시도").click()
+    expect(row).to_contain_text("거절함")
+    assert not pending
 
 
 def return_to_inbox(page, handlers):
@@ -174,4 +201,4 @@ def return_to_inbox(page, handlers):
         expect(page.locator(".pager span")).to_have_text("2페이지")
 
 
-run(refresh, selected_room, invitation, pending_decision, return_to_inbox)
+run(refresh, selected_room, invitation, pending_decision, changed_invitation, return_to_inbox)

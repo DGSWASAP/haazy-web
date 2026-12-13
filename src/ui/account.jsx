@@ -649,6 +649,10 @@ function Tickets({ kind, id, admin = false }) {
 function TicketDetail({ id, report, admin, base }) {
   const [selectedStatus, setSelectedStatus] = useState(null);
   const [alreadyProcessed, setAlreadyProcessed] = useState(false);
+  const [saved, setSaved] = useState(null);
+  function clearReceipt() {
+    if (saved?.showReceipt) setSaved({ ...saved, showReceipt: false });
+  }
   const s = useData((sig) =>
     (admin
       ? report
@@ -667,7 +671,7 @@ function TicketDetail({ id, report, admin, base }) {
       {alreadyProcessed && (
         <p role="status">이미 처리된 신고예요. 최신 처리 결과를 확인해 주세요.</p>
       )}
-      <Result state={s}>
+      <Result state={saved ?? s}>
         {(x) => (
           <>
             <span className="tag">
@@ -686,7 +690,7 @@ function TicketDetail({ id, report, admin, base }) {
               />
             )}
             <p className="prose">{x.content || x.reason}</p>
-            {x.answer && <p>답변 · {x.answer}</p>}
+            {x.answer && <p className="prose">답변 · {x.answer}</p>}
             {admin && x.target && (
               <p>
                 {x.target.available
@@ -704,24 +708,35 @@ function TicketDetail({ id, report, admin, base }) {
             )}
             {admin && (!report || (x.status === "PENDING" && !alreadyProcessed)) && (
               <Form
+                key={saved?.revision ?? 0}
                 label="처리 결과 저장"
                 onSave={async (d) => {
+                  clearReceipt();
                   try {
-                    await (report ? Support.processReport : Support.processInquiry)(Number(id), d);
+                    const updated = await (report ? Support.processReport : Support.processInquiry)(Number(id), d);
+                    // The PATCH returns the saved record. Only the target preview is GET-only.
+                    setSaved({
+                      data: report ? { ...updated, target: x.target } : updated,
+                      revision: (saved?.revision ?? 0) + 1,
+                      showReceipt: true,
+                    });
+                    setSelectedStatus(null);
                   } catch (error) {
                     if (!report || error.status !== 409 || error.data?.code !== "REPORT_ALREADY_PROCESSED")
                       throw error;
                     setAlreadyProcessed(true);
+                    s.reload();
                   }
-                  setSelectedStatus(null);
-                  s.reload();
                 }}
               >
                 <Field
                   label="처리 상태"
                   name="status"
                   value={report ? "" : x.status}
-                  onChange={(event) => setSelectedStatus(event.target.value)}
+                  onChange={(event) => {
+                    clearReceipt();
+                    setSelectedStatus(event.target.value);
+                  }}
                   options={
                     report
                       ? [
@@ -738,6 +753,7 @@ function TicketDetail({ id, report, admin, base }) {
                   type="textarea"
                   maxLength={report ? 1000 : 5000}
                   optional={report || (selectedStatus ?? x.status) !== "ANSWERED"}
+                  onChange={clearReceipt}
                   value={report ? x.resolutionNote : x.answer}
                 />
                 <small>
@@ -745,6 +761,7 @@ function TicketDetail({ id, report, admin, base }) {
                 </small>
               </Form>
             )}
+            {admin && <div role="status">{saved?.showReceipt && "처리 결과를 저장했어요."}</div>}
           </>
         )}
       </Result>

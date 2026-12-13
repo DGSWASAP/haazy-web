@@ -99,7 +99,7 @@ export async function processReport(id, { status, resolutionNote }, token) {
       body: { status, resolutionNote: resolutionNote.trim() },
     })
   );
-  if (value.id !== id) invalid();
+  if (value.id !== id || value.status !== status) invalid();
   return value;
 }
 export async function processInquiry(id, { status, answer }, token) {
@@ -118,6 +118,6 @@ export async function processInquiry(id, { status, answer }, token) {
       body: { status, answer: answer.trim() },
     })
   );
-  if (value.id !== id) invalid();
+  if (value.id !== id || value.status !== status) invalid();
   return value;
 }

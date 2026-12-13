@@ -101,4 +101,35 @@ def home_search_carousel(page, handlers):
         expect(next_card).to_have_count(0)
 
 
-run(entry_script, menu_and_keyboard, home_controls, home_search_carousel)
+def return_to_results(page, handlers):
+    login(page, "/login")
+    search = page.get_by_role("textbox", name="홈에서 검색")
+    search.fill("우유")
+    card = page.locator(".showcase .offer")
+    for use_browser in (True, False):
+        expect(card).to_have_count(1)
+        card.click()
+        back = page.locator("main a.back")
+        expect(back).to_be_visible()
+        if use_browser:
+            page.go_back()
+        else:
+            back.press("Enter")
+        expect(page).to_have_url(BASE + "/")
+        expect(search).to_have_value("우유")
+    menu = ".dock" if page.viewport_size["width"] <= 900 else ".sidebar"
+    page.locator(menu + ' a[href="/explore"]').click()
+    lost = button(page, "분실물")
+    lost.click()
+    row = page.locator(".boardtiles a").first
+    detail = row.get_attribute("href")
+    row.click()
+    page.locator("main a.back").click()
+    expect(page).to_have_url(BASE + "/explore")
+    expect(lost).to_have_attribute("aria-pressed", "true")
+    page.goto(BASE + detail)
+    page.locator("main a.back").click()
+    expect(page).to_have_url(BASE + "/lost")
+
+
+run(entry_script, menu_and_keyboard, home_controls, home_search_carousel, return_to_results)

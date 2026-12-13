@@ -25,10 +25,10 @@ export function useMediaQuery(query) {
 }
 export function go(path, replace = false, fromLink = false) {
   if (!path.startsWith("/") || path.startsWith("//")) return;
-  // Only a direct list → detail click may use history for the return link.
-  const board = path.match(/^(\/(?:community|errands|lost))\/\d+$/)?.[1];
-  const fromBoard = fromLink && !replace && !location.search && board === location.pathname;
-  history[replace ? "replaceState" : "pushState"](fromBoard ? { fromBoard: true } : {}, "", path);
+  // Only mark a known list → detail click; a bookmark still returns to its board.
+  const board = path.match(/^(\/(?:community|errands|lost|notices))\/\d+$/)?.[1];
+  const fromList = fromLink && !replace && board && [board, "/", "/explore"].includes(location.pathname);
+  history[replace ? "replaceState" : "pushState"](fromList ? { fromList: true } : {}, "", path);
   window.dispatchEvent(new CustomEvent("popstate", { detail: { fromLink } }));
 }
 export function Link({ to, children, onNavigate, returnToList, ...other }) {
@@ -48,7 +48,7 @@ export function Link({ to, children, onNavigate, returnToList, ...other }) {
         ) {
           e.preventDefault();
           onNavigate?.();
-          if (returnToList && history.state?.fromBoard && history.length > 1 &&
+          if (returnToList && (history.state?.fromList || history.state?.fromBoard) && history.length > 1 &&
               location.pathname.startsWith(to + "/")) {
             history.back();
           } else if (to !== location.pathname + location.search) {

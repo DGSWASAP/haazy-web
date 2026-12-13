@@ -26,6 +26,7 @@ import {
   Empty,
   useData,
   useListData,
+  useBoardView,
   useMediaQuery,
   useApp,
   fmt,
@@ -349,7 +350,7 @@ function Balance() {
 }
 export function Home() {
   const { user } = useApp(),
-    [search, setSearch] = useState(""),
+    [{ search }, updateView] = useBoardView({ search: "" }),
     showBalance = !useMediaQuery("(max-width: 700px)");
   const errands = useListData("errands", ["home", 0, 20], (s) => E.listErrands({ size: 20 }, undefined, s));
   const community = useListData("community", ["home", 0, 8], (s) =>
@@ -374,7 +375,7 @@ export function Home() {
           label="홈에서 검색"
           placeholder="심부름, 분실물, 게시글 검색"
           value={search}
-          onChange={setSearch}
+          onChange={search => updateView({ search })}
         />
       </header>
       <div className="homecolumns">

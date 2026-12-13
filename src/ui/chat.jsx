@@ -375,6 +375,7 @@ function useVisibleRead(id, messages, query, known) {
   );
   return { latest, receipt };
 }
+const roomUnavailable = (error) => error?.status === 403 || error?.status === 404;
 function Room({ id }) {
   const room = useData((s) => Chat.getChatRoom(id, undefined, s)),
     { user } = useApp(),
@@ -382,7 +383,7 @@ function Room({ id }) {
     [q, search] = useState(""),
     [draft, write] = useState(""),
     [photo, setPhoto] = useState(null),
-    [err, fail] = useState(""),
+    [err, fail] = useState(null),
     [connection, setConnection] = useState("연결 중"),
     [ready, setReady] = useState(false),
     task = useTask(),
@@ -394,6 +395,8 @@ function Room({ id }) {
     follow = useRef(true),
     composing = useRef(false),
     [unseen, setUnseen] = useState(false);
+  const unavailable = roomUnavailable(room.error) || roomUnavailable(err);
+  const canSend = ready && !unavailable;
   const { latest, receipt } = useVisibleRead(id, messages, q, room.data?.lastReadMessageId);
   function toLatest() {
     if (!scroller.current) return;
@@ -437,6 +440,14 @@ function Room({ id }) {
     };
   }, []);
   useEffect(() => {
+    if (unavailable) {
+      set([]);
+      setReady(false);
+      setUnseen(false);
+      setConnection("연결 중단");
+      return;
+    }
+    setConnection("연결 중");
     const c = new AbortController();
     let reading = false,
       again = false,
@@ -457,9 +468,10 @@ function Room({ id }) {
         if (c.signal.aborted || before !== writes.current) return;
         set(list);
         setReady(true);
-        fail("");
+        fail(null);
       } catch (e) {
-        if (!c.signal.aborted) fail(e.message);
+        if (roomUnavailable(e)) again = false;
+        if (!c.signal.aborted) fail(e);
       } finally {
         reading = false;
         if (again) {
@@ -484,12 +496,13 @@ function Room({ id }) {
     }, 10000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
+      reload.current = null;
       c.abort();
       live.close();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [id]);
+  }, [id, unavailable]);
   const lastId = messages.at(-1)?.id;
   useLayoutEffect(() => {
     if (!lastId) return;
@@ -497,6 +510,7 @@ function Room({ id }) {
     else setUnseen(true);
   }, [lastId]);
   function applyConfirmed(message) {
+    if (!reload.current) return;
     // A successful write already contains the validated message. An older poll
     // must not undo it while the follow-up read is pending or unavailable.
     writes.current++;
@@ -537,15 +551,15 @@ function Room({ id }) {
   return (
     <>
       <Title
-        title={room.data?.name || "대화방"}
+        title={unavailable ? "대화방" : room.data?.name || "대화방"}
         back="/chats"
-        action={
+        action={!unavailable &&
           <Link className="button" to={"/chats/" + id + "/members"}>
             <Users size={17} /> 대화방 정보
           </Link>
         }
       />
-      {room.error && (
+      {room.error && !unavailable && (
         <div className="chatnotice" role="alert">
           대화방 정보를 불러오지 못했어요.
           <button onClick={room.reload}>다시 시도</button>
@@ -557,12 +571,17 @@ function Room({ id }) {
           <SearchBox label="대화 내용 검색" value={q} onChange={search} />
           {unseen && <button className="latestmsg" onClick={showLatest}>새 메시지 보기 ↓</button>}
         </div>
-        {err && (
+        {unavailable ? (
           <div className="chatnotice" role="alert">
-            {err} <button onClick={() => reload.current()}>다시 확인</button>
+            대화방을 찾을 수 없거나 참여 중인 대화방이 아니에요.
+            <button onClick={() => { room.reload(); fail(null); }}>다시 확인</button>
+          </div>
+        ) : err && (
+          <div className="chatnotice" role="alert">
+            {err.message} <button onClick={() => reload.current()}>다시 확인</button>
           </div>
         )}
-        {receipt.error && (
+        {!unavailable && receipt.error && (
           <div className="chatnotice" role="alert">
             읽음 표시를 저장하지 못했어요. <button onClick={receipt.reload}>읽음 다시 시도</button>
           </div>
@@ -572,7 +591,7 @@ function Room({ id }) {
           if (follow.current && latest.current) setUnseen(false);
         }}>
           <div className="messageflow" ref={flow}>
-          {!ready && !err && <p>대화를 불러오는 중…</p>}
+          {!ready && !err && !unavailable && <p>대화를 불러오는 중…</p>}
           {ready && !messages.some((m) => m.text.includes(q)) && (
             <Empty>
               {q ? "검색 결과가 없어요." : "첫 메시지를 보내보세요."}
@@ -643,7 +662,7 @@ function Room({ id }) {
           className="composer"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!composing.current && (photo || draft.trim())) task.run(send);
+            if (canSend && !composing.current && (photo || draft.trim())) task.run(send);
           }}
         >
           {photo && (
@@ -659,7 +678,7 @@ function Room({ id }) {
           )}
           <FilePick
             multiple={false}
-            disabled={task.busy}
+            disabled={task.busy || unavailable}
             onFiles={(files) =>
               task.run(async () => {
                 if (files.length) {
@@ -673,7 +692,7 @@ function Room({ id }) {
           <input
             aria-label="메시지"
             placeholder="메시지를 입력하세요"
-            disabled={!!photo}
+            disabled={!!photo || unavailable}
             readOnly={task.busy}
             maxLength={1000}
             onCompositionStart={() => { composing.current = true; }}
@@ -690,7 +709,7 @@ function Room({ id }) {
           <button
             className="primary"
             aria-label="메시지 보내기"
-            disabled={task.busy || (!photo && !draft.trim())}
+            disabled={!canSend || task.busy || (!photo && !draft.trim())}
           >
             <Send size={18} />
           </button>

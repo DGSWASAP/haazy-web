@@ -45,6 +45,34 @@ def refresh(page, handlers):
         expect(field(page, "검색")).to_have_value("합성 방 5")
 
 
+def selected_room(page, handlers):
+    path = "/api/chat/rooms/5/messages"
+    handlers["PUT", "/api/chat/rooms/5/read"] = lambda r: r.fulfill(status=204)
+    login(page, "/chats/5")
+    bubbles = page.locator(".bubble")
+    expect(bubbles).to_have_count(3)
+    expect(page.locator(".statuspill")).to_have_text("실시간 연결")
+    draft = field(page, "메시지")
+    draft.fill("임시 작성")
+    handlers["GET", path] = lambda r: r.fulfill(status=503, json={})
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    retry = button(page, "다시 확인")
+    expect(retry).to_be_visible()
+    expect(bubbles).to_have_count(3)
+    expect(draft).to_have_value("임시 작성")
+    handlers["GET", path] = lambda r: r.fulfill(status=403, json={})
+    retry.click()
+    expect(bubbles).to_have_count(0)
+    expect(button(page, "메시지 보내기")).to_be_disabled()
+    expect(page.locator(".composer input[type=file]")).to_be_disabled()
+    expect(page.locator(".statuspill")).to_have_text("연결 중단")
+    del handlers["GET", path]
+    retry.click()
+    expect(bubbles).to_have_count(3)
+    expect(button(page, "메시지 보내기")).to_be_enabled()
+    expect(draft).to_have_value("임시 작성")
+
+
 def invitation(page, handlers):
     page.clock.install()
     inbox = "/api/users/me/notifications"
@@ -87,4 +115,4 @@ def invitation(page, handlers):
     assert len(reads) == 1
 
 
-run(refresh, invitation)
+run(refresh, selected_room, invitation)

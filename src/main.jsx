@@ -217,7 +217,7 @@ function Layout({ user, route, onProfile, onLogout }) {
           id="sidebar"
           role={open ? "dialog" : undefined}
           aria-modal={open || undefined}
-          aria-label={open ? "탐색 메뉴" : undefined}
+          aria-label="탐색 메뉴"
         >
           <Link to="/" className="brand" onNavigate={closeMenu}>
             <img src="/brand/wordmark-deco.svg" alt="Haazy" />

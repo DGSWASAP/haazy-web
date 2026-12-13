@@ -49,7 +49,7 @@ export function ChatPages({ parts: [_, id, mode] }) {
   return (
     <div className={wide ? "chatdesk" : "chatmobile"}>
       {wide && (
-        <aside className="roomrail">
+        <aside className="roomrail" aria-label="대화방 목록">
           <Rooms active={id} />
         </aside>
       )}

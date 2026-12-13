@@ -66,6 +66,13 @@ def home_controls(page, handlers):
     login(page, "/")
     expect(page.locator(".showcase .offer").first).to_be_visible()
     main = page.get_by_role("main")
+    post = main.locator(".postrow").first
+    expect(post).to_be_visible()
+    expect(post.get_by_role("complementary")).to_have_count(0)
+    assert post.aria_snapshot().splitlines()[0].count(post.locator("h3").inner_text()) == 1
+    if page.viewport_size["width"] > 900:
+        expect(page.get_by_role("complementary", name="탐색 메뉴")).to_be_visible()
+        expect(page.get_by_role("complementary", name="내 정보와 소식")).to_be_visible()
     expect(main.get_by_role("link", name="심부름 전체보기", exact=True)).to_have_count(2)
     for name, path in [("분실물·습득물", "/lost"), ("커뮤니티", "/community"), ("공지사항", "/notices")]:
         link = main.get_by_role("link", name=name + " 전체보기", exact=True)

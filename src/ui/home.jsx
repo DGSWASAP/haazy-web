@@ -151,7 +151,7 @@ export function PostRow({ p, deferPhoto = false, layoutReady = true }) {
           <ItemPicture
             url={photo}
             load={(s) => C.getCommunityPhoto(p.id, photo, s)}
-            alt={p.title + " 사진"}
+            alt="사진 첨부"
             ready={image.ready}
           />
         </span>
@@ -163,18 +163,22 @@ export function PostRow({ p, deferPhoto = false, layoutReady = true }) {
           {p.name} · {p.time}
         </span>
       </div>
-      <aside>
-        {p.likesCount != null && (
-          <span>
-            <Heart size={14} /> {p.likesCount}
-          </span>
-        )}
-        {p.commentsCount != null && (
-          <span>
-            <MessageSquareText size={14} /> {p.commentsCount}
-          </span>
-        )}
-      </aside>
+      {(p.likesCount != null || p.commentsCount != null) && (
+        <span className="postcounts">
+          {p.likesCount != null && (
+            <span>
+              <Heart size={14} aria-hidden="true" />
+              <span className="sr">좋아요 </span>{p.likesCount}
+            </span>
+          )}
+          {p.commentsCount != null && (
+            <span>
+              <MessageSquareText size={14} aria-hidden="true" />
+              <span className="sr">댓글 </span>{p.commentsCount}
+            </span>
+          )}
+        </span>
+      )}
     </Link>
   );
 }
@@ -458,7 +462,7 @@ export function Home() {
             </div>
           </Section>
         </div>
-        <aside className="homeaside">
+        <aside className="homeaside" aria-label="내 정보와 소식">
           <div className="mycard">
             <div className="railprofile">
               <Avatar id={user.avatarId} />

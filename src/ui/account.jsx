@@ -840,9 +840,21 @@ function AccountNotifications({ initial }) {
 
 function NotificationDevice({ device, label, onUpdate, onRemove }) {
   const heading = React.useId();
+  const [busy, setBusy] = useState(false);
   const updated = Date.parse(device.updatedAt);
+  async function changeDevice(operation) {
+    setBusy(true);
+    try {
+      await operation();
+    } catch (error) {
+      if (error.status !== 404 || error.data?.code !== "PUSH_DEVICE_NOT_FOUND") throw error;
+      onRemove(label + " 기기를 찾을 수 없어 목록에서 제외했어요.");
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
-    <fieldset className="inset">
+    <fieldset className="inset" disabled={busy} aria-busy={busy}>
       <legend id={heading}><strong>{label}</strong></legend>
       {Number.isFinite(updated) && (
         <small>최근 변경 · <time dateTime={device.updatedAt}>
@@ -854,15 +866,17 @@ function NotificationDevice({ device, label, onUpdate, onRemove }) {
         label="기기 설정 저장"
         values={device}
         names={["enabled", "chatEnabled", "errandEnabled"]}
-        save={async (edits) => onUpdate(await Settings.updatePushDevice(device.installationId, edits))}
+        save={(edits) => changeDevice(async () => {
+          onUpdate(await Settings.updatePushDevice(device.installationId, edits));
+        })}
       />
       <Action
         aria-describedby={heading}
         ask={`${label} 기기 등록을 해제할까요?`}
-        fn={async () => {
+        fn={() => changeDevice(async () => {
           await Settings.deletePushDevice(device.installationId);
-          onRemove();
-        }}
+          onRemove(label + " 기기 등록을 해제했어요.");
+        })}
       >
         등록 해제
       </Action>
@@ -896,9 +910,9 @@ function NotificationDevices({ initial }) {
             device={device}
             label={label}
             onUpdate={(next) => setItems((list) => list.map((x) => x.installationId === id ? next : x))}
-            onRemove={() => {
+            onRemove={(message) => {
               setItems((list) => list.filter((x) => x.installationId !== id));
-              setRemoved(label + " 기기 등록을 해제했어요.");
+              setRemoved(message);
             }}
           />
         );

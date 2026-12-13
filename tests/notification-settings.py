@@ -72,6 +72,7 @@ def device_drafts(page, handlers):
     field(second, "심부름 알림").uncheck()
     with page.expect_request(lambda r: r.method == "PATCH"):
         button(first, "기기 설정 저장").click()
+    expect(button(first, "등록 해제")).to_be_disabled()
     expect(button(second, "기기 설정 저장")).to_be_enabled()
     route = held.pop()
     assert route.request.post_data_json == {"chatEnabled": False}
@@ -82,6 +83,20 @@ def device_drafts(page, handlers):
     button(first, "등록 해제").click()
     expect(first).to_have_count(0)
     expect(field(second, "심부름 알림")).not_to_be_checked()
+    other = DEVICES + "/" + devices[1]["installationId"]
+    handlers["DELETE", other] = held.append
+    with page.expect_request(lambda r: r.method == "DELETE"):
+        button(second, "등록 해제").click()
+    expect(button(second, "기기 설정 저장")).to_be_disabled()
+    expect(field(second, "심부름 알림")).to_be_disabled()
+    held.pop().fulfill(status=503, json={})
+    expect(button(second, "기기 설정 저장")).to_be_enabled()
+    expect(field(second, "심부름 알림")).not_to_be_checked()
+    handlers["PATCH", other] = lambda r: r.fulfill(status=404, json={"code": "PUSH_DEVICE_NOT_FOUND"})
+    button(second, "기기 설정 저장").click()
+    expect(second).to_have_count(0)
+    expect(page.get_by_text("기기를 찾을 수 없어", exact=False)).to_be_visible()
+    expect(page.get_by_text("등록된 모바일 기기가 없어요.")).to_be_visible()
 
 
 run(device_names, account_preferences, device_drafts)

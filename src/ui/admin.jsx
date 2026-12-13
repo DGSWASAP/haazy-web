@@ -41,19 +41,21 @@ export function AdminPages({ parts: [_, kind, id] }) {
 }
 function ReviewItem({ item, reload }) {
   const [requested, request] = useState(false);
+  const kind = item.kind === "COMPLETION" ? "완료 요청" : "취소 요청";
   return (
     <div className="article">
       <Link to={"/errands/" + item.errandId}>{item.title}</Link>
-      <p>{item.cause === "TIMEOUT" ? "응답 기한 경과" : "이견 접수"}</p>
+      <p>{kind} · {item.cause === "TIMEOUT" ? "응답 기한 경과" : "이견 접수"}</p>
       <details className="extra" onToggle={(e) => { if (e.currentTarget.open) request(true); }}>
-        <summary>의견 확인 및 판정</summary>
+        <summary>의견 확인 및 판정<span className="sr"> · {item.title} · {kind}</span></summary>
         {requested && (
           <div>
-            <Opinions id={item.errandId} action={item.actionId}>
+            <Opinions id={item.errandId} action={item.actionId} parties={item}>
               <Form
                 label="판정 확정"
                 onSave={async (d) => {
-                  if (!confirm("이 판정으로 심부름을 종결할까요?")) return;
+                  const decision = d.decision === "COMPLETE" ? "완료" : "취소";
+                  if (!confirm(`「${item.title}」 · ${kind}\n‘${decision}’ 판정을 확정하고 심부름을 종결할까요?`)) return;
                   await Reviews.resolveErrandReview(item.actionId, d);
                   reload();
                 }}

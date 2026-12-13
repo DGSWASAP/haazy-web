@@ -149,7 +149,9 @@ def observer(page, handlers):
 
 
 def reviews(page, handlers):
+    first_id = 9223372036854775806
     cases = [{"title": "검토 " + str(i), "errandId": i, "actionId": 100 + i,
+              "requesterId": first_id, "performerId": first_id - 1,
               "cause": "TIMEOUT", "kind": "COMPLETION"} for i in range(1, 21)]
     handlers["GET", REVIEWS] = lambda r: r.fulfill(json=page_data(cases))
     reads, sent = [], []
@@ -158,7 +160,11 @@ def reviews(page, handlers):
         reads.append(route.request.url)
         if len(reads) == 1:
             return route.fulfill(status=503, json={})
-        route.fulfill(json={"content": [], "totalPages": 0, "page": 0})
+        route.fulfill(json={"content": [
+            {"id": 1, "authorId": first_id, "content": "첫 의견"},
+            {"id": 2, "authorId": first_id - 1, "content": "다음 의견"},
+            {"id": 3, "content": "익명 의견"},
+        ], "totalPages": 1, "page": 0})
 
     def resolve(route):
         sent.append(route.request.post_data_json)
@@ -176,7 +182,9 @@ def reviews(page, handlers):
     expect(button(page, "다시 시도")).to_be_visible()
     expect(decision).to_be_disabled()
     button(page, "다시 시도").click()
-    expect(page.get_by_text("등록된 의견이 없어요.")).to_be_visible()
+    expect(page.get_by_text("요청자 · 첫 의견")).to_be_visible()
+    expect(page.get_by_text("수행자 · 다음 의견")).to_be_visible()
+    expect(page.get_by_text("작성자 미확인 · 익명 의견")).to_be_visible()
     expect(decision).to_have_value("")
     decision.select_option("CANCEL")
     field(page, "판정 사유").fill("합성 판정")
@@ -184,8 +192,10 @@ def reviews(page, handlers):
     items.first.click()
     expect(field(page, "판정 사유")).to_have_value("합성 판정")
     assert len(reads) == 2
-    page.on("dialog", lambda d: d.accept())
+    confirmations = []
+    page.on("dialog", lambda d: (confirmations.append(d.message), d.accept()))
     button(page, "판정 확정").click()
+    assert all(s in confirmations[0] for s in ("검토 1", "완료 요청", "‘취소’ 판정"))
     expect(items).to_have_count(19)
     assert sent == [{"decision": "CANCEL", "reason": "합성 판정"}]
 

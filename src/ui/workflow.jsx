@@ -258,7 +258,7 @@ function Actions({ id, party, update }) {
                 </Extras>
               )}
             {w.workflowStatus === "UNDER_REVIEW" && a && (
-              <Opinions id={id} action={a.id} write={p.canSubmitOpinion} />
+              <Opinions id={id} action={a.id} parties={w} write={p.canSubmitOpinion} />
             )}
           </>
         );
@@ -266,7 +266,16 @@ function Actions({ id, party, update }) {
     </Result>
   );
 }
-export function Opinions({ id, action, write, children }) {
+function opinionAuthor(authorId, parties) {
+  const id = String(authorId);
+  if (/^[1-9]\d*$/.test(id)) {
+    if (id === String(parties.requesterId)) return "요청자";
+    if (id === String(parties.performerId)) return "수행자";
+  }
+  return "작성자 미확인";
+}
+
+export function Opinions({ id, action, parties, write, children }) {
   const [page, set] = useState(0),
     s = useData(
       (sig) =>
@@ -287,7 +296,9 @@ export function Opinions({ id, action, write, children }) {
           <>
             {!r.content.length && <Empty>등록된 의견이 없어요.</Empty>}
             {r.content.map((x) => (
-              <p key={x.id}>{x.content}</p>
+              <p key={x.id} className="prose">
+                <strong>{opinionAuthor(x.authorId, parties)}</strong> · <span>{x.content}</span>
+              </p>
             ))}
             <Pager page={page} set={set} more={page + 1 < r.totalPages} />
           </>

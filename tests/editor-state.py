@@ -119,13 +119,19 @@ def replace_after_delete(page, handlers):
     field(page, "제목").fill("수정 중인 글")
     gallery = page.locator(".gallery img")
     expect(gallery).to_have_count(5)
+    first = button(page, "등록한 1번 사진 삭제")
+    prompts = []
+    page.once("dialog", lambda dialog: (prompts.append(dialog.message), dialog.dismiss()))
+    button(page, "등록한 2번 사진 삭제").press("Enter")
+    assert "2번 사진" in prompts[0] and "저장과 별도" in prompts[0] and not deletes
     for status, count in [(503, 5), (204, 4)]:
         page.once("dialog", lambda dialog: dialog.accept())
         with page.expect_request(lambda r: r.method == "DELETE"):
-            button(page, "사진 삭제").first.click()
+            first.press("Enter")
         deletes.pop().fulfill(status=status)
         expect(page.locator("input[type=file]")).to_be_enabled()
         expect(gallery).to_have_count(count)
+        expect(first if status == 503 else page.locator("input[type=file]")).to_be_focused()
         expect(page.locator(".photocount")).to_have_text(f"{count} / 5장")
     page.locator("input[type=file]").set_input_files(PHOTO)
     expect(page.locator(".previews img")).to_have_count(1)

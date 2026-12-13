@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useState, useRef } from "react";
 import {
   Pencil,
   HandHelping,
@@ -301,9 +301,12 @@ function Gallery({ kind, item, remove, disabled }) {
             }
           />
           {remove && (
-            <Action disabled={disabled} ask="이 사진을 삭제할까요?" fn={() => remove(p.id)}>
-              사진 삭제
-            </Action>
+            <button type="button" disabled={disabled} onClick={(event) => {
+              if (window.confirm(`등록한 ${i + 1}번 사진을 지금 삭제할까요? 글 수정 저장과 별도로 처리돼요.`))
+                remove(p.id, event.currentTarget);
+            }}>
+              등록한 {i + 1}번 사진 삭제
+            </button>
           )}
         </div>
       ))}
@@ -579,6 +582,7 @@ function Preview({ file }) {
 function Editor({ kind, item }) {
   const { announce } = useApp();
   const picker = useRef(null);
+  const deleting = useRef(null);
   const [title, setTitle] = useState(item?.title || ""),
     [content, setBody] = useState(item?.body || item?.content || ""),
     [loc, setLoc] = useState(item?.location || ""),
@@ -596,6 +600,13 @@ function Editor({ kind, item }) {
     t = useTask(),
     idRef = useRef(null);
   const locked = !!saved || uncertain || submitting || t.busy;
+  useLayoutEffect(() => {
+    if (locked || !deleting.current) return;
+    const button = deleting.current;
+    deleting.current = null;
+    if (document.activeElement === document.body)
+      (button.isConnected ? button : picker.current)?.focus();
+  }, [locked, old]);
   const editingPost = kind === "community" && !!item;
   const category = useData(
     async (s) => {
@@ -705,7 +716,8 @@ function Editor({ kind, item }) {
             remove={
               kind === "community"
                 ? undefined
-                : (photo) => t.run(async () => {
+                : (photo, button) => t.run(async () => {
+                    if (button === document.activeElement) deleting.current = button;
                     await (
                       kind === "lost" ? L.deleteLostPhoto : E.deleteErrandPhoto
                     )(item.id, photo);

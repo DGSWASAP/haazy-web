@@ -50,6 +50,32 @@ def signup(page, handlers):
     expect(field(page, "비밀번호")).to_have_value("")
 
 
+def guides_during_auth(page, handlers):
+    for entry, action, endpoint, code in [
+        ("회원가입", "인증번호 보내기", SEND, "인증번호"),
+        ("비밀번호 찾기", "재설정 코드 요청", "/auth/user/password-reset/send", "재설정 코드"),
+    ]:
+        sends = []
+        def send(route):
+            sends.append(1)
+            route.fulfill(status=204)
+
+        handlers["POST", endpoint] = send
+        page.goto(BASE + "/login")
+        page.get_by_role("link", name=entry, exact=True).click()
+        field(page, "학교 이메일").fill("guides-fixture@dgsw.hs.kr")
+        button(page, action).click()
+        field(page, code).fill("123456")
+        legal = page.get_by_role("link", name="이용약관 · 개인정보처리방침 (새 탭)")
+        with page.expect_popup() as popup:
+            legal.press("Enter")
+        expect(popup.value.get_by_role("heading", name="이용 안내")).to_be_visible()
+        expect(popup.value.get_by_text("개인정보처리방침", exact=True)).to_be_visible()
+        popup.value.close()
+        expect(field(page, code)).to_have_value("123456")
+        assert len(sends) == 1
+
+
 def profile_recovery(page, handlers):
     handlers["GET", PROFILE] = lambda r: r.fulfill(status=503, json={})
     handlers["POST", "/auth/user/logout/current"] = lambda r: r.fulfill(status=204)
@@ -62,4 +88,4 @@ def profile_recovery(page, handlers):
     assert page.evaluate("sessionStorage.length") == 0
 
 
-run(signup, profile_recovery)
+run(signup, guides_during_auth, profile_recovery)

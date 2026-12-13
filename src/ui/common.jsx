@@ -39,6 +39,7 @@ export function Link({ to, children, onNavigate, returnToList, ...other }) {
       onClick={(e) => {
         if (
           !e.defaultPrevented &&
+          (!e.currentTarget.target || e.currentTarget.target === "_self") &&
           e.button === 0 &&
           !e.ctrlKey &&
           !e.metaKey &&

@@ -447,8 +447,10 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
             )}
           </>
         )}
-        <Link className="authlegal" to="/guides">
-          <span>이용약관</span> · <span>개인정보처리방침</span>
+        <Link className="authlegal" to="/guides"
+          target={signup || reset ? "_blank" : undefined}
+          rel={signup || reset ? "noopener" : undefined}>
+          <span>이용약관</span> · <span>개인정보처리방침{(signup || reset) && " (새 탭)"}</span>
         </Link>
       </div>
     </main>

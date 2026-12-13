@@ -133,7 +133,7 @@ function Rooms({ active }) {
                     }
                     to={"/chats/" + x.id}
                   >
-                    <span className="roomavatar">
+                    <span className="roomavatar" aria-hidden="true">
                       {x.name?.slice(0, 1) || "H"}
                     </span>
                     <span className="rowbody">
@@ -141,7 +141,7 @@ function Rooms({ active }) {
                       <small>{x.lastMessage || "대화를 시작해 보세요."}</small>
                     </span>
                     {x.unread ? (
-                      <span className="unreaddot" aria-label="새 메시지" />
+                      <span className="unreaddot" role="img" aria-label="새 메시지" />
                     ) : (
                       <small>{date(x.updatedAt)}</small>
                     )}

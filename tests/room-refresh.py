@@ -17,6 +17,7 @@ def refresh(page, handlers):
     login(page, "/chats")
     rooms = page.locator(".roomrow")
     expect(rooms).to_have_count(5)
+    expect(rooms.first.locator(".roomavatar")).to_have_attribute("aria-hidden", "true")
     rooms.first.focus()
     pending = []
     handlers["GET", ROOMS] = pending.append
@@ -108,9 +109,14 @@ def invitation(page, handlers):
     expect(row).to_be_visible()
     dot = page.locator(".bell i")
     expect(dot).to_be_visible()
+    bell = page.get_by_role("link", name="알림함 열기", exact=True)
+    expect(bell).to_have_accessible_description("새 알림이 있어요.")
     assert sizes == [20]
+    bell.focus()
     page.clock.fast_forward(16000)
     expect(dot).to_have_count(0)
+    expect(bell).to_have_accessible_description("")
+    expect(bell).to_be_focused()
     row.press("Enter")
     expect(button(page, "초대 수락")).to_be_visible()
     expect(row).to_contain_text("읽음")

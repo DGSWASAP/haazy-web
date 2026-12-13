@@ -65,7 +65,12 @@ function NewNotification({ until }) {
     const timer = setTimeout(() => setNow(Date.now()), Math.min(deadline - Date.now(), 2147483647));
     return () => clearTimeout(timer);
   }, [deadline, now]);
-  return deadline > now ? <i /> : null;
+  return (
+    <>
+      {deadline > now && <i aria-hidden="true" />}
+      <span className="sr" id="notification-status">{deadline > now ? "새 알림이 있어요." : ""}</span>
+    </>
+  );
 }
 function revealTextarea({ target }) {
   // Native focus scrolling can reveal just the caret behind the bottom menu.
@@ -266,10 +271,11 @@ function Layout({ user, route, onProfile, onLogout }) {
               <Link
                 to="/inbox"
                 aria-label="알림함 열기"
+                aria-describedby="notification-status"
                 className="iconbtn bell"
               >
                 <Bell size={20} />
-                {newUntil && <NewNotification key={newUntil} until={newUntil} />}
+                <NewNotification key={newUntil} until={newUntil} />
               </Link>
               <Link
                 className="accountlink"

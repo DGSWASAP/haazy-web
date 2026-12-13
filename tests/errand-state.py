@@ -211,5 +211,42 @@ def reviews(page, handlers):
         expect(button(case, "판정 확정")).to_have_count(0)
 
 
+def review_queue(page, handlers):
+    cases = [{"title": f"검토 {i}", "errandId": i, "actionId": 100 + i,
+              "cause": "DISAGREEMENT", "kind": "CANCELLATION"} for i in (1, 2)]
+    handlers["GET", REVIEWS] = lambda r: r.fulfill(json=page_data(cases))
+    for i in (1, 2):
+        handlers["GET", f"/api/errands/{i}/actions/{100+i}/opinions"] = lambda r: r.fulfill(
+            json={"content": [], "totalPages": 0, "page": 0})
+    handlers["POST", REVIEWS + "/101/resolve"] = lambda r: r.fulfill(
+        json={"errandId": 1, "currentAction": {"id": 101}, "workflowStatus": "CANCELLED"})
+    handlers["POST", REVIEWS + "/102/resolve"] = lambda r: r.fulfill(
+        status=409, json={"code": "ERRAND_STATE_CONFLICT"})
+    page.on("dialog", lambda d: d.accept())
+    login(page, "/admin/reviews")
+    rows = page.locator("main .article")
+    first = rows.filter(has_text="검토 1")
+    second = rows.filter(has_text="검토 2")
+    for row in [first, second]:
+        row.locator("summary").click()
+        row.locator("select").select_option("CANCEL")
+        row.locator("textarea").fill("작성 중인 판정 사유")
+    handlers["GET", REVIEWS] = lambda r: r.fulfill(status=503, json={})
+    button(first, "판정 확정").click()
+    expect(button(page, "다시 시도")).to_be_visible()
+    expect(button(first, "판정 확정")).to_have_count(0)
+    expect(second.locator("textarea")).to_have_value("작성 중인 판정 사유")
+    cases.pop(0)
+    handlers["GET", REVIEWS] = lambda r: r.fulfill(json=page_data(cases))
+    button(page, "다시 시도").click()
+    expect(rows).to_have_count(1)
+    expect(second.locator("select")).to_have_value("CANCEL")
+    expect(second.locator("textarea")).to_have_value("작성 중인 판정 사유")
+    cases.clear()
+    button(second, "판정 확정").click()
+    expect(page.locator("main [role=status]")).to_contain_text("검토 상태가 바뀌어")
+    expect(rows).to_have_count(0)
+
+
 run(selection, respond, changed_while_responding)
-run(observer, reviews, admin=True)
+run(observer, reviews, review_queue, admin=True)

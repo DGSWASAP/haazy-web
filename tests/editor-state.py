@@ -92,6 +92,42 @@ def attachments(page, handlers):
     expect(button(page, "게시글 등록")).to_be_disabled()
 
 
+def replace_after_delete(page, handlers):
+    path = LOST + "/3"
+    photos = [{"id": n, "url": f"{path}/photos/{n}"} for n in range(1, 6)]
+    reads = []
+    deletes = []
+
+    def read(route):
+        reads.append(1)
+        if len(reads) > 1:
+            return route.fulfill(status=503, json={})
+        route.fulfill(json={**DEMO[path]["json"], "photos": photos})
+
+    handlers["GET", path] = read
+    for photo in photos:
+        handlers["GET", photo["url"]] = lambda r: r.fulfill(path=PHOTO, content_type="image/jpeg")
+    handlers["DELETE", photos[0]["url"]] = deletes.append
+    login(page, "/lost/3/edit")
+    field(page, "제목").fill("수정 중인 글")
+    gallery = page.locator(".gallery img")
+    expect(gallery).to_have_count(5)
+    for status, count in [(503, 5), (204, 4)]:
+        page.once("dialog", lambda dialog: dialog.accept())
+        with page.expect_request(lambda r: r.method == "DELETE"):
+            button(page, "사진 삭제").first.click()
+        deletes.pop().fulfill(status=status)
+        expect(page.locator("input[type=file]")).to_be_enabled()
+        expect(gallery).to_have_count(count)
+        expect(page.locator(".photocount")).to_have_text(f"{count} / 5장")
+    page.locator("input[type=file]").set_input_files(PHOTO)
+    expect(page.locator(".previews img")).to_have_count(1)
+    expect(page.locator(".photocount")).to_have_text("5 / 5장")
+    expect(field(page, "제목")).to_have_value("수정 중인 글")
+    expect(page.get_by_role("alert")).to_have_count(0)
+    assert len(reads) == 1
+
+
 def existing_time(page, handlers):
     path = LOST + "/3"
     value = "15:02:37.123"
@@ -109,4 +145,4 @@ def existing_time(page, handlers):
         expect(page).to_have_url(BASE + "/lost/3")
 
 
-run(protect_draft, retry_draft, attachments, existing_time)
+run(protect_draft, retry_draft, attachments, replace_after_delete, existing_time)

@@ -662,7 +662,10 @@ function Editor({ kind, item }) {
                     await (
                       kind === "lost" ? L.deleteLostPhoto : E.deleteErrandPhoto
                     )(item.id, photo);
-                    setOld(await detail[kind](item.id));
+                    setOld((current) => ({
+                      ...current,
+                      photos: current.photos.filter((p) => String(p.id) !== String(photo)),
+                    }));
                   })
             }
           />

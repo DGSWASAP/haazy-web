@@ -585,7 +585,6 @@ fieldset {
 }
 .rowend,
 .postrow span,
-.postrow aside,
 .msgmeta {
   font-size: 12px;
   color: var(--muted);
@@ -593,8 +592,8 @@ fieldset {
 .chev {
   color: #89958c;
 }
-.postrow aside,
-.postrow aside span {
+.postcounts,
+.postcounts > span {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -1121,7 +1120,7 @@ dialog::backdrop {
     font-size: 12px;
     padding: 5px;
   }
-  .postrow aside {
+  .postcounts {
     display: none;
   }
 }

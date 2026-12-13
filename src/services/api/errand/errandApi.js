@@ -347,7 +347,7 @@ export async function listErrandActionOpinions(
   const response = await request(
     `/api/errands/${pathId(errandId)}/actions/${pathId(actionId)}/opinions`,
     token,
-    { query: { page, size }, signal }
+    { query: { page, size }, signal, json: integerJson }
   );
   if (!Array.isArray(response?.content) || !Number.isInteger(response.totalPages))
     throw new Error("검토 의견 목록 응답이 올바르지 않습니다.");

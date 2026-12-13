@@ -11,6 +11,7 @@ import {
   Empty,
   useListData,
   useBoardView,
+  useBoardPaging,
   Pager,
   date,
 } from "./common";
@@ -45,7 +46,8 @@ export function FoundCard({ item }) {
 export function Explore() {
   const [{q, filter, page}, update] = useBoardView({q:"", filter:"all", page:0});
   const size = 12;
-  const errandQuery = (n) => ["explore", n, size, q];
+  const keyword = q.trim();
+  const errandQuery = (n) => ["explore", n, size, keyword];
   const errands = useListData("errands", filter === "lost" ? ["explore-skipped"] : errandQuery(page),
     async (signal, reuse) => {
       if (filter === "lost") return { content: [], more: false };
@@ -54,7 +56,7 @@ export function Explore() {
       if (previous && !previous.more) return previous;
       const content = previous ? [...previous.content] : [];
       for (let n = previous ? page : 0; n <= page; n++) {
-        const data = await readErrandPage(n, size, q, signal);
+        const data = await readErrandPage(n, size, keyword, signal);
         content.push(...data.content);
         if (n + 1 >= data.totalPages) return { content, more: false };
       }
@@ -67,6 +69,7 @@ export function Explore() {
   const found = (lost.data || []).filter((x) => matchesBoardText(x, q));
   const incomplete = errands.error || lost.error;
   const busy = errands.busy || lost.busy;
+  const [list, turn] = useBoardPaging(page, busy, update);
   const { items, more } = mergedBoardPage(
     errands.data?.content || [],
     found,
@@ -88,7 +91,7 @@ export function Explore() {
         <SearchBox
           value={q}
           onChange={(v) => {
-            update({q:v, page:0});
+            update({q:v, page: v.trim() === keyword ? page : 0});
           }}
           placeholder="심부름과 분실물 검색"
         />
@@ -120,10 +123,15 @@ export function Explore() {
           <Result key={name} state={state}>{() => null}</Result>
         ),
       )}
+      {!busy && (!incomplete || items.length > 0) && (
+        <h2 className="sr" aria-live="polite" aria-atomic="true">
+          {keyword || filter !== "all" ? "검색 결과" : "게시글 목록"} · {incomplete ? 1 : page + 1}페이지에 {items.length}개
+        </h2>
+      )}
       {!busy && (items.length ? (
         <>
           {incomplete && <p>불러온 글 중 최신 글만 표시하고 있어요.</p>}
-          <div className="boardtiles">
+          <div className="boardtiles" ref={list}>
             {items.map(({ k, x }) =>
               k === "errands" ? (
                 <ErrandCard board key={k + x.id} item={x} />
@@ -135,7 +143,7 @@ export function Explore() {
         </>
       ) : !incomplete && <Empty>{q.trim() ? "검색 결과가 없어요." : undefined}</Empty>)}
       {!incomplete && !busy && (
-        <Pager page={page} set={page => update({page})} more={more || errands.data?.more} />
+        <Pager page={page} set={turn} more={more || errands.data?.more} />
       )}
     </>
   );

@@ -130,7 +130,7 @@ def run(browser):
     page.get_by_role("link", name="수정", exact=True).click()
     expect(page.locator(".gallery img")).to_have_count(1)
     page.once("dialog", lambda dialog: dialog.accept())
-    page.get_by_role("button", name="사진 삭제", exact=True).click()
+    page.get_by_role("button", name="등록한 1번 사진 삭제", exact=True).click()
     expect(page.locator(".gallery img")).to_have_count(0)
     page.goto(BASE + "/errands/6")
     expect(page.locator(".article .gallery")).to_be_attached()

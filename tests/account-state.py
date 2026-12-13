@@ -1,4 +1,6 @@
 """Profile refresh, independent guide reads and comment forms with local replies."""
+from urllib.parse import parse_qs, urlsplit
+
 from playwright.sync_api import expect
 
 from isolated_web import BASE, DEMO, PROFILE, button, field, login, run
@@ -28,6 +30,177 @@ def profile(page, handlers):
     button(page, "저장").click()
     expect(page).to_have_url(BASE + "/me")
     expect(page.get_by_role("heading", name="변경한 합성 별명")).to_be_visible()
+
+
+def profile_icon(page, handlers):
+    profile = {**DEMO[PROFILE]["json"], "avatarId": "default"}
+    handlers["GET", PROFILE] = lambda r: r.fulfill(json=profile)
+
+    def save(route):
+        profile["avatarId"] = route.request.post_data_json["avatarId"]
+        route.fulfill(json=profile)
+
+    handlers["PATCH", PROFILE] = save
+    login(page, "/login")
+    menu = ".dock" if page.viewport_size["width"] <= 900 else ".sidebar"
+    def open_tab(path):
+        page.locator(menu + f' a[href="{path}"]').first.click()
+
+    for preset, symbol in [("heart", "♥"), ("default", "")]:
+        open_tab("/me")
+        page.get_by_role("link", name="프로필 수정").click()
+        page.get_by_role("combobox", name="프로필 아이콘").select_option(preset)
+        button(page, "저장").click()
+        expect(page.locator(".profiletop .avatar")).to_have_text(symbol)
+        open_tab("/")
+        expect(page.locator(".accountlink .avatar")).to_have_text(symbol)
+        if page.viewport_size["width"] > 700:
+            expect(page.locator(".railprofile .avatar")).to_have_text(symbol)
+        if not symbol:
+            expect(page.locator(".accountlink img")).to_be_visible()
+
+
+def long_nickname(page, handlers):
+    nickname = "꿈" * 30
+    handlers["GET", PROFILE] = lambda r: r.fulfill(json={**DEMO[PROFILE]["json"], "nickname": nickname})
+    login(page, "/login")
+    for width in [601, 640]:
+        page.set_viewport_size({"width": width, "height": 420})
+        account = page.get_by_role("link", name=nickname + " 마이페이지")
+        expect(account).to_be_in_viewport(ratio=1)
+        expect(page.get_by_role("link", name="알림함 열기")).to_be_in_viewport(ratio=1)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    account.press("Enter")
+    expect(page.get_by_role("heading", name=nickname)).to_be_visible()
+
+
+def my_posts_profile(page, handlers):
+    reads = []
+    me = DEMO[PROFILE]["json"]["id"]
+
+    def profile_read(route):
+        reads.append(1)
+        if len(reads) > 1:
+            return route.fulfill(status=503, json={})
+        route.fulfill(json=DEMO[PROFILE]["json"])
+
+    posts = [dict(id=i, authorId=author, title=f"합성 게시글 {i}", content="내용")
+             for i, author in enumerate([me, me + 1, me], 1)]
+    handlers["GET", PROFILE] = profile_read
+    handlers["GET", "/community/posts"] = lambda r: r.fulfill(json=posts)
+    login(page, "/me")
+    page.get_by_role("link", name="내 게시글").click()
+    expect(page.locator(".postrow h3")).to_have_text(["합성 게시글 1", "합성 게시글 3"])
+    expect(page.get_by_role("heading", level=2)).to_have_text("작성한 게시글 2개")
+    assert len(reads) == 1
+
+
+def my_activity(page, handlers):
+    def applications(route):
+        n = int(parse_qs(urlsplit(route.request.url).query)["page"][0])
+        rows = [{"id": n + 1, "errandId": 5, "errandTitle": f"신청 내역 {n + 1}", "status": "APPLIED"}]
+        route.fulfill(json={"content": rows, "page": n, "totalPages": 2, "hasNext": n == 0})
+
+    handlers["GET", "/api/errands/me/applications"] = applications
+    login(page, "/me")
+    page.get_by_role("link", name="내 심부름").click()
+    tab = button(page, "내 신청")
+    tab.press("Enter")
+    button(page, "다음").press("Enter")
+    second = page.get_by_role("link", name="신청 내역 2")
+    for browser_back in [True, False]:
+        second.click()
+        back = page.locator("main a.back")
+        expect(back).to_be_visible()
+        if browser_back:
+            page.go_back()
+        else:
+            back.press("Enter")
+        expect(page).to_have_url(BASE + "/me/errands")
+        expect(tab).to_have_attribute("aria-pressed", "true")
+        expect(second).to_be_visible()
+    button(page, "요청한 심부름").click()
+    tab.click()
+    expect(page.get_by_role("link", name="신청 내역 1")).to_be_visible()
+    page.goto(BASE + "/me/posts")
+    page.locator(".postrow").first.click()
+    page.locator("main a.back").click()
+    expect(page).to_have_url(BASE + "/me/posts")
+
+
+def points_pages(page, handlers):
+    def transactions(route):
+        number = int(parse_qs(urlsplit(route.request.url).query)["page"][0])
+        rows = [{"id": i, "description": f"합성 거래 {number * 20 + i}", "amount": 10}
+                for i in range(1, 21)]
+        route.fulfill(json={"number": number, "totalPages": 2, "content": rows})
+
+    handlers["GET", "/api/points/me/transactions"] = transactions
+    login(page, "/me/points")
+    first = page.locator("main .panel > .row").first
+    for name, index in [("다음", 21), ("이전", 1)]:
+        button(page, name).press("Enter")
+        expect(first.locator("strong")).to_have_text(f"합성 거래 {index}")
+        expect(first).to_be_focused()
+        expect(first).to_be_in_viewport()
+
+
+def unblock_last_page(page, handlers):
+    path = "/api/users/me/blocks"
+    rows = [{"userId": i, "nickname": f"합성 회원 {i}"} for i in range(1, 22)]
+    reads = []
+
+    def listing(route):
+        index = int(parse_qs(urlsplit(route.request.url).query)["page"][0])
+        reads.append(index)
+        route.fulfill(json={"content": rows[20 * index:20 * (index + 1)], "page": index, "size": 20,
+                            "totalPages": (len(rows) + 19) // 20, "totalElements": len(rows),
+                            "hasNext": len(rows) > 20 * (index + 1)})
+
+    def unblock(route):
+        removed = rows.pop()
+        assert removed["userId"] == 21
+        route.fulfill(status=204)
+
+    handlers["GET", path] = listing
+    handlers["DELETE", path + "/21"] = unblock
+    page.on("dialog", lambda d: d.accept())
+    login(page, "/me/blocks")
+    button(page, "다음").press("Enter")
+    expect(page.get_by_text("합성 회원 21", exact=True)).to_be_visible()
+    button(page, "차단 해제").press("Enter")
+    expect(button(page, "차단 해제")).to_have_count(20)
+    expect(page.locator("main [data-page-item]").first).to_be_focused()
+    expect(page.locator("main .pager")).to_have_count(0)
+    assert reads == [0, 1, 1, 0]
+
+
+def points_storage_failure(page, handlers):
+    page.add_init_script("""const get = Storage.prototype.getItem, set = Storage.prototype.setItem;
+      window.previewReadFails = window.previewWriteFails = true;
+      Storage.prototype.getItem = function(key) {
+        if (window.previewReadFails && key.startsWith('haazy.point-preview.')) throw new Error('fixture');
+        return get.call(this, key);
+      };
+      Storage.prototype.setItem = function(key, value) {
+        if (window.previewWriteFails && key.startsWith('haazy.point-preview.')) throw new Error('fixture');
+        return set.call(this, key, value);
+      };""")
+    login(page, "/login")
+    page.locator(".accountlink").click()
+    page.get_by_role("link", name="12,400 포인트").click()
+    expect(page.get_by_text("사용 가능", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="거래 내역")).to_be_visible()
+    page.get_by_text("포인트 충전 체험", exact=True).click()
+    expect(page.get_by_role("alert")).to_contain_text("체험 포인트를 불러올 수 없어요")
+    page.evaluate("window.previewReadFails = false")
+    button(page, "다시 시도").click()
+    field(page, "체험 포인트").fill("10")
+    button(page, "체험 포인트 추가").click()
+    expect(page.get_by_role("alert")).to_contain_text("저장하지 못했어요")
+    page.evaluate("window.previewWriteFails = false")
+    button(page, "체험 포인트 추가").click()
+    expect(page.get_by_text("체험 포인트 10 P", exact=False)).to_be_visible()
 
 
 def guides(page, handlers):
@@ -89,4 +262,41 @@ def comments(page, handlers):
     assert calls == ["댓글", "댓글", "답글"]
 
 
-run(profile, guides, comments)
+def reply_draft(page, handlers):
+    path = "/community/posts/6/comments"
+    thread = path + "/3/replies"
+    rows = [{"id": 3, "content": "기존 댓글"}]
+    pending = []
+
+    def add_comment(route):
+        rows.append({"id": 4, "content": route.request.post_data_json["content"]})
+        route.fulfill(json=rows[-1])
+
+    handlers["GET", path] = lambda r: r.fulfill(json=rows)
+    handlers["POST", path] = add_comment
+    handlers["GET", thread] = lambda r: r.fulfill(json=[])
+    handlers["POST", thread] = pending.append
+    login(page, "/community/6")
+    button(page, "답글 보기").press("Enter")
+    reply = field(page, "답글")
+    reply.fill("작성 중인 답글")
+    button(page, "답글 닫기").press("Enter")
+    expect(reply).to_be_hidden()
+    button(page, "답글 보기").press("Enter")
+    expect(reply).to_have_value("작성 중인 답글")
+    field(page, "댓글").fill("새 댓글")
+    button(page, "댓글 등록").click()
+    expect(page.get_by_text("새 댓글", exact=True)).to_be_visible()
+    expect(reply).to_have_value("작성 중인 답글")
+    with page.expect_request(BASE + thread):
+        button(page, "답글 등록").click()
+    button(page, "답글 닫기").click()
+    button(page, "답글 보기").first.click()
+    expect(page.locator(".inset button[type=submit]")).to_be_disabled()
+    pending.pop().fulfill(status=503, json={})
+    expect(button(page, "답글 등록")).to_be_enabled()
+    expect(reply).to_have_value("작성 중인 답글")
+
+
+run(profile, profile_icon, long_nickname, my_posts_profile, my_activity, points_pages,
+    unblock_last_page, points_storage_failure, guides, comments, reply_draft)

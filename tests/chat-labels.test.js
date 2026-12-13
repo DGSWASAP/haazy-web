@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { memberLabel, roomOptions } from "../src/services/chatLabels.js";
+import { memberLabel, roomInitial, roomOptions } from "../src/services/chatLabels.js";
+
+test("room initials preserve a whole emoji or Korean grapheme", () => {
+  for (const initial of ["📚", "👩‍💻", "🇰🇷", "한", "한".normalize("NFD")])
+    assert.equal(roomInitial(`  ${initial} 모임`), initial);
+  assert.equal(roomInitial("  "), "H");
+});
 
 test("same-name members remain distinguishable without changing a unique nickname", () => {
   const members = [

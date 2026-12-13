@@ -47,20 +47,21 @@ export const updateNotificationPreferences = async (body, token, signal) =>
     await request(`${member}/notification-settings`, token, { method: "PATCH", body, signal })
   );
 
+function checkedDevice(device) {
+  validateInstallationId(device?.installationId);
+  return validateBooleanFields(
+    device,
+    DEVICE_BOOLEAN_FIELDS,
+    "서버 기기 알림 설정을 확인하지 못했습니다. 다시 조회해주세요."
+  );
+}
+
 export const listPushDevices = async (token, signal) => {
   const devices = await request("/api/push/devices", token, { signal });
   if (!Array.isArray(devices)) {
     throw new Error("서버 기기 목록을 확인하지 못했습니다.");
   }
-  devices.forEach(device => {
-    validateInstallationId(device?.installationId);
-    validateBooleanFields(
-      device,
-      DEVICE_BOOLEAN_FIELDS,
-      "서버 기기 알림 설정을 확인하지 못했습니다. 다시 조회해주세요."
-    );
-  });
-  return devices;
+  return devices.map(checkedDevice);
 };
 
 export const registerPushDevice = (installationId, body, token, signal) => {
@@ -80,12 +81,16 @@ export const registerPushDevice = (installationId, body, token, signal) => {
   });
 };
 
-export const updatePushDevice = (installationId, body, token, signal) =>
-  request(`/api/push/devices/${validateInstallationId(installationId)}`, token, {
+export const updatePushDevice = async (installationId, body, token, signal) => {
+  const updated = checkedDevice(await request(`/api/push/devices/${validateInstallationId(installationId)}`, token, {
     method: "PATCH",
     body,
     signal,
-  });
+  }));
+  if (updated.installationId !== installationId)
+    throw new Error("기기 설정 저장 결과를 확인하지 못했어요. 목록을 다시 확인해 주세요.");
+  return updated;
+};
 
 export const deletePushDevice = (installationId, token, signal) =>
   request(`/api/push/devices/${validateInstallationId(installationId)}`, token, {

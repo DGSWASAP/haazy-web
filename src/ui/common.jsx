@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext, useRef, useCallback, useSyncExternalStore } from "react";
+import React, { useState, useEffect, useLayoutEffect, useContext, useRef, useCallback, useSyncExternalStore } from "react";
 import {
   ChevronRight,
   ChevronLeft,
@@ -8,10 +8,19 @@ import {
   ArrowUpRight,
   ImagePlus,
 } from "lucide-react";
+import { AVATAR_PRESETS } from "../constants/profile";
 import { currentListCache, isTemporaryReadError, listKey, watchListSession } from "../services/listCache.js";
 
 export const Context = React.createContext(null);
 export const useApp = () => useContext(Context);
+export function Avatar({ id, large = false }) {
+  const preset = AVATAR_PRESETS.find(item => item.id === id);
+  return (
+    <span className={large ? "avatar big" : "avatar"} aria-hidden="true">
+      {preset?.symbol || <img src="/brand/logo.webp" alt="" />}
+    </span>
+  );
+}
 export function useMediaQuery(query) {
   const [matches, setMatches] = useState(() => matchMedia(query).matches);
   useEffect(() => {
@@ -25,11 +34,32 @@ export function useMediaQuery(query) {
 }
 export function go(path, replace = false, fromLink = false) {
   if (!path.startsWith("/") || path.startsWith("//")) return;
-  // Only a direct list → detail click may use history for the return link.
-  const board = path.match(/^(\/(?:community|errands|lost))\/\d+$/)?.[1];
-  const fromBoard = fromLink && !replace && !location.search && board === location.pathname;
-  history[replace ? "replaceState" : "pushState"](fromBoard ? { fromBoard: true } : {}, "", path);
+  // Only mark a known list → detail click; a bookmark still returns to its board.
+  const board = path.match(/^(\/(?:community|errands|lost|notices))\/\d+$/)?.[1];
+  const detailList = path.match(/^(\/chats|\/(?:admin|me)\/(?:reports|inquiries))\/\d+$/)?.[1];
+  const fromInbox = !replace && location.pathname === "/inbox" && /^\/(?:notices|errands|chats)\/\d+$/.test(path);
+  const fromList = fromLink && !replace && (
+    (board && [board, "/", "/explore"].includes(location.pathname)) ||
+    (board && board !== "/notices" && /^\/chats\/\d+$/.test(location.pathname)) ||
+    (board === "/community" && location.pathname === "/me/posts") ||
+    (board === "/errands" && /^\/(?:me\/errands|members\/\d+|admin\/reviews)$/.test(location.pathname)) ||
+    detailList === location.pathname
+  );
+  const origin = fromInbox ? { fromInbox: true } : fromList ? { fromList: true } : {};
+  history[replace ? "replaceState" : "pushState"](origin, "", path);
   window.dispatchEvent(new CustomEvent("popstate", { detail: { fromLink } }));
+}
+// A write may finish after the user leaves, even when they have reopened the same URL.
+export function usePageNavigation() {
+  const { route } = useApp();
+  const active = useRef(true);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+  return (path) => {
+    if (active.current && route === location.pathname + location.search) go(path);
+  };
 }
 export function Link({ to, children, onNavigate, returnToList, ...other }) {
   return (
@@ -39,6 +69,7 @@ export function Link({ to, children, onNavigate, returnToList, ...other }) {
       onClick={(e) => {
         if (
           !e.defaultPrevented &&
+          (!e.currentTarget.target || e.currentTarget.target === "_self") &&
           e.button === 0 &&
           !e.ctrlKey &&
           !e.metaKey &&
@@ -47,8 +78,9 @@ export function Link({ to, children, onNavigate, returnToList, ...other }) {
         ) {
           e.preventDefault();
           onNavigate?.();
-          if (returnToList && history.state?.fromBoard && history.length > 1 &&
-              location.pathname.startsWith(to + "/")) {
+          const returning = (history.state?.fromInbox && to === "/inbox") ||
+            ((history.state?.fromList || history.state?.fromBoard) && location.pathname.startsWith(to + "/"));
+          if (returnToList && returning && history.length > 1) {
             history.back();
           } else if (to !== location.pathname + location.search) {
             go(to, false, true);
@@ -101,13 +133,13 @@ export function useData(load, deps = [], { keepOnReload = false, keepOnError = k
 }
 // History carries only an opaque id. Search text and pagination stay in this login's memory.
 const viewsByLogin = new WeakMap();
-export function useBoardView(defaults) {
+export function useBoardView(defaults, slot = "listView") {
   const cache = useSyncExternalStore(watchListSession, currentListCache);
-  const [view, setView] = useState(() => viewsByLogin.get(cache)?.get(history.state?.listView) ?? defaults);
+  const [view, setView] = useState(() => viewsByLogin.get(cache)?.get(history.state?.[slot]) ?? defaults);
   function update(patch) {
     const next = { ...view, ...patch };
-    const id = history.state?.listView ?? crypto.randomUUID();
-    if (!history.state?.listView) history.replaceState({ ...history.state, listView: id }, "");
+    const id = history.state?.[slot] ?? crypto.randomUUID();
+    if (!history.state?.[slot]) history.replaceState({ ...history.state, [slot]: id }, "");
     let views = viewsByLogin.get(cache);
     if (!views) viewsByLogin.set(cache, views = new Map());
     views.delete(id);
@@ -116,6 +148,26 @@ export function useBoardView(defaults) {
     setView(next);
   }
   return [view, update];
+}
+// The pager can disappear while loading, or stay at the bottom on a cache hit.
+export function useBoardPaging(page, busy, update) {
+  const list = useRef(null);
+  const origin = useRef(null);
+  useLayoutEffect(() => {
+    if (!origin.current || busy) return;
+    const previous = origin.current;
+    origin.current = null;
+    // Do not interrupt someone who moved to the search box while waiting.
+    if (document.activeElement !== document.body && document.activeElement !== previous) return;
+    const first = list.current?.querySelector("a[href], [data-page-item]");
+    first?.focus({ preventScroll: true });
+    first?.scrollIntoView({ block: "nearest" });
+  }, [page, busy]);
+  function turn(nextPage) {
+    origin.current = document.activeElement;
+    update({ page: nextPage });
+  }
+  return [list, turn];
 }
 // Identity includes every server query parameter and the shape returned by load.
 export function useListData(domain, parameters, load) {
@@ -246,7 +298,7 @@ export function Feedback({ task }) {
     </p>
   ) : null;
 }
-export function Action({ children, fn, ask, kind = "", disabled = false, ...attrs }) {
+export function Action({ children, fn, ask, kind = "", disabled = false, pendingText, ...attrs }) {
   const t = useTask();
   return (
     <span className="action">
@@ -261,8 +313,30 @@ export function Action({ children, fn, ask, kind = "", disabled = false, ...attr
       >
         {children}
       </button>
+      {pendingText && t.busy && <small role="status">{pendingText}</small>}
       <Feedback task={t} />
     </span>
+  );
+}
+// Editing, deleting and completing all depend on the same version of the record.
+export function RecordActions({ task, editTo, remove, complete, ask = "이 글을 삭제할까요?", disabled }) {
+  const locked = disabled || task.busy;
+  return (
+    <>
+      {locked ? <button type="button" disabled>수정</button> : (
+        <Link className="button" to={editTo}>수정</Link>
+      )}
+      <button type="button" disabled={locked} onClick={() => {
+        if (window.confirm(ask)) task.run(remove);
+      }}>삭제</button>
+      {complete && (
+        <button type="button" disabled={locked} onClick={() => {
+          if (window.confirm("이 물건을 완료 처리할까요?")) task.run(complete);
+        }}>완료 처리</button>
+      )}
+      {task.busy && <small role="status">처리 중…</small>}
+      <Feedback task={task} />
+    </>
   );
 }
 export function Field({
@@ -302,8 +376,8 @@ export function Title({ title, back, action, sub }) {
     <header className="pagehead">
       <div>
         {back && (
-          <Link className="back" to={back} returnToList>
-            <ChevronLeft size={16} /> 돌아가기
+          <Link className="back" to={history.state?.fromInbox ? "/inbox" : back} returnToList>
+            <ChevronLeft size={16} /> {history.state?.fromInbox ? "알림함으로" : "돌아가기"}
           </Link>
         )}
         <h1>{title}</h1>
@@ -313,13 +387,13 @@ export function Title({ title, back, action, sub }) {
     </header>
   );
 }
-export function Section({ title, to, children }) {
+export function Section({ title, to, moreLabel, children }) {
   return (
     <section className="section">
       <header>
         <h2>{title}</h2>
         {to && (
-          <Link className="more" to={to}>
+          <Link className="more" to={to} aria-label={moreLabel}>
             전체보기 <ChevronRight size={15} />
           </Link>
         )}
@@ -335,6 +409,7 @@ export function Row({
   end,
   icon: Icon,
   tone = "mint",
+  pageItem,
   children,
 }) {
   const body = (
@@ -358,7 +433,7 @@ export function Row({
       {body}
     </Link>
   ) : (
-    <div className="row">{body}</div>
+    <div className="row" data-page-item={pageItem} tabIndex={pageItem ? -1 : undefined}>{body}</div>
   );
 }
 export function SearchBox({
@@ -449,7 +524,14 @@ export function SecureImage({ load, label, download = false }) {
   ) : url ? (
     <figure>
       <a href={url} target="_blank" rel="noopener noreferrer">
-        <img src={url} alt={label} />
+        <img
+          src={url}
+          alt={label}
+          onError={() => {
+            set("");
+            fail(true);
+          }}
+        />
       </a>
       {download && (
         <a href={url} download="haazy-photo.jpg">
@@ -469,7 +551,12 @@ export async function asset(file) {
     file.size > 5 * 1024 * 1024
   )
     throw Error("5 MiB 이하 JPEG·PNG를 선택해주세요.");
-  const im = await createImageBitmap(file);
+  let im;
+  try {
+    im = await createImageBitmap(file);
+  } catch {
+    throw Error("사진을 열 수 없어요. 다른 JPEG 또는 PNG 파일을 선택해주세요.");
+  }
   const { width, height } = im;
   im.close();
   if (width * height > 20000000)
@@ -483,18 +570,28 @@ export async function asset(file) {
     mimeType: file.type,
   };
 }
-export function FilePick({ onFiles, multiple = true, disabled = false }) {
+export function FilePick({ onFiles, multiple = true, disabled = false, inputRef, describedBy }) {
+  const restore = useRef(null);
+  useLayoutEffect(() => {
+    // Decoding disables the input. Don't pull focus back if the user moved on.
+    if (disabled || !restore.current) return;
+    if (document.activeElement === document.body) restore.current.focus({ preventScroll: true });
+    restore.current = null;
+  });
   return (
     <label className="upload">
       <ImagePlus size={19} />
       사진 선택
       <input
+        ref={inputRef}
         type="file"
         aria-label="사진 선택"
+        aria-describedby={describedBy}
         accept="image/png,image/jpeg"
         disabled={disabled}
         multiple={multiple}
         onChange={(e) => {
+          if (e.currentTarget === document.activeElement) restore.current = e.currentTarget;
           onFiles(Array.from(e.target.files));
           e.target.value = "";
         }}

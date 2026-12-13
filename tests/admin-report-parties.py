@@ -34,7 +34,12 @@ FIRST = report(91, "합성 게시글 신고")
 SECOND = report(92, "합성 회원 신고", "USER", 4040, target_author=4040)
 THIRD = report(93, "합성 대상 정보 없는 신고", target_author=None)
 FOURTH = report(94, "합성 회원 ID 없는 신고", "USER", 4041, target_author=None)
-REPORTS = [FIRST, SECOND, THIRD, FOURTH]
+EMBEDDED = {**report(95, "프로필 포함"),
+            "reporter": {"id": 303, "nickname": "이미 받은 신고자"},
+            "targetAuthor": {"id": LARGE_ID, "nickname": "이미 받은 작성자"}}
+UNAVAILABLE = {**report(96, "프로필 없음"), "reporter": None,
+               "targetAuthor": {"id": 77, "nickname": "다른 회원"}}
+REPORTS = [FIRST, SECOND, THIRD, FOURTH, EMBEDDED, UNAVAILABLE]
 
 
 def page_data(items, size=20):
@@ -102,6 +107,17 @@ def run(browser):
     expect(page.get_by_text("신고 대상: 회원 ID 4041", exact=True)).to_have_count(0)
     expect(page.get_by_label("처리 상태")).to_be_visible()
     assert profiles == [], "list should not request member profiles"
+    embedded = page.get_by_role("link", name="프로필 포함", exact=False)
+    expect(embedded).to_contain_text("이미 받은 신고자")
+    expect(embedded).to_contain_text("이미 받은 작성자")
+    embedded.click()
+    expect(page.get_by_text(f"이미 받은 작성자 (회원 ID {LARGE_ID})", exact=True)).to_be_visible()
+    page.goto(BASE + "/admin/reports/96")
+    expect(page.get_by_text("회원 ID 303", exact=True)).to_be_visible()
+    expect(page.get_by_text(f"회원 ID {LARGE_ID}", exact=True)).to_be_visible()
+    expect(page.get_by_text("다른 회원", exact=False)).to_have_count(0)
+    assert profiles == [], "embedded or unavailable profiles need no extra request"
+    page.goto(BASE + "/admin/reports")
     first_link.click()
     expect(page.get_by_text("합성 신고자 (회원 ID 303)", exact=True)).to_be_visible()
     expect(page.get_by_text(f"회원 ID {LARGE_ID}", exact=True)).to_be_visible()

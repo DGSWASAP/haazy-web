@@ -26,7 +26,7 @@ import { Auth, Me, Inbox } from "./data";
 import { getSession, getSessionRevision, sessionCleanupFailed, subscribeSession } from "./services/session";
 import { prepareCommunityBoard } from "./services/communityBoard";
 import { prepareChatPage } from "./services/initialChatPage";
-import { Context, Link, go, useData, Result, Action } from "./ui/common";
+import { Avatar, Context, Link, go, useData, Result, Action } from "./ui/common";
 import { Home } from "./ui/home";
 import { AuthPage } from "./ui/auth";
 import { RouteContent } from "./ui/routeContent";
@@ -65,7 +65,12 @@ function NewNotification({ until }) {
     const timer = setTimeout(() => setNow(Date.now()), Math.min(deadline - Date.now(), 2147483647));
     return () => clearTimeout(timer);
   }, [deadline, now]);
-  return deadline > now ? <i /> : null;
+  return (
+    <>
+      {deadline > now && <i aria-hidden="true" />}
+      <span className="sr" id="notification-status">{deadline > now ? "새 알림이 있어요." : ""}</span>
+    </>
+  );
 }
 function revealTextarea({ target }) {
   // Native focus scrolling can reveal just the caret behind the bottom menu.
@@ -76,17 +81,22 @@ function revealTextarea({ target }) {
 }
 function Layout({ user, route, onProfile, onLogout }) {
   const [open, setOpen] = useState(false),
-    [notice, announce] = useState(""),
-    [tick, bump] = useState(0);
+    [message, setMessage] = useState(null),
+    [inboxUntil, setInboxUntil] = useState(null);
+  const notice = message?.route === route ? message.text : "";
+  function announce(text, destination) {
+    setMessage(text ? { text, route: destination ?? route, inline: !!destination } : null);
+  }
   const path = route.split("?")[0],
     parts = path.split("/").filter(Boolean),
     key = parts[0] || "home";
   // The desktop chat rail stays mounted when only the selected room changes.
   const pageKey = /^\/chats(?:\/\d+)?$/.test(path) ? "chats" : route;
   const inbox = useData(
-    (s) => Inbox.listNotifications({ page: 0, size: 1 }, undefined, s),
-    [tick, path],
+    (s) => path === "/inbox" ? null : Inbox.listNotifications({ page: 0, size: 1 }, undefined, s),
+    [path],
   );
+  const newUntil = path === "/inbox" ? inboxUntil : inbox.data?.newUntil;
   const active =
     ([...nav, ...personal].find(([p]) =>
       p === "/" ? path === "/" : path === p || path.startsWith(p + "/"),
@@ -100,7 +110,7 @@ function Layout({ user, route, onProfile, onLogout }) {
     "Haazy";
   useEffect(() => {
     setOpen(false);
-    announce("");
+    setMessage((current) => current?.route === route ? current : null);
     document.title = active + " · Haazy";
     window.scrollTo(0, 0);
     document.querySelector("main")?.focus({ preventScroll: true });
@@ -187,7 +197,7 @@ function Layout({ user, route, onProfile, onLogout }) {
         user,
         refreshUser: onProfile,
         announce,
-        refreshInbox: () => bump((n) => n + 1),
+        setInboxUntil,
         route,
       }}
     >
@@ -196,18 +206,18 @@ function Layout({ user, route, onProfile, onLogout }) {
       </a>
       <div className="shell">
         {open && (
-          <button
+          <div
             className="veil"
-            aria-label="메뉴 닫기"
+            aria-hidden="true"
             onClick={() => setOpen(false)}
           />
         )}
-        <aside
+        <div
           className={"sidebar " + (open ? "open" : "")}
           id="sidebar"
-          role={open ? "dialog" : undefined}
+          role={open ? "dialog" : "complementary"}
           aria-modal={open || undefined}
-          aria-label={open ? "탐색 메뉴" : undefined}
+          aria-label="탐색 메뉴"
         >
           <Link to="/" className="brand" onNavigate={closeMenu}>
             <img src="/brand/wordmark-deco.svg" alt="Haazy" />
@@ -238,7 +248,7 @@ function Layout({ user, route, onProfile, onLogout }) {
               로그아웃 <LogOut size={15} />
             </Action>
           </div>
-        </aside>
+        </div>
         <div className="workspace" inert={open || undefined}>
           <header className="topbar">
             <button
@@ -254,29 +264,37 @@ function Layout({ user, route, onProfile, onLogout }) {
               <Link to="/" className="crumbbrand" aria-label="Haazy 홈"><img src="/brand/wordmark-deco.svg" alt="" /></Link> <ChevronRight size={14} /> <strong>{active}</strong>
             </span>
             <div className="topactions">
-              {(["connected", "vercel"].includes(import.meta.env.MODE)) && <small className="sampleflag">서버 연동</small>}
               {document.querySelector('meta[name="haazy-fixture"]') && (
                 <small className="sampleflag">합성 미리보기</small>
               )}
               <Link
                 to="/inbox"
                 aria-label="알림함 열기"
+                aria-describedby="notification-status"
                 className="iconbtn bell"
               >
                 <Bell size={20} />
-                {inbox.data?.newUntil && <NewNotification key={inbox.data.newUntil} until={inbox.data.newUntil} />}
+                <NewNotification key={newUntil} until={newUntil} />
               </Link>
               <Link
                 className="accountlink"
                 to="/me"
                 aria-label={user.nickname + " 마이페이지"}
               >
-                <img className="avatar" src="/brand/logo.webp" alt="" />
+                <Avatar id={user.avatarId} />
                 <strong>{user.nickname}</strong>
               </Link>
             </div>
           </header>
           <main data-page={key} id="main" tabIndex="-1" key={pageKey} onFocus={revealTextarea}>
+            {notice && message.inline && (
+              <div className="chatnotice">
+                {notice}
+                <button type="button" aria-label="안내 닫기" onClick={() => announce("")}>
+                  <X size={16} />
+                </button>
+              </div>
+            )}
             {key === "home" ? content : <RouteContent>{content}</RouteContent>}
           </main>
           <nav className="dock" aria-label="빠른 이동">
@@ -291,7 +309,7 @@ function Layout({ user, route, onProfile, onLogout }) {
           <div className="sr" role="status">
             {notice}
           </div>
-          {notice && (
+          {notice && !message.inline && (
             <button className="toast" onClick={() => announce("")}>
               {notice} ×
             </button>

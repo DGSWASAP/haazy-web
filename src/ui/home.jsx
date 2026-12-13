@@ -19,6 +19,7 @@ import { C, E, L, Me, Notices } from "../data";
 import { requestPhoto } from "../services/api/photoResponse";
 import { getErrandStatusLabel } from "../constants/errands";
 import {
+  Avatar,
   Link,
   Section,
   Row,
@@ -26,6 +27,7 @@ import {
   Empty,
   useData,
   useListData,
+  useBoardView,
   useMediaQuery,
   useApp,
   fmt,
@@ -99,6 +101,7 @@ export function ItemPicture({ url, load, alt = "", kind, ready = true }) {
       src={url && src?.url === url ? src.local : "/brand/logo.webp"}
       alt={alt}
       loading="lazy"
+      onError={() => setSrc(null)}
     />
   );
 }
@@ -148,7 +151,7 @@ export function PostRow({ p, deferPhoto = false, layoutReady = true }) {
           <ItemPicture
             url={photo}
             load={(s) => C.getCommunityPhoto(p.id, photo, s)}
-            alt={p.title + " 사진"}
+            alt="사진 첨부"
             ready={image.ready}
           />
         </span>
@@ -160,22 +163,38 @@ export function PostRow({ p, deferPhoto = false, layoutReady = true }) {
           {p.name} · {p.time}
         </span>
       </div>
-      <aside>
-        {p.likesCount != null && (
-          <span>
-            <Heart size={14} /> {p.likesCount}
-          </span>
-        )}
-        {p.commentsCount != null && (
-          <span>
-            <MessageSquareText size={14} /> {p.commentsCount}
-          </span>
-        )}
-      </aside>
+      {(p.likesCount != null || p.commentsCount != null) && (
+        <span className="postcounts">
+          {p.likesCount != null && (
+            <span>
+              <Heart size={14} aria-hidden="true" />
+              <span className="sr">좋아요 </span>{p.likesCount}
+            </span>
+          )}
+          {p.commentsCount != null && (
+            <span>
+              <MessageSquareText size={14} aria-hidden="true" />
+              <span className="sr">댓글 </span>{p.commentsCount}
+            </span>
+          )}
+        </span>
+      )}
     </Link>
   );
 }
+const posterDescriptions = [
+  "막히면 부탁해. 잘하면 도와줘. 코딩부터 공부까지 학교에서 서로 도와요.",
+  "네가 잘하는 게 누군가에겐 큰 도움. 코딩과 공부, 작은 부탁까지 함께 해결해요.",
+  "혼자 끙끙? 같이 haazy! 코드 질문부터 잃어버린 이어폰 찾기까지 우리 학교에서 연결해요.",
+  "막힌 코드부터 잃어버린 물건까지. 채팅으로 도움을 주고받고 분실물을 등록해요.",
+  "부탁도, 질문도, 분실물도. 학교에서 필요한 연결을 한곳에 모았어요.",
+  "학교생활, 혼자 해결하지 마. 코드 설명을 부탁하고 같이 공부할 친구를 찾고 분실물을 올려요.",
+  "작은 부탁이 가까운 학교를 만든다. 묻고 돕고 찾는 우리 학교생활.",
+  "혼자 고민하던 순간, 연결이 시작된다. 코드가 안 풀리거나 물건을 잃어버렸다면 우리 학교에 물어봐요.",
+  "학교생활 퀘스트, 혼자 깨지 마. 막힌 코드 질문하기, 필요한 도움 부탁하기, 분실물 등록하기.",
+];
 function PosterGallery({ layoutReady }) {
+  const count = posterDescriptions.length;
   const [index, select] = useState(2),
     [open, setOpen] = useState(false),
     dialog = useRef(null);
@@ -194,6 +213,7 @@ function PosterGallery({ layoutReady }) {
         className="posterthumb"
         ref={image.ref}
         aria-label="포스터 크게 보기"
+        aria-describedby="poster-description"
         onClick={() => {
           image.reveal();
           setOpen(true);
@@ -201,24 +221,27 @@ function PosterGallery({ layoutReady }) {
       >
         <img
           src={image.ready ? "/brand/poster-" + (index + 1) + ".webp" : undefined}
-          alt={"Haazy 홍보 포스터 " + (index + 1)}
+          alt=""
         />
         <span>
           <ArrowUpRight size={16} />
         </span>
       </button>
+      <span id="poster-description" className="sr" aria-live="polite" aria-atomic="true">
+        {count}장 중 {index + 1}번째. {posterDescriptions[index]}
+      </span>
       <div className="posternav">
         <span>홍보 포스터</span>
         <div>
           <button
-            onClick={() => select((index + 8) % 9)}
+            onClick={() => select((index + count - 1) % count)}
             aria-label="이전 포스터"
           >
             <ArrowLeft size={15} />
           </button>
-          <small>{index + 1} / 9</small>
+          <small aria-hidden="true">{index + 1} / {count}</small>
           <button
-            onClick={() => select((index + 1) % 9)}
+            onClick={() => select((index + 1) % count)}
             aria-label="다음 포스터"
           >
             <ArrowRight size={15} />
@@ -226,11 +249,15 @@ function PosterGallery({ layoutReady }) {
         </div>
       </div>
       {open && (
-        <dialog ref={dialog} onClose={() => setOpen(false)}>
+        <dialog
+          ref={dialog}
+          aria-label={"홍보 포스터 " + (index + 1) + "번"}
+          onClose={() => setOpen(false)}
+        >
           <img
             className="posterlarge"
             src={"/brand/poster-" + (index + 1) + ".webp"}
-            alt={"Haazy 홍보 포스터 " + (index + 1)}
+            alt={posterDescriptions[index]}
           />
           <button autoFocus onClick={() => dialog.current.close()}>
             닫기
@@ -261,7 +288,7 @@ function FeaturedErrands({ items }) {
       observer.disconnect();
       motion.removeEventListener("change", changed);
     };
-  }, []);
+  }, [items.length]);
   function move(direction) {
     const el = track.current;
     if (!el) return;
@@ -349,7 +376,7 @@ function Balance() {
 }
 export function Home() {
   const { user } = useApp(),
-    [search, setSearch] = useState(""),
+    [{ search }, updateView] = useBoardView({ search: "" }),
     showBalance = !useMediaQuery("(max-width: 700px)");
   const errands = useListData("errands", ["home", 0, 20], (s) => E.listErrands({ size: 20 }, undefined, s));
   const community = useListData("community", ["home", 0, 8], (s) =>
@@ -374,7 +401,7 @@ export function Home() {
           label="홈에서 검색"
           placeholder="심부름, 분실물, 게시글 검색"
           value={search}
-          onChange={setSearch}
+          onChange={search => updateView({ search })}
         />
       </header>
       <div className="homecolumns">
@@ -386,6 +413,7 @@ export function Home() {
               </>
             }
             to="/errands"
+            moreLabel="심부름 전체보기"
           >
             <Result state={errands}>
               {(d) =>
@@ -397,7 +425,7 @@ export function Home() {
               }
             </Result>
           </Section>
-          <Section title="모집 중인 심부름" to="/errands">
+          <Section title="모집 중인 심부름" to="/errands" moreLabel="심부름 전체보기">
             <Result state={errands}>
               {(d) => {
                 const items = available(d);
@@ -413,7 +441,7 @@ export function Home() {
               }}
             </Result>
           </Section>
-          <Section title="분실물 · 습득물" to="/lost">
+          <Section title="분실물 · 습득물" to="/lost" moreLabel="분실물·습득물 전체보기">
             <Result state={lost}>
               {(d) => {
                 const rows = d.filter(matches).slice(0, 3);
@@ -435,7 +463,7 @@ export function Home() {
               }}
             </Result>
           </Section>
-          <Section title="현재 일어나는 일들 👀" to="/community">
+          <Section title="현재 일어나는 일들 👀" to="/community" moreLabel="커뮤니티 전체보기">
             <div className="panel">
               <Result state={community}>
                 {(d) =>
@@ -454,10 +482,10 @@ export function Home() {
             </div>
           </Section>
         </div>
-        <aside className="homeaside">
+        <aside className="homeaside" aria-label="내 정보와 소식">
           <div className="mycard">
             <div className="railprofile">
-              <img src="/brand/logo.webp" alt="" />
+              <Avatar id={user.avatarId} />
               <div>
                 <strong>{user.nickname}</strong>
                 <small>{user.tier || "내 프로필"}</small>
@@ -469,7 +497,7 @@ export function Home() {
             {showBalance && <Balance />}
           </div>
           <PosterGallery layoutReady={communityPositionReady && !community.busy} />
-          <Section title="공지사항" to="/notices">
+          <Section title="공지사항" to="/notices" moreLabel="공지사항 전체보기">
             <div className="panel">
               <Result state={notices}>
                 {(p) =>

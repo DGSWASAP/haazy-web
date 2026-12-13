@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useState, useRef } from "react";
 import {
   Pencil,
   HandHelping,
@@ -23,9 +23,11 @@ import {
   useApp,
   Link,
   go,
+  usePageNavigation,
   useData,
   useListData,
   useBoardView,
+  useBoardPaging,
   Result,
   Empty,
   Title,
@@ -36,6 +38,7 @@ import {
   Field,
   Form,
   Action,
+  RecordActions,
   Feedback,
   useTask,
   Extras,
@@ -86,18 +89,20 @@ export function Boards({ parts: [kind, id, op] }) {
 function BoardList({ kind }) {
   const [{page, q, type}, update] = useBoardView({page:0, q:"", type:""});
   const size = communityPageSize;
+  const keyword = q.trim();
   const query = kind === "community" ? communityBoardQuery(page)
-    : kind === "lost" ? ["items"] : ["board", page, size, q];
+    : kind === "lost" ? ["items"] : ["board", page, size, keyword];
   const state = useListData(kind, query,
     async (s) => {
       if (kind === "community") return readCommunityBoard(page, s);
       if (kind === "errands") {
-        const d = await readErrandPage(page, size, q, s);
+        const d = await readErrandPage(page, size, keyword, s);
         return { items: d.content, more: page + 1 < d.totalPages };
       }
       return L.listLostItems(undefined, s);
     },
   );
+  const [list, turn] = useBoardPaging(page, state.busy, update);
   return (
     <>
       <Title
@@ -112,7 +117,7 @@ function BoardList({ kind }) {
         <SearchBox
           value={q}
           onChange={(v) => {
-            update({page: kind === "community" ? page : 0, q:v});
+            update({page: kind === "community" || v.trim() === keyword ? page : 0, q:v});
           }}
           placeholder={
             kind === "community"
@@ -140,8 +145,12 @@ function BoardList({ kind }) {
           );
           return (
             <>
+              <h2 className="sr" aria-live="polite" aria-atomic="true">
+                {keyword || type ? "검색 결과" : "게시글 목록"} · {page + 1}페이지에 {rows.length}개
+              </h2>
               {rows.length ? (
                 <div
+                  ref={list}
                   className={
                     kind === "community" ? "panel communitylist" : "boardtiles"
                   }
@@ -159,7 +168,7 @@ function BoardList({ kind }) {
               ) : (
                 <Empty>{q.trim() || type ? "검색 결과가 없어요." : undefined}</Empty>
               )}
-              <Pager page={page} set={page => update({page})} more={more} />
+              <Pager page={page} set={turn} more={more} />
             </>
           );
         }}
@@ -168,6 +177,9 @@ function BoardList({ kind }) {
   );
 }
 function Existing({ kind, id, edit }) {
+  const navigate = usePageNavigation();
+  const change = useTask();
+  const [updating, setUpdating] = useState(false);
   const { user } = useApp(),
     state = useData((s) => detail[kind](id, undefined, s), [kind, id]);
   return (
@@ -218,52 +230,33 @@ function Existing({ kind, id, edit }) {
                 {kind === "community" && <Likes id={id} />}
                 {!owner && kind !== "community" && (
                   <Action
-                    fn={async () =>
-                      go(
-                        "/chats/" +
-                          (
-                            await (
-                              kind === "errands"
-                                ? Chat.openErrandInquiry
-                                : Chat.openLostItemInquiry
-                            )(id)
-                          ).id,
-                      )
-                    }
+                    fn={async () => {
+                      const open = kind === "errands" ? Chat.openErrandInquiry : Chat.openLostItemInquiry;
+                      const room = await open(id);
+                      navigate("/chats/" + room.id);
+                    }}
                   >
                     문의 채팅
                   </Action>
                 )}
                 {editable && (
-                  <Link className="button" to={"/" + kind + "/" + id + "/edit"}>
-                    수정
-                  </Link>
-                )}
-                {editable && (
-                  <Action
-                    ask="이 글을 삭제할까요?"
-                    fn={async () => {
+                  <RecordActions
+                    task={change}
+                    disabled={updating}
+                    editTo={"/" + kind + "/" + id + "/edit"}
+                    remove={async () => {
                       await {
                         community: C.deletePost,
                         errands: E.deleteErrand,
                         lost: L.deleteLostItem,
                       }[kind](id);
-                      go("/" + kind);
+                      navigate("/" + kind);
                     }}
-                  >
-                    삭제
-                  </Action>
-                )}
-                {editable && kind === "lost" && (
-                  <Action
-                    ask="이 물건을 완료 처리할까요?"
-                    fn={async () => {
+                    complete={kind === "lost" && (async () => {
                       await L.completeLostItem(id);
                       state.reload();
-                    }}
-                  >
-                    완료 처리
-                  </Action>
+                    })}
+                  />
                 )}
                 {!owner && (
                   <Link
@@ -277,7 +270,9 @@ function Existing({ kind, id, edit }) {
               <Share kind={kind} item={x} />
             </article>
             {kind === "community" && <Comments id={id} />}{" "}
-            {kind === "errands" && <Workflow item={x} after={state.reload} />}
+            {kind === "errands" && (
+              <Workflow item={x} after={state.reload} updating={updating || change.busy} setUpdating={setUpdating} />
+            )}
           </>
         );
       }}
@@ -306,9 +301,12 @@ function Gallery({ kind, item, remove, disabled }) {
             }
           />
           {remove && (
-            <Action disabled={disabled} ask="이 사진을 삭제할까요?" fn={() => remove(p.id)}>
-              사진 삭제
-            </Action>
+            <button type="button" disabled={disabled} onClick={(event) => {
+              if (window.confirm(`등록한 ${i + 1}번 사진을 지금 삭제할까요? 글 수정 저장과 별도로 처리돼요.`))
+                remove(p.id, event.currentTarget);
+            }}>
+              등록한 {i + 1}번 사진 삭제
+            </button>
           )}
         </div>
       ))}
@@ -340,37 +338,77 @@ function Likes({ id }) {
   );
 }
 function Share({ kind, item }) {
-  const [open, set] = useState(false);
+  const [open, set] = useState(null);
   return (
     <div className="share">
-      <button onClick={() => set(!open)} aria-expanded={open}>
+      <button onClick={() => set(!open)} aria-expanded={!!open}>
         <Share2 size={15} /> 공유
       </button>
-      {open && <SharePicker kind={kind} item={item} />}
+      {open !== null && <SharePicker kind={kind} item={item} open={open} />}
     </div>
   );
 }
-function SharePicker({ kind, item }) {
-  const rooms = useData((s) => Chat.fetchConversations({ signal: s })),
+function SharePicker({ kind, item, open }) {
+  const rooms = useData((s) => Chat.fetchConversations({ signal: s }), [], { keepOnReload: true }),
     key = useRequestKey(),
     sharing = useRequestScope(),
+    copying = useRequestScope(),
+    [manual, setManual] = useState(false),
+    address = useRef(null),
+    link = location.origin + location.pathname,
+    reopen = useRef(false),
+    [shared, setShared] = useState(""),
     { announce } = useApp();
+  useEffect(() => {
+    if (!open) {
+      // Only cancel navigation. A sent request may still reach the room.
+      sharing.cancel();
+      copying.cancel();
+      reopen.current = true;
+    } else if (reopen.current) {
+      rooms.reload();
+    }
+  }, [open]);
   return (
-    <div className="inset">
+    <div className="inset" hidden={!open}>
       <Action
         fn={async () => {
-          await navigator.clipboard.writeText(location.origin + location.pathname);
-          announce("웹 링크를 복사했어요.");
+          const view = copying.start();
+          try {
+            await navigator.clipboard.writeText(link);
+            if (view.aborted) return;
+            setManual(false);
+            announce("웹 링크를 복사했어요.");
+          } catch {
+            if (view.aborted) return;
+            setManual(true);
+            address.current?.focus();
+          }
         }}
       >
         웹 링크 복사
       </Action>
+      {manual && (
+        <label className="field">
+          <span role="status">자동으로 복사할 수 없어요. 아래 링크를 직접 복사해 주세요.</span>
+          <input
+            ref={address}
+            aria-label="게시글 웹 링크"
+            value={link}
+            readOnly
+            autoFocus
+            onFocus={(e) => e.currentTarget.select()}
+          />
+        </label>
+      )}
+      {shared && <p role="status">공유했어요. <Link to={"/chats/" + shared}>대화방 보기</Link></p>}
       <Result state={rooms}>
         {(list) =>
           list.length ? (
             <Form
               label="채팅으로 공유"
               onSave={async (d) => {
+                setShared("");
                 const view = sharing.start();
                 const path = {
                   errands: ROUTES.ERRAND_DETAIL,
@@ -386,7 +424,8 @@ function SharePicker({ kind, item }) {
                   }),
                   requestId: key(d.room),
                 });
-                if (!view.aborted) go("/chats/" + d.room);
+                if (view.aborted) setShared(d.room);
+                else go("/chats/" + d.room);
               }}
             >
               <Field
@@ -410,7 +449,7 @@ function commentText(value) {
   return content;
 }
 function Comments({ id }) {
-  const s = useData((signal) => C.listComments(id, undefined, signal));
+  const s = useData((signal) => C.listComments(id, undefined, signal), [id], { keepOnReload: true });
   return (
     <Section title="댓글">
       <div className="panel article">
@@ -439,7 +478,7 @@ function Comments({ id }) {
 }
 function Comment({ x, post, parent, after }) {
   const { user } = useApp(),
-    [expanded, set] = useState(false);
+    [expanded, setExpanded] = useState(null);
   const mine = String(x.authorId) === String(user.id);
   return (
     <div className="comment">
@@ -455,7 +494,7 @@ function Comment({ x, post, parent, after }) {
       <p>{x.content}</p>
       <div className="actions">
         {!parent && (
-          <button onClick={() => set(!expanded)}>
+          <button aria-expanded={!!expanded} onClick={() => setExpanded(!expanded)}>
             답글 {expanded ? "닫기" : "보기"}
           </button>
         )}
@@ -492,14 +531,19 @@ function Comment({ x, post, parent, after }) {
           <Link to={"/me/report?type=COMMUNITY_COMMENT&id=" + x.id}>신고</Link>
         )}
       </div>
-      {expanded && <Replies id={post} parent={x.id} />}
+      {/* Mount on first use, then keep the draft and any pending submission while collapsed. */}
+      {expanded !== null && <Replies id={post} parent={x.id} expanded={expanded} />}
     </div>
   );
 }
-function Replies({ id, parent }) {
-  const s = useData((signal) => C.listReplies(id, parent, undefined, signal));
+function Replies({ id, parent, expanded }) {
+  const s = useData(
+    (signal) => expanded ? C.listReplies(id, parent, undefined, signal) : [],
+    [id, parent, expanded],
+    { keepOnReload: true },
+  );
   return (
-    <div className="inset">
+    <div className="inset" hidden={!expanded}>
       <Result state={s}>
         {(a) =>
           a.map((x) => (
@@ -536,6 +580,9 @@ function Preview({ file }) {
   return url && <img src={url} alt={file.name} />;
 }
 function Editor({ kind, item }) {
+  const { announce } = useApp();
+  const picker = useRef(null);
+  const deleting = useRef(null);
   const [title, setTitle] = useState(item?.title || ""),
     [content, setBody] = useState(item?.body || item?.content || ""),
     [loc, setLoc] = useState(item?.location || ""),
@@ -553,6 +600,13 @@ function Editor({ kind, item }) {
     t = useTask(),
     idRef = useRef(null);
   const locked = !!saved || uncertain || submitting || t.busy;
+  useLayoutEffect(() => {
+    if (locked || !deleting.current) return;
+    const button = deleting.current;
+    deleting.current = null;
+    if (document.activeElement === document.body)
+      (button.isConnected ? button : picker.current)?.focus();
+  }, [locked, old]);
   const editingPost = kind === "community" && !!item;
   const category = useData(
     async (s) => {
@@ -662,11 +716,15 @@ function Editor({ kind, item }) {
             remove={
               kind === "community"
                 ? undefined
-                : (photo) => t.run(async () => {
+                : (photo, button) => t.run(async () => {
+                    if (button === document.activeElement) deleting.current = button;
                     await (
                       kind === "lost" ? L.deleteLostPhoto : E.deleteErrandPhoto
                     )(item.id, photo);
-                    setOld(await detail[kind](item.id));
+                    setOld((current) => ({
+                      ...current,
+                      photos: current.photos.filter((p) => String(p.id) !== String(photo)),
+                    }));
                   })
             }
           />
@@ -676,6 +734,8 @@ function Editor({ kind, item }) {
         ) : (
           <>
             <FilePick
+              inputRef={picker}
+              describedBy="post-photo-count"
               disabled={locked}
               onFiles={(files) =>
                 t.run(async () => {
@@ -689,7 +749,7 @@ function Editor({ kind, item }) {
                 })
               }
             />
-            <small className="photocount">
+            <small id="post-photo-count" className="photocount" aria-live="polite" aria-atomic="true">
               {photos.length + (old?.photos?.length || 0)} / 5장
             </small>
             <div className="previews">
@@ -701,6 +761,7 @@ function Editor({ kind, item }) {
                     onClick={() => {
                       draft.cancel();
                       setPhotos(photos.filter((_, j) => i !== j));
+                      picker.current?.focus();
                     }}
                   >
                     {i + 1}번 삭제
@@ -723,6 +784,7 @@ function Editor({ kind, item }) {
             </label>
             <Action
               disabled={locked}
+              pendingText="AI 초안을 만들고 있어요. 입력 내용을 바꾸면 요청이 취소됩니다."
               ask={
                 title || content
                   ? "작성한 제목과 본문을 초안으로 바꿀까요?"
@@ -741,8 +803,9 @@ function Editor({ kind, item }) {
                   if (signal.aborted) return;
                   setTitle(d.title);
                   setBody(d.content);
+                  announce("AI 초안을 제목과 내용에 넣었어요.");
                 } catch (error) {
-                  if (!signal.aborted) throw error;
+                  if (!signal.aborted) throw Error(AI.draftErrorMessage(error));
                 }
               }}
             >

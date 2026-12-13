@@ -206,16 +206,16 @@ function Layout({ user, route, onProfile, onLogout }) {
       </a>
       <div className="shell">
         {open && (
-          <button
+          <div
             className="veil"
-            aria-label="메뉴 닫기"
+            aria-hidden="true"
             onClick={() => setOpen(false)}
           />
         )}
-        <aside
+        <div
           className={"sidebar " + (open ? "open" : "")}
           id="sidebar"
-          role={open ? "dialog" : undefined}
+          role={open ? "dialog" : "complementary"}
           aria-modal={open || undefined}
           aria-label="탐색 메뉴"
         >
@@ -248,7 +248,7 @@ function Layout({ user, route, onProfile, onLogout }) {
               로그아웃 <LogOut size={15} />
             </Action>
           </div>
-        </aside>
+        </div>
         <div className="workspace" inert={open || undefined}>
           <header className="topbar">
             <button

@@ -1,4 +1,6 @@
 """A room poll may retain the visible page on 503 but must drop it on 403."""
+from urllib.parse import parse_qs, urlsplit
+
 from playwright.sync_api import expect
 
 from isolated_web import BASE, DEMO, button, field, login, run
@@ -82,6 +84,11 @@ def invitation(page, handlers):
     data = {"content": [item], "page": 0, "hasNext": False,
             "newUntil": page.evaluate("new Date(Date.now() + 15000).toISOString()")}
     reads = []
+    sizes = []
+
+    def fetch(route):
+        sizes.append(int(parse_qs(urlsplit(route.request.url).query)["size"][0]))
+        route.fulfill(json=data)
 
     def mark(route):
         reads.append(1)
@@ -92,7 +99,7 @@ def invitation(page, handlers):
         item["invitationStatus"] = "DECLINED"
         route.fulfill(json={"id": 33, "roomId": 5, "status": "DECLINED"})
 
-    handlers["GET", inbox] = lambda r: r.fulfill(json=data)
+    handlers["GET", inbox] = fetch
     handlers["GET", invitation] = lambda r: r.fulfill(json={"roomName": "합성 모임", "members": []})
     handlers["PUT", inbox + "/EVENT/33/read"] = mark
     handlers["PUT", invitation + "/decision"] = decline
@@ -101,6 +108,7 @@ def invitation(page, handlers):
     expect(row).to_be_visible()
     dot = page.locator(".bell i")
     expect(dot).to_be_visible()
+    assert sizes == [20]
     page.clock.fast_forward(16000)
     expect(dot).to_have_count(0)
     row.press("Enter")
@@ -114,6 +122,7 @@ def invitation(page, handlers):
     expect(row).to_be_focused()
     expect(row).to_contain_text("거절함")
     assert len(reads) == 1
+    assert 1 not in sizes
 
 
 def pending_decision(page, handlers):

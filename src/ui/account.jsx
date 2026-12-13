@@ -1023,22 +1023,26 @@ function NoticeDetail({ id, edit, admin }) {
   );
 }
 function InboxPage() {
-  const { refreshInbox } = useApp();
+  const { setInboxUntil } = useApp();
+  const [page, setPage] = useState(0);
+  const s = useData(
+    (signal) => Inbox.listNotifications({ page, size: 20 }, undefined, signal),
+    [page],
+    { keepOnReload: true },
+  );
+  // Each inbox page already carries the server's notification deadline.
+  useEffect(() => {
+    setInboxUntil(s.data?.newUntil);
+    return () => setInboxUntil(null);
+  }, [s.data?.newUntil, setInboxUntil]);
   return (
     <>
       <Title title="알림함" />
-      <PageList
-        load={Inbox.listNotifications}
-        keepOnReload
-        render={(x, reload) => (
-          <InboxRow
-            x={x}
-            reload={() => {
-              reload();
-              refreshInbox();
-            }}
-          />
-        )}
+      <PageRows
+        s={s}
+        page={page}
+        set={setPage}
+        render={(x, reload) => <InboxRow x={x} reload={reload} />}
       />
     </>
   );
@@ -1046,8 +1050,7 @@ function InboxPage() {
 function InboxRow({ x, reload }) {
   const [show, set] = useState(false),
     [marked, setMarked] = useState(false),
-    [confirmed, setConfirmed] = useState(null),
-    { refreshInbox } = useApp();
+    [confirmed, setConfirmed] = useState(null);
   const read = marked || !!x.readAt;
   const task = useTask();
   const decision = useTask();
@@ -1082,7 +1085,7 @@ function InboxRow({ x, reload }) {
               await Inbox.markNotificationRead(x);
               if (!live.current) return;
               setMarked(true);
-              refreshInbox();
+              reload();
             }
             return;
           }

@@ -77,16 +77,17 @@ function revealTextarea({ target }) {
 function Layout({ user, route, onProfile, onLogout }) {
   const [open, setOpen] = useState(false),
     [notice, announce] = useState(""),
-    [tick, bump] = useState(0);
+    [inboxUntil, setInboxUntil] = useState(null);
   const path = route.split("?")[0],
     parts = path.split("/").filter(Boolean),
     key = parts[0] || "home";
   // The desktop chat rail stays mounted when only the selected room changes.
   const pageKey = /^\/chats(?:\/\d+)?$/.test(path) ? "chats" : route;
   const inbox = useData(
-    (s) => Inbox.listNotifications({ page: 0, size: 1 }, undefined, s),
-    [tick, path],
+    (s) => path === "/inbox" ? null : Inbox.listNotifications({ page: 0, size: 1 }, undefined, s),
+    [path],
   );
+  const newUntil = path === "/inbox" ? inboxUntil : inbox.data?.newUntil;
   const active =
     ([...nav, ...personal].find(([p]) =>
       p === "/" ? path === "/" : path === p || path.startsWith(p + "/"),
@@ -187,7 +188,7 @@ function Layout({ user, route, onProfile, onLogout }) {
         user,
         refreshUser: onProfile,
         announce,
-        refreshInbox: () => bump((n) => n + 1),
+        setInboxUntil,
         route,
       }}
     >
@@ -264,7 +265,7 @@ function Layout({ user, route, onProfile, onLogout }) {
                 className="iconbtn bell"
               >
                 <Bell size={20} />
-                {inbox.data?.newUntil && <NewNotification key={inbox.data.newUntil} until={inbox.data.newUntil} />}
+                {newUntil && <NewNotification key={newUntil} until={newUntil} />}
               </Link>
               <Link
                 className="accountlink"

@@ -1318,7 +1318,7 @@ dl.admin-report-identities {
 .roomdetail .pagehead h1 {
   font-size: 26px;
 }
-.roomdetail .back {
+.roomdetail .back[href="/chats"] {
   display: none;
 }
 .pickroom {

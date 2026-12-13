@@ -36,8 +36,10 @@ export function go(path, replace = false, fromLink = false) {
   if (!path.startsWith("/") || path.startsWith("//")) return;
   // Only mark a known list → detail click; a bookmark still returns to its board.
   const board = path.match(/^(\/(?:community|errands|lost|notices))\/\d+$/)?.[1];
+  const fromInbox = !replace && location.pathname === "/inbox" && /^\/(?:notices|errands|chats)\/\d+$/.test(path);
   const fromList = fromLink && !replace && board && [board, "/", "/explore"].includes(location.pathname);
-  history[replace ? "replaceState" : "pushState"](fromList ? { fromList: true } : {}, "", path);
+  const origin = fromInbox ? { fromInbox: true } : fromList ? { fromList: true } : {};
+  history[replace ? "replaceState" : "pushState"](origin, "", path);
   window.dispatchEvent(new CustomEvent("popstate", { detail: { fromLink } }));
 }
 // A write may finish after the user leaves, even when they have reopened the same URL.
@@ -69,8 +71,9 @@ export function Link({ to, children, onNavigate, returnToList, ...other }) {
         ) {
           e.preventDefault();
           onNavigate?.();
-          if (returnToList && (history.state?.fromList || history.state?.fromBoard) && history.length > 1 &&
-              location.pathname.startsWith(to + "/")) {
+          const returning = (history.state?.fromInbox && to === "/inbox") ||
+            ((history.state?.fromList || history.state?.fromBoard) && location.pathname.startsWith(to + "/"));
+          if (returnToList && returning && history.length > 1) {
             history.back();
           } else if (to !== location.pathname + location.search) {
             go(to, false, true);
@@ -345,8 +348,8 @@ export function Title({ title, back, action, sub }) {
     <header className="pagehead">
       <div>
         {back && (
-          <Link className="back" to={back} returnToList>
-            <ChevronLeft size={16} /> 돌아가기
+          <Link className="back" to={history.state?.fromInbox ? "/inbox" : back} returnToList>
+            <ChevronLeft size={16} /> {history.state?.fromInbox ? "알림함으로" : "돌아가기"}
           </Link>
         )}
         <h1>{title}</h1>

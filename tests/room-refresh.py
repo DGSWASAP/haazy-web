@@ -150,4 +150,28 @@ def pending_decision(page, handlers):
     expect(page).to_have_url(BASE + "/inbox")
 
 
-run(refresh, selected_room, invitation, pending_decision)
+def return_to_inbox(page, handlers):
+    def read(route):
+        n = int(parse_qs(urlsplit(route.request.url).query)["page"][0])
+        item = {"id": n + 1, "type": "NOTICE", "source": "NOTICE", "targetId": 1,
+                "createdAt": "2026-12-12T07:00:00Z", "readAt": "2026-12-12T07:00:10Z"}
+        route.fulfill(json={"page": n, "hasNext": n == 0, "content": [item]})
+
+    handlers["GET", "/api/users/me/notifications"] = read
+    login(page, "/inbox")
+    button(page, "다음").click()
+    for use_browser in (False, True):
+        expect(page.locator(".pager span")).to_have_text("2페이지")
+        page.locator(".inboxrow button").press("Enter")
+        back = page.locator("main a.back")
+        expect(back).to_be_visible()
+        expect(page).to_have_url(BASE + "/notices/1")
+        if use_browser:
+            page.go_back()
+        else:
+            back.press("Enter")
+        expect(page).to_have_url(BASE + "/inbox")
+        expect(page.locator(".pager span")).to_have_text("2페이지")
+
+
+run(refresh, selected_room, invitation, pending_decision, return_to_inbox)

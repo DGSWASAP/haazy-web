@@ -1024,7 +1024,7 @@ function NoticeDetail({ id, edit, admin }) {
 }
 function InboxPage() {
   const { setInboxUntil } = useApp();
-  const [page, setPage] = useState(0);
+  const [{ page }, update] = useBoardView({ page: 0 });
   const s = useData(
     (signal) => Inbox.listNotifications({ page, size: 20 }, undefined, signal),
     [page],
@@ -1041,7 +1041,7 @@ function InboxPage() {
       <PageRows
         s={s}
         page={page}
-        set={setPage}
+        set={(page) => update({ page })}
         render={(x, reload) => <InboxRow x={x} reload={reload} />}
       />
     </>

@@ -610,6 +610,7 @@ function Room({ id }) {
             onFiles={(files) =>
               task.run(async () => {
                 if (files.length) {
+                  setPhoto(null);
                   setPhoto(await asset(files[0]));
                   requestKey.current = uuid();
                 }

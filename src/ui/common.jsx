@@ -487,7 +487,12 @@ export async function asset(file) {
     file.size > 5 * 1024 * 1024
   )
     throw Error("5 MiB 이하 JPEG·PNG를 선택해주세요.");
-  const im = await createImageBitmap(file);
+  let im;
+  try {
+    im = await createImageBitmap(file);
+  } catch {
+    throw Error("사진을 열 수 없어요. 다른 JPEG 또는 PNG 파일을 선택해주세요.");
+  }
   const { width, height } = im;
   im.close();
   if (width * height > 20000000)

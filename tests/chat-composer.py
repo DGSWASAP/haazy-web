@@ -85,6 +85,28 @@ def attach_and_resize(page, handlers):
     expect(text).to_have_value("사진 뒤에 보낼 메시지")
 
 
+def replace_photo(page, handlers):
+    start(page, handlers)
+    image = next((ROOT / "demo/media").glob("*.jpg"))
+    picker = page.locator(".composer input[type=file]")
+    send = button(page, "메시지 보내기")
+    text = field(page, "메시지")
+    picker.set_input_files(image)
+    expect(send).to_be_enabled()
+    picker.set_input_files({"name": "partial.jpg", "mimeType": "image/jpeg", "buffer": image.read_bytes()[:20]})
+    expect(page.locator(".composer [role=alert]")).to_contain_text("사진을 열 수 없어요")
+    expect(page.locator(".composer button[type=button]")).to_have_count(0)
+    expect(send).to_be_disabled()
+    expect(text).to_be_editable()
+    text.fill("보낼 글")
+    picker.set_input_files(image)
+    expect(page.locator(".composer [role=alert]")).to_have_count(0)
+    picker.set_input_files({"name": "empty.png", "mimeType": "image/png", "buffer": b""})
+    expect(page.locator(".composer [role=alert]")).to_be_visible()
+    expect(text).to_be_editable()
+    expect(text).to_have_value("보낼 글")
+
+
 def room_retry(page, handlers):
     handlers["GET", ROOM] = lambda r: r.fulfill(status=503, json={})
     start(page, handlers)
@@ -100,4 +122,4 @@ def room_retry(page, handlers):
         assert page.locator(".messages").bounding_box()["height"] > 0
 
 
-run(send_text, attach_and_resize, room_retry)
+run(send_text, attach_and_resize, replace_photo, room_retry)

@@ -39,16 +39,21 @@ def send_text(page, handlers):
     start(page, handlers)
     text = field(page, "메시지")
     send = button(page, "메시지 보내기")
+    query = field(page, "대화 내용 검색")
+    query.fill("다른 단어 검색")
     text.fill("보내기")
     page.locator(".messages").focus()
     activate(page, send)
     expect(page.locator(".composer [role=alert]")).to_be_visible()
     expect(text).to_have_value("보내기")
+    expect(query).to_have_value("다른 단어 검색")
     page.locator(".composer input[type=file]").set_input_files(next((ROOT / "demo/media").glob("*.jpg")))
     activate(page, page.locator(".composer button[type=button]"))
     expect(text).to_have_value("보내기")
     activate(page, send)
     expect(page.locator(".bubble")).to_have_count(4)
+    expect(query).to_have_value("")
+    expect(page.locator(".bubble").last).to_be_in_viewport()
     assert len(sent) == 2 and sent[0] == sent[1]
     text.fill("키보드")
     text.press("Enter")
@@ -127,4 +132,26 @@ def room_retry(page, handlers):
         assert page.locator(".messages").bounding_box()["height"] > 0
 
 
-run(send_text, attach_and_resize, replace_photo, room_retry)
+def reveal_latest(page, handlers):
+    messages = [{"id": i, "chatRoomId": 5, "content": f"이전 대화 {i}"} for i in range(1, 26)]
+    handlers["GET", MESSAGES] = lambda r: r.fulfill(json=messages)
+    handlers["PUT", ROOM + "/read"] = lambda r: r.fulfill(status=204)
+    login(page, "/chats/5")
+    expect(page.locator(".statuspill")).to_have_text("실시간 연결")
+    query = field(page, "대화 내용 검색")
+    query.fill("이전 대화")
+    box = page.locator(".messages")
+    box.press("Home")
+    expect(page.locator(".bubble").first).to_be_in_viewport()
+    messages.append({"id": 26, "chatRoomId": 5, "content": "지금 도착"})
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    jump = button(page, "새 메시지 보기 ↓")
+    expect(jump).to_be_visible()
+    expect(query).to_have_value("이전 대화")
+    jump.press("Enter")
+    expect(box).to_be_focused()
+    expect(query).to_have_value("")
+    expect(page.get_by_text("지금 도착", exact=True)).to_be_in_viewport()
+
+
+run(send_text, attach_and_resize, replace_photo, room_retry, reveal_latest)

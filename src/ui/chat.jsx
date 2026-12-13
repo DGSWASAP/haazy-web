@@ -376,6 +376,16 @@ function Room({ id }) {
     scroller.current.scrollTop = scroller.current.scrollHeight;
     setUnseen(false);
   }
+  function showLatest() {
+    follow.current = true;
+    if (q) search("");
+    else toLatest();
+    scroller.current?.focus({ preventScroll: true });
+  }
+  useLayoutEffect(() => {
+    // Clearing a filter can add rows below the old end of the list.
+    if (!q && follow.current) toLatest();
+  }, [q]);
   useEffect(() => {
     const view = window.visualViewport;
     const root = document.documentElement;
@@ -483,6 +493,8 @@ function Room({ id }) {
       textRequestId.current = uuid();
       write("");
     }
+    // Clear the filter that hid this send, but keep a newer search made in flight.
+    search((current) => current === q ? "" : current);
     follow.current = true;
     reload.current();
   }
@@ -586,7 +598,7 @@ function Room({ id }) {
             })}
           </div>
         </div>
-        {unseen && <button className="latestmsg" onClick={toLatest}>새 메시지 보기 ↓</button>}
+        {unseen && <button className="latestmsg" onClick={showLatest}>새 메시지 보기 ↓</button>}
         <form
           className="composer"
           onSubmit={(e) => {

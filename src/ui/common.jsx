@@ -323,13 +323,13 @@ export function Title({ title, back, action, sub }) {
     </header>
   );
 }
-export function Section({ title, to, children }) {
+export function Section({ title, to, moreLabel, children }) {
   return (
     <section className="section">
       <header>
         <h2>{title}</h2>
         {to && (
-          <Link className="more" to={to}>
+          <Link className="more" to={to} aria-label={moreLabel}>
             전체보기 <ChevronRight size={15} />
           </Link>
         )}

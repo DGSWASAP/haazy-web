@@ -65,6 +65,11 @@ def home_controls(page, handlers):
     handlers["GET", points] = summary
     login(page, "/")
     expect(page.locator(".showcase .offer").first).to_be_visible()
+    main = page.get_by_role("main")
+    expect(main.get_by_role("link", name="심부름 전체보기", exact=True)).to_have_count(2)
+    for name, path in [("분실물·습득물", "/lost"), ("커뮤니티", "/community"), ("공지사항", "/notices")]:
+        link = main.get_by_role("link", name=name + " 전체보기", exact=True)
+        expect(link).to_have_attribute("href", path)
     poster = button(page, "포스터 크게 보기")
     for key in ["Escape", "Enter"]:
         poster.press("Enter")

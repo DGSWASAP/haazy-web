@@ -388,6 +388,7 @@ export function Home() {
               </>
             }
             to="/errands"
+            moreLabel="심부름 전체보기"
           >
             <Result state={errands}>
               {(d) =>
@@ -399,7 +400,7 @@ export function Home() {
               }
             </Result>
           </Section>
-          <Section title="모집 중인 심부름" to="/errands">
+          <Section title="모집 중인 심부름" to="/errands" moreLabel="심부름 전체보기">
             <Result state={errands}>
               {(d) => {
                 const items = available(d);
@@ -415,7 +416,7 @@ export function Home() {
               }}
             </Result>
           </Section>
-          <Section title="분실물 · 습득물" to="/lost">
+          <Section title="분실물 · 습득물" to="/lost" moreLabel="분실물·습득물 전체보기">
             <Result state={lost}>
               {(d) => {
                 const rows = d.filter(matches).slice(0, 3);
@@ -437,7 +438,7 @@ export function Home() {
               }}
             </Result>
           </Section>
-          <Section title="현재 일어나는 일들 👀" to="/community">
+          <Section title="현재 일어나는 일들 👀" to="/community" moreLabel="커뮤니티 전체보기">
             <div className="panel">
               <Result state={community}>
                 {(d) =>
@@ -471,7 +472,7 @@ export function Home() {
             {showBalance && <Balance />}
           </div>
           <PosterGallery layoutReady={communityPositionReady && !community.busy} />
-          <Section title="공지사항" to="/notices">
+          <Section title="공지사항" to="/notices" moreLabel="공지사항 전체보기">
             <div className="panel">
               <Result state={notices}>
                 {(p) =>

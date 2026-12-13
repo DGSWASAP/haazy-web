@@ -578,6 +578,7 @@ function Preview({ file }) {
 }
 function Editor({ kind, item }) {
   const { announce } = useApp();
+  const picker = useRef(null);
   const [title, setTitle] = useState(item?.title || ""),
     [content, setBody] = useState(item?.body || item?.content || ""),
     [loc, setLoc] = useState(item?.location || ""),
@@ -721,6 +722,8 @@ function Editor({ kind, item }) {
         ) : (
           <>
             <FilePick
+              inputRef={picker}
+              describedBy="post-photo-count"
               disabled={locked}
               onFiles={(files) =>
                 t.run(async () => {
@@ -734,7 +737,7 @@ function Editor({ kind, item }) {
                 })
               }
             />
-            <small className="photocount">
+            <small id="post-photo-count" className="photocount" aria-live="polite" aria-atomic="true">
               {photos.length + (old?.photos?.length || 0)} / 5장
             </small>
             <div className="previews">
@@ -746,6 +749,7 @@ function Editor({ kind, item }) {
                     onClick={() => {
                       draft.cancel();
                       setPhotos(photos.filter((_, j) => i !== j));
+                      picker.current?.focus();
                     }}
                   >
                     {i + 1}번 삭제

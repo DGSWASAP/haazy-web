@@ -82,7 +82,10 @@ def attach_and_resize(page, handlers):
     query.fill("")
     with page.expect_file_chooser() as picker:
         activate(page, page.locator(".composer input[type=file]"))
-    picker.value.set_files(next((ROOT / "demo/media").glob("*.jpg")))
+    photo = next((ROOT / "demo/media").glob("*.jpg"))
+    picker.value.set_files(photo)
+    pick = page.locator(".composer input[type=file]")
+    expect(pick).to_have_accessible_description(photo.name + " 첨부 대기")
     remove = page.locator(".composer button[type=button]")
     expect(remove).to_be_enabled()
     pending = []
@@ -93,6 +96,8 @@ def attach_and_resize(page, handlers):
     pending.pop().fulfill(status=503, json={})
     expect(remove).to_be_enabled()
     activate(page, remove)
+    expect(pick).to_be_focused()
+    expect(pick).to_have_accessible_description("")
     expect(text).to_have_value("사진 뒤에 보낼 메시지")
 
 

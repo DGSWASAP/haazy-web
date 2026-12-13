@@ -437,6 +437,7 @@ function Room({ id }) {
   const [{ q }, saveFilter] = useBoardView({ q: "" }, "messageFilter");
   const search = (q) => saveFilter({ q });
   const activeQuery = useRef(null);
+  const picker = useRef(null);
   const room = useData((s) => Chat.getChatRoom(id, undefined, s)),
     { user } = useApp(),
     [messages, set] = useState([]),
@@ -738,13 +739,21 @@ function Room({ id }) {
               type="button"
               disabled={task.busy}
               aria-label={photo.file.name + " 선택 취소"}
-              onClick={() => setPhoto(null)}
+              onClick={() => {
+                setPhoto(null);
+                picker.current?.focus();
+              }}
             >
               <span className="attachment-name">{photo.file.name}</span>
               <span aria-hidden="true">×</span>
             </button>
           )}
+          <span className="sr" id="chat-attachment" role="status">
+            {photo && photo.file.name + " 첨부 대기"}
+          </span>
           <FilePick
+            inputRef={picker}
+            describedBy="chat-attachment"
             multiple={false}
             disabled={task.busy || unavailable}
             onFiles={(files) =>

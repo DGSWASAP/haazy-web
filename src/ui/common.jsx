@@ -570,18 +570,28 @@ export async function asset(file) {
     mimeType: file.type,
   };
 }
-export function FilePick({ onFiles, multiple = true, disabled = false }) {
+export function FilePick({ onFiles, multiple = true, disabled = false, inputRef, describedBy }) {
+  const restore = useRef(null);
+  useLayoutEffect(() => {
+    // Decoding disables the input. Don't pull focus back if the user moved on.
+    if (disabled || !restore.current) return;
+    if (document.activeElement === document.body) restore.current.focus({ preventScroll: true });
+    restore.current = null;
+  });
   return (
     <label className="upload">
       <ImagePlus size={19} />
       사진 선택
       <input
+        ref={inputRef}
         type="file"
         aria-label="사진 선택"
+        aria-describedby={describedBy}
         accept="image/png,image/jpeg"
         disabled={disabled}
         multiple={multiple}
         onChange={(e) => {
+          if (e.currentTarget === document.activeElement) restore.current = e.currentTarget;
           onFiles(Array.from(e.target.files));
           e.target.value = "";
         }}

@@ -12,7 +12,12 @@ def protect_draft(page, handlers):
     path = "/api/ai/post-drafts"
     handlers["POST", path] = pending.append
     login(page, "/community/new")
-    page.locator("input[type=file]").set_input_files(PHOTO)
+    pick = page.locator("input[type=file]")
+    with page.expect_file_chooser() as chooser:
+        pick.press("Enter")
+    chooser.value.set_files(PHOTO)
+    expect(pick).to_have_accessible_description("1 / 5장")
+    expect(pick).to_be_focused()
     page.get_by_text("사진으로 AI 초안 작성", exact=True).click()
     generate = button(page, "첫 사진으로 초안 만들기")
     with page.expect_request(BASE + path + "*"):
@@ -27,7 +32,9 @@ def protect_draft(page, handlers):
     page.get_by_role("textbox", name="내용", exact=True).fill("")
     with page.expect_request(BASE + path + "*"):
         generate.click()
-    button(page, "1번 삭제").click()
+    button(page, "1번 삭제").press("Enter")
+    expect(pick).to_be_focused()
+    expect(pick).to_have_accessible_description("0 / 5장")
     pending.pop().fulfill(json={"title": "제안", "content": "초안"})
     expect(page.locator(".previews img")).to_have_count(0)
     expect(field(page, "제목")).to_have_value("")

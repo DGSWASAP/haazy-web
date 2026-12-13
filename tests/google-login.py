@@ -123,6 +123,43 @@ def login_once(browser):
     print("PASS initial official button, one click through callback, 1440/768/390/320px", flush=True)
 
 
+def unlinked_account(browser):
+    context, page = page_context(browser)
+    page.set_viewport_size({"width": 320, "height": 568})
+    responses = iter([
+        (404, "GOOGLE_ACCOUNT_NOT_REGISTERED", "가입된 이메일이 아닙니다. 먼저 회원가입을 해주세요."),
+        (404, "OTHER", "다른 오류입니다."),
+        (503, "GOOGLE_ACCOUNT_NOT_REGISTERED", "잠시 후 다시 시도해주세요."),
+    ])
+
+    def reject(route):
+        status, code, message = next(responses)
+        route.fulfill(status=status, json={"code": code, "message": message})
+
+    page.route(GOOGLE_LOGIN, reject)
+    page.route(EMAIL_LOGIN, lambda r: r.fulfill(json={"accessToken": "mock-email-session"}))
+    page.goto(BASE + "/login")
+    google_button(page).click()
+    alert = page.locator(".google-signin [role=alert]")
+    expect(alert).to_contain_text("학교 이메일로 로그인한 뒤 설정 → Google 계정 연결")
+    expect(alert).to_contain_text("회원가입")
+    expect(page.get_by_role("link", name="회원가입", exact=True)).to_have_attribute("href", "/signup")
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    for message in ["다른 오류입니다.", "잠시 후 다시 시도해주세요."]:
+        google_button(page).click()
+        expect(alert).to_have_text(message)
+    page.get_by_label("학교 이메일").fill("demo@dgsw.hs.kr")
+    page.get_by_label("비밀번호", exact=True).fill("demo-only")
+    button(page, "로그인").click()
+    expect(page.get_by_role("heading", name="홈", exact=True)).to_be_visible()
+    button(page, "메뉴 열기").click()
+    page.get_by_role("link", name="설정", exact=True).click()
+    page.get_by_role("link", name="Google 계정 연결").click()
+    expect(page.get_by_label("현재 비밀번호")).to_be_visible()
+    context.close()
+    print("PASS unlinked Google account, signup link, email login and settings", flush=True)
+
+
 def setup_retries(browser):
     context, page = page_context(browser)
     config_attempts = iter(["missing", "offline", "available", "available"])
@@ -354,6 +391,7 @@ with sync_playwright() as playwright:
     overlapping_login(browser)
     leaving_email_login(browser)
     login_once(browser)
+    unlinked_account(browser)
     setup_retries(browser)
     navigation_and_email(browser)
     frame_recovery(browser)

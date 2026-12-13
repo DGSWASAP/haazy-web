@@ -227,6 +227,16 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
   async function loginWithEmail(email, password) {
     if (await Auth.login(email, password, emailRequest.start())) next();
   }
+  async function loginWithGoogle(credential, signal) {
+    try {
+      if (await Auth.googleLogin(credential, signal)) next();
+    } catch (error) {
+      if (error.status === 404 && error.data?.code === "GOOGLE_ACCOUNT_NOT_REGISTERED") {
+        throw Error("이 Google 계정은 Haazy에 연결되어 있지 않아요. 기존 회원은 학교 이메일로 로그인한 뒤 설정 → Google 계정 연결을 선택해주세요. 처음이라면 아래에서 회원가입을 진행해주세요.");
+      }
+      throw error;
+    }
+  }
   function restartSignup(hasExpired) {
     emailRequest.cancel();
     setProof(null);
@@ -430,13 +440,7 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
                 읽기 전용 미리보기 · demo@dgsw.hs.kr / demo-only
               </small>
             )}
-            <Google
-              emailAlternative
-              key={route}
-              onCredential={async (t, s) => {
-                if (await Auth.googleLogin(t, s)) next();
-              }}
-            />
+            <Google emailAlternative key={route} onCredential={loginWithGoogle} />
             <p className="joinline">
               <Link to="/login/reset-password">비밀번호 찾기</Link> · 계정이 없나요? <Link to="/signup">회원가입</Link>
             </p>

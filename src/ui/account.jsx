@@ -788,7 +788,57 @@ const notificationLabels = {
   noticeEnabled: "공지 알림",
 };
 
-function NotificationDevice({ device, label, reload }) {
+function NotificationSwitches({ values, names, label, save }) {
+  const [edits, edit] = useState({});
+  const [result, setResult] = useState("");
+  function change(name, checked) {
+    setResult("");
+    const next = { ...edits };
+    if (checked === values[name]) delete next[name];
+    else next[name] = checked;
+    edit(next);
+  }
+  return (
+    <Form
+      label={label}
+      onSave={async () => {
+        if (!Object.keys(edits).length) {
+          setResult("변경된 설정이 없어요.");
+          return;
+        }
+        await save(edits);
+        edit({});
+        setResult("알림 설정을 저장했어요.");
+      }}
+    >
+      {names.map((name) => (
+        <label className="check" key={name}>
+          <input
+            type="checkbox"
+            name={name}
+            checked={edits[name] ?? values[name]}
+            onChange={(event) => change(name, event.target.checked)}
+          />
+          {notificationLabels[name] || "이 기기에서 받기"}
+        </label>
+      ))}
+      {result && <small role="status">{result}</small>}
+    </Form>
+  );
+}
+
+function AccountNotifications({ initial }) {
+  const [values, setValues] = useState(initial);
+  return (
+    <NotificationSwitches
+      values={values}
+      names={Object.keys(notificationLabels).filter((name) => name in values)}
+      save={async (edits) => setValues(await Settings.updateNotificationPreferences(edits))}
+    />
+  );
+}
+
+function NotificationDevice({ device, label, onUpdate, onRemove }) {
   const heading = React.useId();
   const updated = Date.parse(device.updatedAt);
   return (
@@ -800,29 +850,18 @@ function NotificationDevice({ device, label, reload }) {
         </time></small>
       )}
       {!device.registered && <p>푸시를 받으려면 앱에서 기기를 다시 등록해 주세요.</p>}
-      <Form
+      <NotificationSwitches
         label="기기 설정 저장"
-        onSave={async (d) => {
-          await Settings.updatePushDevice(
-            device.installationId,
-            Object.fromEntries(["enabled", "chatEnabled", "errandEnabled"].map((k) => [k, d[k] === "on"])),
-          );
-          reload();
-        }}
-      >
-        {["enabled", "chatEnabled", "errandEnabled"].map((k) => (
-          <label className="check" key={k}>
-            <input type="checkbox" name={k} defaultChecked={device[k]} />
-            {notificationLabels[k] || "이 기기에서 받기"}
-          </label>
-        ))}
-      </Form>
+        values={device}
+        names={["enabled", "chatEnabled", "errandEnabled"]}
+        save={async (edits) => onUpdate(await Settings.updatePushDevice(device.installationId, edits))}
+      />
       <Action
         aria-describedby={heading}
         ask={`${label} 기기 등록을 해제할까요?`}
         fn={async () => {
           await Settings.deletePushDevice(device.installationId);
-          reload();
+          onRemove();
         }}
       >
         등록 해제
@@ -838,6 +877,36 @@ function deviceLabel(device, index, items) {
   return `${platform} · ${suffix}${duplicate ? " (기기 " + (index + 1) + ")" : ""}`;
 }
 
+function NotificationDevices({ initial }) {
+  const [items, setItems] = useState(initial);
+  const [removed, setRemoved] = useState("");
+  return (
+    <>
+      <div role="status">{removed}</div>
+      {!items.length && <Empty>등록된 모바일 기기가 없어요.</Empty>}
+      {items.some((x) => !x.dispatchEnabled) && (
+        <p>서버의 푸시 발송이 꺼져 있어 지금은 기기 알림을 받을 수 없어요.</p>
+      )}
+      {items.map((device, index) => {
+        const id = device.installationId;
+        const label = deviceLabel(device, index, items);
+        return (
+          <NotificationDevice
+            key={id}
+            device={device}
+            label={label}
+            onUpdate={(next) => setItems((list) => list.map((x) => x.installationId === id ? next : x))}
+            onRemove={() => {
+              setItems((list) => list.filter((x) => x.installationId !== id));
+              setRemoved(label + " 기기 등록을 해제했어요.");
+            }}
+          />
+        );
+      })}
+    </>
+  );
+}
+
 function Preferences() {
   const s = useData((sig) =>
       Settings.getNotificationPreferences(undefined, sig),
@@ -845,52 +914,10 @@ function Preferences() {
     devices = useData((sig) => Settings.listPushDevices(undefined, sig));
   return (
     <Simple title="알림 설정" back="/settings">
-      <Result state={s}>
-        {(p) => (
-          <Form
-            onSave={async (d) => {
-              await Settings.updateNotificationPreferences(
-                Object.fromEntries(
-                  Object.keys(notificationLabels)
-                    .filter((k) => k in p)
-                    .map((k) => [k, d[k] === "on"]),
-                ),
-              );
-              s.reload();
-            }}
-          >
-            {Object.keys(notificationLabels)
-              .filter((k) => k in p)
-              .map((k) => (
-                <label className="check" key={k}>
-                  <input type="checkbox" name={k} defaultChecked={p[k]} />
-                  {notificationLabels[k]}
-                </label>
-              ))}
-          </Form>
-        )}
-      </Result>
+      <Result state={s}>{(values) => <AccountNotifications initial={values} />}</Result>
       <Section title="등록된 기기">
         <Result state={devices}>
-          {(items) =>
-            items.length ? (
-              <>
-                {items.some((x) => !x.dispatchEnabled) && (
-                  <p>서버의 푸시 발송이 꺼져 있어 지금은 기기 알림을 받을 수 없어요.</p>
-                )}
-                {items.map((x, index) => (
-                  <NotificationDevice
-                    key={x.installationId}
-                    device={x}
-                    label={deviceLabel(x, index, items)}
-                    reload={devices.reload}
-                  />
-                ))}
-              </>
-            ) : (
-              <Empty>등록된 모바일 기기가 없어요.</Empty>
-            )
-          }
+          {(items) => <NotificationDevices initial={items} />}
         </Result>
         <p>
           이 브라우저에서는 알림함으로 확인할 수 있어요. 서버의 기기 푸시는

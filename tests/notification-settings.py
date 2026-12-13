@@ -1,5 +1,5 @@
 """Account and per-device push preferences in a browser with synthetic devices."""
-from isolated_web import button, expect, login, run
+from isolated_web import button, expect, field, login, run
 
 DEVICES = "/api/push/devices"
 PREFERENCES = "/api/users/me/notification-settings"
@@ -34,4 +34,54 @@ def device_names(page, handlers):
         assert name in dialogs[-1]
 
 
-run(device_names)
+def account_preferences(page, handlers):
+    settings = dict(pushEnabled=True, chatEnabled=True, errandEnabled=True, noticeEnabled=True)
+    writes = []
+
+    def update(route):
+        writes.append(route.request.post_data_json)
+        settings.update(writes[-1])
+        route.fulfill(json=settings)
+
+    handlers["GET", PREFERENCES] = lambda r: r.fulfill(json=settings)
+    handlers["PATCH", PREFERENCES] = update
+    login(page, "/settings/notifications")
+    field(page, "채팅 알림").uncheck()
+    settings["noticeEnabled"] = False  # Another client changed only notices.
+    handlers["GET", PREFERENCES] = lambda r: r.fulfill(status=503, json={})
+    button(page, "저장").click()
+    expect(page.get_by_text("알림 설정을 저장했어요.")).to_be_visible()
+    expect(field(page, "공지 알림")).not_to_be_checked()
+    button(page, "저장").click()
+    expect(page.get_by_text("변경된 설정이 없어요.")).to_be_visible()
+    assert writes == [{"chatEnabled": False}]
+
+
+def device_drafts(page, handlers):
+    devices = [device(1), device(2)]
+    path = DEVICES + "/" + devices[0]["installationId"]
+    held = []
+    handlers["GET", DEVICES] = lambda r: r.fulfill(json=devices)
+    handlers["PATCH", path] = held.append
+    handlers["DELETE", path] = lambda r: r.fulfill(status=204)
+    page.on("dialog", lambda d: d.accept())
+    login(page, "/settings/notifications")
+    first = page.get_by_role("group", name="Android · 0001")
+    second = page.get_by_role("group", name="Android · 0002")
+    field(first, "채팅 알림").uncheck()
+    field(second, "심부름 알림").uncheck()
+    with page.expect_request(lambda r: r.method == "PATCH"):
+        button(first, "기기 설정 저장").click()
+    expect(button(second, "기기 설정 저장")).to_be_enabled()
+    route = held.pop()
+    assert route.request.post_data_json == {"chatEnabled": False}
+    route.fulfill(json={**devices[0], "chatEnabled": False, "errandEnabled": False})
+    expect(first).to_contain_text("저장했어요")
+    expect(field(first, "심부름 알림")).not_to_be_checked()
+    expect(field(second, "심부름 알림")).not_to_be_checked()
+    button(first, "등록 해제").click()
+    expect(first).to_have_count(0)
+    expect(field(second, "심부름 알림")).not_to_be_checked()
+
+
+run(device_names, account_preferences, device_drafts)

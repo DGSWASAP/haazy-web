@@ -159,4 +159,40 @@ def comments(page, handlers):
     assert calls == ["댓글", "댓글", "답글"]
 
 
-run(profile, profile_icon, long_nickname, points_storage_failure, guides, comments)
+def reply_draft(page, handlers):
+    path = "/community/posts/6/comments"
+    thread = path + "/3/replies"
+    rows = [{"id": 3, "content": "기존 댓글"}]
+    pending = []
+
+    def add_comment(route):
+        rows.append({"id": 4, "content": route.request.post_data_json["content"]})
+        route.fulfill(json=rows[-1])
+
+    handlers["GET", path] = lambda r: r.fulfill(json=rows)
+    handlers["POST", path] = add_comment
+    handlers["GET", thread] = lambda r: r.fulfill(json=[])
+    handlers["POST", thread] = pending.append
+    login(page, "/community/6")
+    button(page, "답글 보기").press("Enter")
+    reply = field(page, "답글")
+    reply.fill("작성 중인 답글")
+    button(page, "답글 닫기").press("Enter")
+    expect(reply).to_be_hidden()
+    button(page, "답글 보기").press("Enter")
+    expect(reply).to_have_value("작성 중인 답글")
+    field(page, "댓글").fill("새 댓글")
+    button(page, "댓글 등록").click()
+    expect(page.get_by_text("새 댓글", exact=True)).to_be_visible()
+    expect(reply).to_have_value("작성 중인 답글")
+    with page.expect_request(BASE + thread):
+        button(page, "답글 등록").click()
+    button(page, "답글 닫기").click()
+    button(page, "답글 보기").first.click()
+    expect(page.locator(".inset button[type=submit]")).to_be_disabled()
+    pending.pop().fulfill(status=503, json={})
+    expect(button(page, "답글 등록")).to_be_enabled()
+    expect(reply).to_have_value("작성 중인 답글")
+
+
+run(profile, profile_icon, long_nickname, points_storage_failure, guides, comments, reply_draft)

@@ -405,7 +405,7 @@ function commentText(value) {
   return content;
 }
 function Comments({ id }) {
-  const s = useData((signal) => C.listComments(id, undefined, signal));
+  const s = useData((signal) => C.listComments(id, undefined, signal), [id], { keepOnReload: true });
   return (
     <Section title="댓글">
       <div className="panel article">
@@ -434,7 +434,7 @@ function Comments({ id }) {
 }
 function Comment({ x, post, parent, after }) {
   const { user } = useApp(),
-    [expanded, set] = useState(false);
+    [expanded, setExpanded] = useState(null);
   const mine = String(x.authorId) === String(user.id);
   return (
     <div className="comment">
@@ -450,7 +450,7 @@ function Comment({ x, post, parent, after }) {
       <p>{x.content}</p>
       <div className="actions">
         {!parent && (
-          <button onClick={() => set(!expanded)}>
+          <button aria-expanded={!!expanded} onClick={() => setExpanded(!expanded)}>
             답글 {expanded ? "닫기" : "보기"}
           </button>
         )}
@@ -487,14 +487,19 @@ function Comment({ x, post, parent, after }) {
           <Link to={"/me/report?type=COMMUNITY_COMMENT&id=" + x.id}>신고</Link>
         )}
       </div>
-      {expanded && <Replies id={post} parent={x.id} />}
+      {/* Mount on first use, then keep the draft and any pending submission while collapsed. */}
+      {expanded !== null && <Replies id={post} parent={x.id} expanded={expanded} />}
     </div>
   );
 }
-function Replies({ id, parent }) {
-  const s = useData((signal) => C.listReplies(id, parent, undefined, signal));
+function Replies({ id, parent, expanded }) {
+  const s = useData(
+    (signal) => expanded ? C.listReplies(id, parent, undefined, signal) : [],
+    [id, parent, expanded],
+    { keepOnReload: true },
+  );
   return (
-    <div className="inset">
+    <div className="inset" hidden={!expanded}>
       <Result state={s}>
         {(a) =>
           a.map((x) => (

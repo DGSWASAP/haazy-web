@@ -715,7 +715,7 @@ function Room({ id }) {
                   <small>
                     {m.senderNickname || "발신자 정보 없음"}
                   </small>
-                  <div className="bubble" ref={m.id === lastId ? latest : null}>
+                  <div className="bubble" id={"message-" + m.id} ref={m.id === lastId ? latest : null}>
                     {m.photo && !m.photo.deletedAt ? (
                       <SecureImage
                         key={m.id + ":" + m.revision}
@@ -738,7 +738,11 @@ function Room({ id }) {
                         minute: "2-digit",
                       })}
                     {!own && (
-                      <Link to={"/me/report?type=CHAT_MESSAGE&id=" + m.id}>
+                      <Link
+                        to={"/me/report?type=CHAT_MESSAGE&id=" + m.id}
+                        aria-label={m.senderNickname ? m.senderNickname + "님의 메시지 신고" : "메시지 신고"}
+                        aria-describedby={"message-" + m.id}
+                      >
                         신고
                       </Link>
                     )}

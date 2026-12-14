@@ -1391,6 +1391,10 @@ dl.admin-report-identities {
   container-type: size;
   background: #fafafb;
 }
+.msgmeta a {
+  /* Keep the sender and a short message in view when tabbing to Report. */
+  scroll-margin-block: min(10em, 100cqh - 2em) 8px;
+}
 .bubble {
   border: 0;
   background: #ececef;

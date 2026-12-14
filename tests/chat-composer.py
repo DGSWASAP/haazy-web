@@ -325,6 +325,26 @@ def fit_composer(page, handlers):
         expect(message).to_be_focused()
 
 
+def report_context(page, handlers):
+    if page.viewport_size["width"] == 390:
+        page.set_viewport_size({"width": 640, "height": 360})
+    start(page, handlers)
+    message = page.locator(".msg:not(.mine)")
+    report = message.get_by_role("link", name="신고")
+    page.locator(".messages").press("Tab")
+    expect(report).to_be_focused()
+    assert message.evaluate("""el => {
+        const box = el.getBoundingClientRect(), list = el.closest(".messages").getBoundingClientRect();
+        return box.top >= list.top - 1 && box.bottom <= list.bottom + 1;
+    }""")
+    sender = message.locator("small").inner_text()
+    expect(report).to_have_accessible_name(sender + "님의 메시지 신고")
+    expect(report).to_have_accessible_description(message.locator(".bubble").inner_text())
+    report.press("Enter")
+    expect(page.get_by_role("combobox", name="대상 유형")).to_have_value("CHAT_MESSAGE")
+    expect(field(page, "대상 번호")).to_have_value(str(DEMO[MESSAGES]["json"][1]["id"]))
+
+
 def open_photo(page, handlers):
     rows = list(DEMO[MESSAGES]["json"])
     src = MESSAGES + f"/{rows[-1]['id']}/photo"
@@ -356,4 +376,4 @@ def open_photo(page, handlers):
 
 
 run(send_text, attach_and_resize, replace_photo, room_retry, reveal_latest, confirmed_send, chat_search,
-    long_room_title, fit_composer, open_photo)
+    long_room_title, fit_composer, open_photo, report_context)

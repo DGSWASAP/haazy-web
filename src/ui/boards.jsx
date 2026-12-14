@@ -586,6 +586,7 @@ function Editor({ kind, item }) {
   const { announce } = useApp();
   const picker = useRef(null);
   const deleting = useRef(null);
+  const recovery = useRef(null);
   const [title, setTitle] = useState(item?.title || ""),
     [content, setBody] = useState(item?.body || item?.content || ""),
     [loc, setLoc] = useState(item?.location || ""),
@@ -602,6 +603,7 @@ function Editor({ kind, item }) {
     locationRequest = useRequestScope(),
     submission = useRequestScope(),
     photoTask = useTask(),
+    upload = useTask(),
     idRef = useRef(null);
   const locked = !!saved || uncertain || submitting || photoTask.busy;
   useLayoutEffect(() => {
@@ -611,6 +613,13 @@ function Editor({ kind, item }) {
     if (document.activeElement === document.body)
       (button.isConnected ? button : picker.current)?.focus();
   }, [locked, old]);
+  useLayoutEffect(() => {
+    if (submitting || !(uncertain || upload.error)) return;
+    const result = recovery.current;
+    if (document.activeElement === document.body || result?.contains(document.activeElement)) {
+      result?.scrollIntoView({ block: "nearest" });
+    }
+  }, [submitting, uncertain, upload.error]);
   const editingPost = kind === "community" && !!item;
   const category = useData(
     async (s) => {
@@ -640,7 +649,7 @@ function Editor({ kind, item }) {
       } catch (e) {
         setPending(list.slice(i));
         throw Error(
-          "글은 저장되었습니다. 남은 사진만 다시 첨부해주세요. " + e.message,
+          "글은 저장됐어요. 남은 사진만 다시 첨부해 주세요. " + e.message,
         );
       }
     }
@@ -705,7 +714,8 @@ function Editor({ kind, item }) {
     }
     idRef.current = id;
     setSaved(id);
-    if (kind !== "community" && photos.length) await attach(id, photos, view);
+    // Initial and retried uploads share one status, separate from the saved post.
+    if (kind !== "community" && photos.length) await upload.run(() => attach(id, photos, view));
     else if (!view.aborted) go("/" + kind + "/" + id);
   };
   return (
@@ -954,15 +964,25 @@ function Editor({ kind, item }) {
             </Form>
           )}
         </Result>
-        {saved && pending.length > 0 && (
-          <Action fn={() => attach(saved, pending, submission.start())}>
-            남은 사진 {pending.length}장 다시 첨부
-          </Action>
-        )}
         {(uncertain || saved) && (
-          <Link to={saved ? "/" + kind + "/" + saved : "/" + kind}>
-            저장 결과 확인
-          </Link>
+          <div ref={recovery}>
+            <Feedback task={upload} />
+            {upload.busy && <p role="status">글을 저장했어요. 사진을 첨부하고 있어요.</p>}
+            <div className="actions">
+              {saved && pending.length > 0 && (
+                <button
+                  type="button"
+                  disabled={upload.busy}
+                  onClick={() => upload.run(() => attach(saved, pending, submission.start()))}
+                >
+                  남은 사진 {pending.length}장 다시 첨부
+                </button>
+              )}
+              <Link className="button" to={saved ? "/" + kind + "/" + saved : "/" + kind}>
+                저장 결과 확인
+              </Link>
+            </div>
+          </div>
         )}
       </div>
     </>

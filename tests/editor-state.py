@@ -91,6 +91,35 @@ def selection_limit(page, handlers):
     expect(warning).to_have_count(0)
 
 
+def visible_recovery(page):
+    alert = page.locator("main [role=alert]")
+    expect(alert).to_have_count(1)
+    result = page.get_by_role("link", name="저장 결과 확인")
+    expect(result).to_be_visible()
+    dock = page.locator(".dock")
+    end = dock.bounding_box()["y"] if dock.is_visible() else page.viewport_size["height"]
+    for item in (alert, result):
+        box = item.bounding_box()
+        assert 0 <= box["y"] and box["y"] + box["height"] <= end
+    return result
+
+
+def uncertain_post(page, handlers):
+    posts = []
+    handlers["POST", "/community/posts"] = posts.append
+    login(page, "/community/new")
+    field(page, "제목").fill("동아리 독서 모임")
+    page.get_by_role("textbox", name="내용", exact=True).fill("도서관에서 만나요.")
+    with page.expect_request(BASE + "/community/posts"):
+        button(page, "게시글 등록").click()
+    posts.pop().fulfill(status=503, json={})
+    expect(page.get_by_role("alert")).to_contain_text("이미 등록됐을 수")
+    expect(button(page, "게시글 등록")).to_be_disabled()
+    visible_recovery(page).press("Enter")
+    expect(page).to_have_url(BASE + "/community")
+    assert not posts
+
+
 def attachments(page, handlers):
     pending, uploads = [], []
     handlers["POST", LOST] = pending.append
@@ -115,9 +144,56 @@ def attachments(page, handlers):
     expect(button(page, "1번 삭제")).to_be_disabled()
     assert not uploads
     pending.pop().fulfill(json=DEMO[LOST + "/3"]["json"])
-    expect(button(page, "남은 사진 1장 다시 첨부")).to_be_enabled()
+    retry = button(page, "남은 사진 1장 다시 첨부")
+    expect(retry).to_be_enabled()
+    visible_recovery(page)
     assert len(uploads) == 1
     expect(button(page, "게시글 등록")).to_be_disabled()
+    with page.expect_request(BASE + LOST + "/3/photos"):
+        retry.press("Enter")
+    expect(retry).to_be_enabled()
+    assert len(uploads) == 2 and not pending
+    visible_recovery(page).press("Enter")
+    expect(page).to_have_url(BASE + "/lost/3")
+
+
+def retry_remaining_photo(page, handlers):
+    path = "/api/errands"
+    photos = path + "/5/photos"
+    posts, uploads, waiting = [], [], []
+    handlers["POST", path] = posts.append
+
+    def receive(route):
+        uploads.append(b'filename="second.jpg"' in route.request.post_data_buffer)
+        if len(uploads) == 1:
+            return route.fulfill(json={"id": 1, "url": photos + "/1"})
+        waiting.append(route)
+
+    handlers["POST", photos] = receive
+    login(page, "/write")
+    page.get_by_role("link", name="심부름 요청").click()
+    field(page, "제목").fill("학급 행사 준비")
+    page.get_by_role("textbox", name="내용", exact=True).fill("포스터를 전해 주세요.")
+    field(page, "보상 포인트").fill("300")
+    page.locator("input[type=file]").set_input_files([
+        {"name": name, "mimeType": "image/jpeg", "buffer": PHOTO.read_bytes()}
+        for name in ("first.jpg", "second.jpg")
+    ])
+    with page.expect_request(BASE + path):
+        button(page, "게시글 등록").click()
+    with page.expect_request(lambda r: r.url == BASE + photos and b'second.jpg' in r.post_data_buffer):
+        posts.pop().fulfill(json=5)
+    expect(page.get_by_text("글을 저장했어요. 사진을 첨부하고 있어요.")).to_be_visible()
+    expect(page.locator(".posteditor [role=alert]")).to_have_count(0)
+    waiting.pop().fulfill(status=503, json={})
+    retry = button(page, "남은 사진 1장 다시 첨부")
+    with page.expect_request(BASE + photos):
+        retry.press("Enter")
+    expect(retry).to_be_disabled()
+    waiting.pop().fulfill(json={"id": 2, "url": photos + "/2"})
+    expect(page).to_have_url(BASE + "/errands/5")
+    expect(page.locator("article")).to_be_visible()
+    assert not posts and uploads == [False, True, True]
 
 
 def replace_after_delete(page, handlers):
@@ -183,4 +259,5 @@ def existing_time(page, handlers):
         expect(page).to_have_url(BASE + "/lost/3")
 
 
-run(protect_draft, retry_draft, selection_limit, attachments, replace_after_delete, existing_time)
+run(protect_draft, retry_draft, selection_limit, attachments, uncertain_post,
+    retry_remaining_photo, replace_after_delete, existing_time)

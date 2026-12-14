@@ -11,6 +11,7 @@ import { Chat, Media } from "../data";
 import { watchChatRooms } from "../services/api/chat/chatRealtime";
 import { chatPageSize, takeChatPage } from "../services/initialChatPage";
 import { memberLabel, roomInitial } from "../services/chatLabels";
+import { isTemporaryReadError } from "../services/listCache";
 import { readSharedPost } from "../routes/sharedPost";
 import { ROUTES } from "../routes/routes";
 import {
@@ -372,6 +373,7 @@ function Members({ id }) {
 function Invite({ id, members, leaving, sending, setSending }) {
   const [sent, setSent] = useState("");
   const [confirmed, setConfirmed] = useState([]);
+  const [failures, setFailures] = useState([]);
   const pending = useData(async (signal) => {
     try {
       return await Chat.listPendingChatInvites(id, undefined, signal);
@@ -380,6 +382,10 @@ function Invite({ id, members, leaving, sending, setSending }) {
       throw error;
     }
   });
+  useEffect(() => {
+    if (!pending.data?.length) return;
+    setFailures((items) => items.filter((item) => !pending.data.some((m) => m.id === item.id)));
+  }, [pending.data]);
   return (
     <Section title="멤버 초대">
       <Candidates
@@ -393,17 +399,27 @@ function Invite({ id, members, leaving, sending, setSending }) {
         }}
         pick={async (m, label) => {
           setSending((ids) => [...ids, m.id]);
+          setFailures((items) => items.filter((item) => item.id !== m.id));
+          setSent("");
           try {
             await Chat.inviteChatParticipant(id, m.id);
             setConfirmed((ids) => [...ids, m.id]);
             setSent(label + "님에게 초대를 보냈어요.");
             pending.reload();
+          } catch (error) {
+            // Search results may have unmounted while the invite was in flight.
+            const issue = { id: m.id, error: label + "님 초대 · " + (error.message || "다시 시도해주세요.") };
+            setFailures((items) => [...items, issue]);
+            const uncertain = error.status == null || error.status < 400 ||
+              error.status === 409 || isTemporaryReadError(error);
+            if (uncertain && pending.data !== null) pending.reload();
           } finally {
             setSending((ids) => ids.filter((value) => value !== m.id));
           }
         }}
       />
       {sent && <p role="status">{sent}</p>}
+      {!pending.busy && failures.map((item) => <Feedback key={item.id} task={item} />)}
       <Result state={pending}>
         {(list) =>
           list === null ? (

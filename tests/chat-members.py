@@ -75,4 +75,43 @@ def pending_unavailable(page, handlers):
     expect(actions.last).to_be_enabled()
 
 
-run(inviting, leaving, pending_unavailable)
+def lost_receipt(page, handlers):
+    waiting, sent = [], []
+    handlers["GET", INVITES] = lambda r: r.fulfill(json=waiting)
+    handlers["POST", INVITES] = sent.append
+    actions, _ = members(page, handlers)
+    with page.expect_request(lambda r: r.method == "POST" and r.url == BASE + INVITES):
+        actions.first.click()
+    waiting.append(PEOPLE[0])
+    sent.pop().fulfill(status=503, json={})
+    expect(page.locator("#candidate-71")).to_contain_text("초대 대기")
+    expect(actions.first).to_be_disabled()
+    expect(actions.last).to_be_enabled()
+    expect(page.locator("main [role=alert]")).to_have_count(0)
+
+
+def changed_search(page, handlers):
+    sent = []
+    handlers["GET", INVITES] = lambda r: r.fulfill(json=[])
+    handlers["POST", INVITES] = sent.append
+    actions, _ = members(page, handlers)
+    with page.expect_request(lambda r: r.method == "POST" and r.url == BASE + INVITES):
+        actions.first.click()
+    field(page, "회원 이름").fill("다른 검색")
+    expect(actions).to_have_count(0)
+    sent.pop().fulfill(status=400, json={"message": "초대를 처리하지 못했어요."})
+    alert = page.locator("main [role=alert]")
+    expect(alert).to_contain_text("합성 가")
+    expect(alert).to_contain_text("초대를 처리하지 못했어요.")
+    field(page, "회원 이름").fill("합성")
+    button(page, "회원 검색").press("Enter")
+    with page.expect_request(lambda r: r.method == "POST" and r.url == BASE + INVITES):
+        actions.first.click()
+    expect(alert).to_have_count(0)
+    handlers["GET", INVITES] = lambda r: r.fulfill(json=[PEOPLE[0]])
+    sent.pop().fulfill(json={"id": 10, "roomId": 5, "status": "PENDING"})
+    expect(page.locator("#candidate-71")).to_contain_text("초대 대기")
+    expect(alert).to_have_count(0)
+
+
+run(inviting, leaving, pending_unavailable, lost_receipt, changed_search)

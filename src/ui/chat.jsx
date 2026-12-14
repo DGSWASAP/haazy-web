@@ -79,12 +79,19 @@ function roomPreview(text) {
 
 function Rooms({ active, view: { page, q }, update }) {
   const state = useData(
-    (s) =>
-      (!active && page === 0 ? takeChatPage(s) : undefined) ??
-      Chat.fetchConversationPage({ page, size: chatPageSize, signal: s }),
+    loadRooms,
     [page],
     { keepOnReload: true },
   );
+  const reading = useRef(null);
+  function loadRooms(signal) {
+    const request = (!active && page === 0 ? takeChatPage(signal) : undefined) ??
+      Chat.fetchConversationPage({ page, size: chatPageSize, signal });
+    reading.current = request;
+    return request.finally(() => {
+      if (reading.current === request) reading.current = null;
+    });
+  }
   const [list, turn] = useBoardPaging(page, state.data?.page !== page, update);
   // A membership change can remove this page between polls. A search that
   // merely hides the rows on a valid page must leave the page alone.
@@ -101,12 +108,23 @@ function Rooms({ active, view: { page, q }, update }) {
   const rooms = state.data?.content.filter((x) => x.name.toLowerCase().includes(term)) ?? [];
   const reload = useRef(state.reload);
   reload.current = state.reload;
-  const ids = state.data?.content?.map((r) => r.id).sort().join(",") || "";
+  const ids = state.data?.page === page ? state.data.content.map((r) => r.id).sort().join(",") : "";
   useEffect(() => {
-    let timer;
+    let timer, closed = false;
     const tick = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => reload.current(), 250);
+      // Do not restart a slow request for every event. Collect updates into
+      // one follow-up, even when messages arrive faster than the request.
+      if (timer !== undefined) return;
+      timer = setTimeout(async () => {
+        try {
+          await reading.current;
+          if (!closed) reload.current();
+        } catch {
+          // useData reports this failure. Leave recovery to retry or polling.
+        } finally {
+          timer = undefined;
+        }
+      }, 250);
     };
     const live = ids && watchChatRooms({
       onUpdate: tick,
@@ -118,6 +136,7 @@ function Rooms({ active, view: { page, q }, update }) {
       if (!document.hidden) tick();
     }, 10000);
     return () => {
+      closed = true;
       if (live) live.close();
       clearTimeout(timer);
       clearInterval(poll);

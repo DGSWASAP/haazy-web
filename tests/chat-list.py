@@ -1,4 +1,5 @@
 """Keep room lists usable while membership and network latency change."""
+import json
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect
@@ -47,4 +48,56 @@ def last_room_left(page, handlers):
     assert pages == [0, 1, 1, 0]
 
 
-run(last_room_left)
+def updates_while_loading(page, handlers):
+    page.clock.install()
+    topic = "/topic/chat.5"
+    sockets, pending = [], []
+
+    def opening(socket):
+        def receive(frame):
+            if frame.startswith(("CONNECT", "STOMP")):
+                socket.send("CONNECTED\nversion:1.2\nheart-beat:0,0\n\n\0")
+            elif frame.startswith("SUBSCRIBE"):
+                values = dict(line.split(":", 1) for line in frame.split("\n") if ":" in line)
+                if values["destination"] == topic:
+                    sockets.append((socket, values["id"]))
+        socket.on_message(receive)
+
+    def notify(number):
+        socket, subscription = sockets[0]
+        socket.send(f"MESSAGE\ndestination:{topic}\nsubscription:{subscription}\nmessage-id:{number}\n\n"
+                    + json.dumps({"id": number, "chatRoomId": 5, "content": "합성 메시지"}) + "\0")
+
+    def listing(name):
+        return {**LIST, "totalElements": 1, "content": [{**LIST["content"][0], "id": 5, "name": name}]}
+
+    page.route_web_socket("**/*", opening)
+    handlers["GET", ROOMS] = lambda route: route.fulfill(json=listing("처음"))
+    login(page, "/chats")
+    row = page.locator(".roomrow strong")
+    expect(row).to_have_text("처음")
+    for _ in range(60):
+        if sockets:
+            break
+        page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => resolve()))")
+    assert sockets
+    # The interval and realtime updates can fire together on a slow connection.
+    handlers["GET", ROOMS] = pending.append
+    with page.expect_request(BASE + ROOMS + "*"):
+        poll(page)
+    for i in range(8, 12):
+        notify(i)
+        page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => resolve()))")
+        page.clock.fast_forward(320)
+    with page.expect_request(BASE + ROOMS + "*", timeout=3000):
+        pending[0].fulfill(json=listing("받은 응답"))
+        expect(row).to_have_text("받은 응답")
+        page.clock.fast_forward(300)
+    assert len(pending) == 2
+    pending[1].fulfill(json=listing("최신 목록"))
+    expect(row).to_have_text("최신 목록")
+    page.clock.fast_forward(300)
+    assert len(pending) == 2
+
+
+run(last_room_left, updates_while_loading)

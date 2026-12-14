@@ -1417,9 +1417,6 @@ dl.admin-report-identities {
 .pickroom h2 {
   font-size: 18px;
 }
-.roomdetail .messages {
-  height: clamp(280px, 53vh, 720px);
-}
 .toast {
   background: #25262c;
 }
@@ -1465,9 +1462,6 @@ dl.admin-report-identities {
   }
   .composer .upload {
     min-height: 36px;
-  }
-  .messages {
-    height: clamp(185px, 49dvh, 630px);
   }
   .roomlist {
     background: transparent;
@@ -1595,16 +1589,45 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
 @media (max-width: 700px) {
   .topbar .crumb > svg, .topbar .crumb strong { display: none; }
   .topbar .crumb { flex: 1; }
-  .workspace:has(main[data-page="chats"] .composer) {
-    height: var(--chat-view,100dvh);
-    display: flex;
-    flex-direction: column;
-  }
-  .workspace:has(.composer) > .topbar { flex-shrink: 0; }
+}
+/* Reserve the header, controls and dock first. Only the conversation scrolls
+   when a keyboard shortens the viewport. The page can still scroll if the
+   available space falls below the minimum needed for notices and controls. */
+.workspace:has(main[data-page="chats"] .composer) {
+  height: var(--chat-view, 100dvh);
+  display: flex;
+  flex-direction: column;
+}
+.workspace:has(.composer) > .topbar { flex-shrink: 0; }
+.workspace main[data-page="chats"]:has(.composer) {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+.chatdesk:has(.composer) {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: 100%;
+}
+.roomdetail {
+  height: 100%;
+  max-height: 940px;
+  display: flex;
+  flex-direction: column;
+}
+.chatbox { flex: 1 0 auto; display: flex; flex-direction: column; }
+.chatbox .tools, .chatbox .composer, .chatnotice { flex: none; }
+.chatbox .messages { flex: 1 0 80px; height: 80px; min-height: 0; }
+@media (max-width: 900px) {
   .workspace main[data-page="chats"]:has(.composer) {
-    width: 100%; flex: 1 0 auto; display: flex; flex-direction: column;
-    padding-block: 6px calc(70px + env(safe-area-inset-bottom));
+    padding-bottom: calc(70px + env(safe-area-inset-bottom));
   }
+}
+@media (width < 1000px) {
+  .workspace main[data-page="chats"]:has(.composer) { flex: 1 0 auto; padding-top: 6px; }
   .workspace main[data-page="chats"]:has(.composer) .pagehead { flex: none; margin-bottom: 8px; }
   .chatmobile .pagehead h1 {
     font-size: clamp(19px,5.4vw,25px);
@@ -1612,19 +1635,17 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* Keep the controls in flow. On a short keyboard viewport the page can scroll
-     instead of clipping the attachment, send button or error below the panel. */
-  .workspace main[data-page="chats"]:has(.composer) .chatbox { flex: 1 0 auto; display: flex; flex-direction: column; }
-  .chatbox .tools, .chatbox .composer, .chatnotice { flex: none; }
-  .chatbox .messages { flex: 1 0 80px; height: 80px; min-height: 0; }
-  :root[data-compact-chat] .workspace main[data-page="chats"]:has(.composer) {
-    padding-bottom: max(6px,env(safe-area-inset-bottom));
-  }
-  :root[data-compact-chat] .dock { display: none; }
-  :root[data-compact-chat] .chatmobile .pagehead > div { display: flex; align-items: center; gap: 6px; }
-  :root[data-compact-chat] .chatmobile .back { flex: none; margin: 0; min-height: 38px; font-size: 0; gap: 0; }
-  :root[data-compact-chat] .chatmobile .pagehead .button { padding-inline: 8px; font-size: 14px; gap: 5px; }
-  :root[data-compact-chat] .chatbox .tools, :root[data-compact-chat] .composer { padding: 5px 8px; }
+}
+:root[data-compact-chat] .workspace main[data-page="chats"]:has(.composer) {
+  padding-top: 6px;
+  padding-bottom: max(6px,env(safe-area-inset-bottom));
+}
+:root[data-compact-chat] .dock { display: none; }
+:root[data-compact-chat] .chatmobile .pagehead > div { display: flex; align-items: center; gap: 6px; }
+:root[data-compact-chat] .chatmobile .back { flex: none; margin: 0; min-height: 38px; font-size: 0; gap: 0; }
+:root[data-compact-chat] .chatmobile .pagehead .button { padding-inline: 8px; font-size: 14px; gap: 5px; }
+:root[data-compact-chat] .chatbox .tools, :root[data-compact-chat] .composer { padding: 5px 8px; }
+@media (max-width: 700px) {
   :root[data-compact-chat] .composer > input:disabled { display: none; }
   :root[data-compact-chat] .composer > button[type="button"] { flex: 1; min-width: 0; }
 }

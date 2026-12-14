@@ -299,5 +299,29 @@ def long_room_title(page, handlers):
     assert full.evaluate("el => el.scrollHeight <= el.clientHeight + 2 && el.scrollWidth <= el.clientWidth")
 
 
+def fit_composer(page, handlers):
+    start(page, handlers)
+    message = field(page, "메시지")
+    expect(page.locator(".statuspill")).to_have_text("실시간 연결")
+    message.fill("이번 주 독서모임")
+    # Exercise both single-column layouts and the first two-column width.
+    for width, height in [(768, 680), (768, 390), (901, 690), (901, 390), (1000, 680), (1000, 390), (1000, 690)]:
+        page.set_viewport_size({"width": width, "height": height})
+        dock = page.locator(".dock")
+        if height == 390:
+            expect(page.locator("html")).to_have_attribute("data-compact-chat", "")
+            expect(dock).to_be_hidden()
+        else:
+            expect(page.locator("html")).not_to_have_attribute("data-compact-chat", "")
+            if width <= 900:
+                expect(dock).to_be_visible()
+        end = dock.bounding_box()["y"] if dock.is_visible() else height
+        composer = page.locator(".composer").bounding_box()
+        assert composer["y"] + composer["height"] <= end, (width, height, composer, end)
+        assert page.locator(".messages").bounding_box()["height"] >= 80
+        expect(message).to_have_value("이번 주 독서모임")
+        expect(message).to_be_focused()
+
+
 run(send_text, attach_and_resize, replace_photo, room_retry, reveal_latest, confirmed_send, chat_search,
-    long_room_title)
+    long_room_title, fit_composer)

@@ -773,7 +773,6 @@ fieldset {
   margin: 0;
 }
 .messages {
-  height: clamp(270px, 55vh, 680px);
   overflow: auto;
   background: #f4f8f2;
   padding: 18px;

@@ -478,8 +478,15 @@ function Comments({ id }) {
 }
 function Comment({ x, post, parent, after }) {
   const { user } = useApp(),
+    change = useTask(),
     [expanded, setExpanded] = useState(null);
   const mine = String(x.authorId) === String(user.id);
+  function update(write) {
+    return change.run(async () => {
+      await write();
+      after();
+    });
+  }
   return (
     <div className="comment">
       <strong>
@@ -502,10 +509,8 @@ function Comment({ x, post, parent, after }) {
           <>
             <Extras title="내용 수정">
               <Form
-                onSave={async (d) => {
-                  await C.updateComment(post, x.id, commentText(d.content));
-                  after();
-                }}
+                disabled={change.busy}
+                onSave={(d) => update(() => C.updateComment(post, x.id, commentText(d.content)))}
               >
                 <Field
                   name="content"
@@ -516,16 +521,15 @@ function Comment({ x, post, parent, after }) {
               </Form>
             </Extras>
             <Action
+              disabled={change.busy}
               ask="댓글을 삭제할까요?"
-              fn={async () => {
-                await (parent
-                  ? C.deleteReply(post, parent, x.id)
-                  : C.deleteComment(post, x.id));
-                after();
-              }}
+              fn={() => update(() => parent
+                ? C.deleteReply(post, parent, x.id)
+                : C.deleteComment(post, x.id))}
             >
               삭제
             </Action>
+            <Feedback task={change} />
           </>
         ) : (
           <Link to={"/me/report?type=COMMUNITY_COMMENT&id=" + x.id}>신고</Link>
@@ -538,9 +542,9 @@ function Comment({ x, post, parent, after }) {
 }
 function Replies({ id, parent, expanded }) {
   const s = useData(
-    (signal) => expanded ? C.listReplies(id, parent, undefined, signal) : [],
-    [id, parent, expanded],
-    { keepOnReload: true },
+    (signal) => C.listReplies(id, parent, undefined, signal),
+    [id, parent],
+    { keepOnReload: true, enabled: expanded },
   );
   return (
     <div className="inset" hidden={!expanded}>

@@ -92,11 +92,12 @@ export function Link({ to, children, onNavigate, returnToList, ...other }) {
     </a>
   );
 }
-export function useData(load, deps = [], { keepOnReload = false, keepOnError = keepOnReload } = {}) {
+export function useData(load, deps = [], { keepOnReload = false, keepOnError = keepOnReload, enabled = true } = {}) {
   const [attempt, retry] = useState(0),
     [state, set] = useState({ busy: true }),
     previous = useRef(null);
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     const c = new AbortController();
     const saved = previous.current;
@@ -130,7 +131,7 @@ export function useData(load, deps = [], { keepOnReload = false, keepOnError = k
       active = false;
       c.abort();
     };
-  }, [...deps, attempt, keepOnReload, keepOnError]);
+  }, [...deps, attempt, keepOnReload, keepOnError, enabled]);
   const reload = () => retry((x) => x + 1);
   function refreshWith(data) {
     // A confirmed write is a newer snapshot than the last successful read.

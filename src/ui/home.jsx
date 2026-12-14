@@ -135,7 +135,7 @@ export function ErrandCard({ item, compact = false, board = false }) {
         <h3>{item.title}</h3>
         <span className="offerloc">
           <MapPin size={13} />
-          {item.location || "교내"}
+          <span>{item.location || "교내"}</span>
         </span>
       </div>
       <b className="amount">

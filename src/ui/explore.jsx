@@ -35,7 +35,7 @@ export function FoundCard({ item }) {
         <h3>{item.title}</h3>
         <span className="offerloc">
           <MapPin size={13} />
-          {item.location}
+          <span>{item.location}</span>
         </span>
         <small>{getLostStatusLabel(item)}</small>
       </div>

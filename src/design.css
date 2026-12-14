@@ -285,6 +285,16 @@ a.primary:hover {
   background: #fffc;
   box-shadow: 0 1px 4px #1112;
 }
+.offer h3,
+.offerloc > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.offerloc > span {
+  -webkit-line-clamp: 2;
+}
 .offer h3 {
   line-height: 1.45;
   font-size: 15px;

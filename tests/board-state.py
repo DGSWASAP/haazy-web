@@ -175,6 +175,34 @@ def photo_space(page, handlers):
     assert no_photo.bounding_box()["height"] < image.bounding_box()["height"]
 
 
+def long_cards(page, handlers):
+    title = "체육대회 준비물 미술실로 옮기기 " * 5 + "마지막 조"
+    location = "신관 도서관 2층 북쪽 계단 앞 사물함 " * 10 + "오른쪽"
+    errand = {**ERRAND, "title": title, "content": f"\u2063장소: {location}\n\n준비 물품"}
+    found = {**ITEM, "title": title, "location": location}
+    handlers["GET", ERRANDS] = lambda r: r.fulfill(json={"content": [errand], "number": 0, "totalPages": 1})
+    handlers["GET", LOST] = lambda r: r.fulfill(json=[found])
+    handlers["GET", f"{LOST}/{found['id']}"] = lambda r: r.fulfill(json=found)
+    login(page, "/login")
+    for selector in (".showcase .offer", ".offerlist .offer", ".boardtiles .foundcard"):
+        if selector.startswith(".boardtiles"):
+            page.goto(BASE + "/lost")
+        card = page.locator(selector)
+        expect(card.get_by_role("heading", name=title, exact=True)).to_be_visible()
+        assert card.locator("h3").evaluate(
+            "el => el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) * 3 + 1"
+        )
+        if card.locator(".offerloc").is_visible():
+            expect(card).to_have_accessible_name(re.compile("사물함 오른쪽"))
+            assert card.locator(".offerloc").evaluate(
+                "el => el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) * 2 + 1"
+            )
+    card.press("Enter")
+    expect(page.locator("main h1")).to_have_text(title)
+    expect(page.locator("article")).to_contain_text(location)
+    assert page.locator("main h1").evaluate("el => getComputedStyle(el).overflowY === 'visible'")
+
+
 def explore_progress(page, handlers):
     pending = {ERRANDS: [], LOST: []}
     for path in pending:
@@ -262,4 +290,4 @@ def lost_actions(page, handlers):
     expect(remove).to_have_count(0)
 
 
-run(pages, local_filters, photo_keyboard, photo_space, explore_progress, partial_failure, repeated_lost_page, lost_actions)
+run(pages, local_filters, photo_keyboard, photo_space, long_cards, explore_progress, partial_failure, repeated_lost_page, lost_actions)

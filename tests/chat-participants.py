@@ -86,6 +86,17 @@ def selected_candidate(page, handlers):
     expect(page.locator("#candidate-1")).not_to_contain_text("선택됨")
 
 
+def visible_error(page, action):
+    alert = page.locator("main [role=alert]")
+    expect(alert).to_be_visible()
+    bounds = alert.bounding_box()
+    dock = page.locator(".dock")
+    limit = dock.bounding_box()["y"] if dock.is_visible() else page.viewport_size["height"]
+    assert 0 <= bounds["y"] and bounds["y"] + bounds["height"] <= limit
+    expect(action).to_be_in_viewport()
+    expect(action).to_be_enabled()
+
+
 def direct(page, handlers):
     search(page, handlers)
     pending = []
@@ -94,6 +105,17 @@ def direct(page, handlers):
     expect(button(page, "선택")).to_have_count(0)
     field(page, "회원 이름").fill("동명")
     button(page, "회원 검색").click()
+    choice = button(page, "선택").nth(1)
+    with page.expect_request(BASE + ROOMS + "/direct"):
+        choice.click()
+    pending.pop().fulfill(status=503, json={})
+    visible_error(page, choice)
+    expect(page.locator(".candidate").nth(1).get_by_role("alert")).to_be_visible()
+    field(page, "회원 이름").fill("합성")
+    expect(page.locator("main [role=alert]")).to_have_count(0)
+    button(page, "회원 검색").click()
+    expect(page.locator(".candidate").first).to_be_visible()
+    expect(page.locator("main [role=alert]")).to_have_count(0)
     with page.expect_request(BASE + ROOMS + "/direct") as request:
         button(page, "선택").nth(1).click()
     assert request.value.post_data_json == {"recipientId": 2}
@@ -113,7 +135,7 @@ def invitation(page, handlers):
     send = button(page, "초대 보내기").first
     send.click()
     error = page.locator(".candidate [role=alert]")
-    expect(error).to_be_visible()
+    visible_error(page, send)
     rect = send.bounding_box()
     assert error.bounding_box()["y"] >= rect["y"] + rect["height"]
     handlers["POST", path] = lambda r: r.fulfill(json={"roomId": 5, "id": 10, "status": "PENDING"})

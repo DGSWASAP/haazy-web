@@ -291,14 +291,20 @@ export function Form({
     </form>
   );
 }
-export function Feedback({ task }) {
+function revealFeedback(node) {
+  if (!node) return;
+  if (document.activeElement === document.body || node.parentElement.contains(document.activeElement)) {
+    node.scrollIntoView({ block: "nearest" });
+  }
+}
+export function Feedback({ task, reveal = false }) {
   return task.error ? (
-    <p role="alert" className="error">
+    <p role="alert" className="error" ref={reveal ? revealFeedback : undefined}>
       {task.error}
     </p>
   ) : null;
 }
-export function Action({ children, fn, ask, kind = "", disabled = false, pendingText, ...attrs }) {
+export function Action({ children, fn, ask, kind = "", disabled = false, pendingText, revealError, ...attrs }) {
   const t = useTask();
   return (
     <span className="action">
@@ -314,7 +320,7 @@ export function Action({ children, fn, ask, kind = "", disabled = false, pending
         {children}
       </button>
       {pendingText && t.busy && <small role="status">{pendingText}</small>}
-      <Feedback task={t} />
+      <Feedback task={t} reveal={revealError} />
     </span>
   );
 }

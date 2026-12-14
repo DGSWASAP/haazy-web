@@ -182,9 +182,10 @@ function Rooms({ wide, active, view: { page, q }, update }) {
     </>
   );
 }
-function Candidates({ pick, disabledFor, statusFor, action = "선택" }) {
+function Candidates({ pick, disabledFor, statusFor, action = "선택", directTask }) {
   const [q, set] = useState(""),
     [term, find] = useState(""),
+    [recipient, select] = useState(null),
     state = useData(
       (s) => (term ? Chat.searchChatCandidates(term, undefined, s) : []),
       [term],
@@ -200,7 +201,10 @@ function Candidates({ pick, disabledFor, statusFor, action = "선택" }) {
       >
         <SearchBox label="회원 이름" value={q} onChange={(value) => {
           set(value);
-          if (value.trim() !== term) find("");
+          if (value.trim() !== term) {
+            find("");
+            select(null);
+          }
         }} />
         <button disabled={!q.trim()}>회원 검색</button>
       </form>
@@ -216,12 +220,17 @@ function Candidates({ pick, disabledFor, statusFor, action = "선택" }) {
                     {status && <small> · {status}</small>}
                   </b>
                   <Action
+                    revealError
                     aria-describedby={"candidate-" + m.id}
                     disabled={!!status || disabledFor?.(m)}
-                    fn={() => pick(m, memberLabel(m, list))}
+                    fn={() => {
+                      if (directTask) select(m.id);
+                      return pick(m, memberLabel(m, list));
+                    }}
                   >
                     {action}
                   </Action>
+                  {directTask && recipient === m.id && <Feedback task={directTask} reveal />}
                 </div>
               );
             })
@@ -263,6 +272,7 @@ function NewRoom() {
           ))}
         </div>
         <Candidates
+          directTask={group ? null : creation}
           disabledFor={() => group && full}
           statusFor={(m) => group && members.some((x) => x.id === m.id) ? "선택됨" : ""}
           pick={(m, label) => {
@@ -307,7 +317,7 @@ function NewRoom() {
             <Field name="name" label="채팅방 이름" maxLength={100} />
           </Form>
         </div>
-        <Feedback task={creation} />
+        {group && <Feedback task={creation} reveal />}
       </fieldset>
     </>
   );

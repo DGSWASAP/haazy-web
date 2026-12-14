@@ -48,6 +48,40 @@ def large_ids(page, handlers):
     expect(button(page, "도움 신청")).to_have_count(0)
 
 
+def lost_ids(page, handlers):
+    path = f"/lost/items/{BIG}"
+    item = {**DEMO["/lost/items/3"]["json"], "id": BIG, "title": "큰 번호 분실물"}
+
+    def save(route):
+        item.update(route.request.post_data_json)
+        route.fulfill(json=item)
+
+    def complete(route):
+        item["status"] = "COMPLETED"
+        route.fulfill(json=item)
+
+    handlers["GET", "/lost/items"] = lambda r: r.fulfill(json=[item])
+    handlers["GET", path] = lambda r: r.fulfill(json=item)
+    handlers["PATCH", path] = save
+    handlers["PATCH", path + "/complete"] = complete
+    login(page, "/lost")
+    link = page.locator(".foundcard")
+    expect(link).to_have_attribute("href", f"/lost/{BIG}")
+    link.click()
+    page.get_by_role("link", name="수정", exact=True).click()
+    page.get_by_label("제목", exact=True).fill("바꾼 분실물 제목")
+    with page.expect_request(lambda r: r.method == "PATCH" and r.url == BASE + path):
+        button(page, "수정 저장").click()
+    expect(page).to_have_url(f"{BASE}/lost/{BIG}")
+    expect(page.get_by_role("heading", name="바꾼 분실물 제목")).to_be_visible()
+    page.on("dialog", lambda d: d.accept())
+    with page.expect_request(BASE + path + "/complete"):
+        button(page, "완료 처리").click()
+    expect(button(page, "완료 처리")).to_have_count(0)
+    expect(page.get_by_role("heading", name="바꾼 분실물 제목")).to_be_visible()
+    expect(page.get_by_role("alert")).to_have_count(0)
+
+
 def wrong_page(page, handlers):
     responses = [
         {"number": 0, "title": "첫 페이지"},
@@ -107,4 +141,4 @@ def workflow(page, handlers):
     expect(page.get_by_text("취소 요청", exact=True)).to_be_visible()
 
 
-run(community_detail, errand_detail, large_ids, wrong_page, applications, workflow)
+run(community_detail, errand_detail, large_ids, lost_ids, wrong_page, applications, workflow)

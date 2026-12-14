@@ -884,6 +884,7 @@ function NotificationDevice({ device, label, onUpdate, onRemove }) {
       />
       <Action
         aria-describedby={heading}
+        revealError
         ask={`${label} 기기 등록을 해제할까요?`}
         fn={() => changeDevice(async () => {
           await Settings.deletePushDevice(device.installationId);
@@ -905,30 +906,41 @@ function deviceLabel(device, index, items) {
 
 function NotificationDevices({ initial }) {
   const [items, setItems] = useState(initial);
-  const [removed, setRemoved] = useState("");
+  const [removed, setRemoved] = useState(null);
+  const notice = useRef(null);
+  useEffect(() => {
+    if (!removed || document.activeElement !== document.body) return;
+    notice.current.focus({ preventScroll: true });
+    notice.current.scrollIntoView({ block: "nearest" });
+  }, [removed]);
+  const rows = items.map((device, index) => {
+    const id = device.installationId;
+    return (
+      <NotificationDevice
+        key={id}
+        device={device}
+        label={deviceLabel(device, index, items)}
+        onUpdate={(next) => setItems((list) => list.map((x) => x.installationId === id ? next : x))}
+        onRemove={(message) => {
+          setItems((list) => list.filter((x) => x.installationId !== id));
+          setRemoved({ index, message });
+        }}
+      />
+    );
+  });
+  // Keep the status at the removed device's position, before the next device's controls.
+  rows.splice(removed?.index ?? 0, 0,
+    <div key="removed" role="status" tabIndex={-1} ref={notice} className={removed ? "inset" : undefined}>
+      {removed?.message}
+    </div>,
+  );
   return (
     <>
-      <div role="status">{removed}</div>
-      {!items.length && <Empty>등록된 모바일 기기가 없어요.</Empty>}
       {items.some((x) => !x.dispatchEnabled) && (
         <p>서버의 푸시 발송이 꺼져 있어 지금은 기기 알림을 받을 수 없어요.</p>
       )}
-      {items.map((device, index) => {
-        const id = device.installationId;
-        const label = deviceLabel(device, index, items);
-        return (
-          <NotificationDevice
-            key={id}
-            device={device}
-            label={label}
-            onUpdate={(next) => setItems((list) => list.map((x) => x.installationId === id ? next : x))}
-            onRemove={(message) => {
-              setItems((list) => list.filter((x) => x.installationId !== id));
-              setRemoved(message);
-            }}
-          />
-        );
-      })}
+      {rows}
+      {!items.length && <Empty>등록된 모바일 기기가 없어요.</Empty>}
     </>
   );
 }

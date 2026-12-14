@@ -871,6 +871,7 @@ a.primary:hover {
   .posterthumb > img {
     aspect-ratio: 1.8;
     object-fit: contain;
+    max-height: max(100px, 100dvh - 92px - env(safe-area-inset-bottom));
   }
   .auth {
     display: flex;
@@ -1689,6 +1690,17 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
   .mobileword { width: clamp(116px,33vw,145px); margin-bottom: clamp(16px,4dvh,34px); }
   .authform { width: min(calc(100% - 56px),360px); padding-block: clamp(24px,5dvh,50px); }
   .authform fieldset { gap: clamp(12px,2.4dvh,22px); }
+}
+@media (max-width: 700px) and (max-height: 320px) {
+  /* Keep the focused card and its price above the fixed menu at high zoom. */
+  .offer:not(.compact) .offerimg {
+    max-height: clamp(48px, 100dvh - 208px - env(safe-area-inset-bottom), 125px);
+  }
+  .offer:not(.compact) .itempic {
+    object-fit: contain;
+    object-position: 88% center;
+  }
+  .offerloc > span { -webkit-line-clamp: 1; }
 }
 @media (max-width: 359px) {
   .chatbox .tools { gap: 5px; padding: 7px; }

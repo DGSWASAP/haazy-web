@@ -234,6 +234,32 @@ def home_search_carousel(page, handlers):
         expect(next_card).to_have_count(0)
 
 
+def short_viewport_cards(page, handlers):
+    page.set_viewport_size({"width": min(page.viewport_size["width"], 640), "height": 256})
+    login(page, "/login")
+    for selector in (".showcase .offer", ".boardtiles .offer"):
+        cards = page.locator(selector)
+        expect(cards.first).to_be_visible()
+        cards.first.focus()
+        page.keyboard.press("Tab")
+        expect(cards.nth(1)).to_be_focused()
+        assert cards.nth(1).evaluate("""el => {
+            const r = el.getBoundingClientRect(), dock = document.querySelector(".dock").getBoundingClientRect();
+            return r.top >= 6 && r.bottom + 6 <= dock.top;
+        }""")
+        if selector.startswith(".showcase"):
+            poster = button(page, "포스터 크게 보기")
+            poster.focus()
+            expect(poster).to_be_in_viewport(ratio=1)
+            assert poster.evaluate("""el =>
+                el.getBoundingClientRect().bottom + 6 <= document.querySelector('.dock').getBoundingClientRect().top
+            """)
+            page.locator('.dock a[href="/explore"]').press("Enter")
+            button(page, "심부름").press("Enter")
+    cards.nth(1).press("Enter")
+    expect(page.locator("main article")).to_be_visible()
+
+
 def return_to_results(page, handlers):
     login(page, "/login")
     search = page.get_by_role("textbox", name="홈에서 검색")
@@ -319,4 +345,4 @@ def late_inquiry(page, handlers):
 
 
 run(entry_script, menu_and_keyboard, list_focus, home_controls, home_errand_states, home_search_carousel,
-    return_to_results, member_return, late_inquiry)
+    short_viewport_cards, return_to_results, member_return, late_inquiry)

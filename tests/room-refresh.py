@@ -9,6 +9,38 @@ ROOMS = "/api/chat/rooms/my/page"
 LIST = DEMO[ROOMS + "?page=0&size=20"]["json"]
 
 
+def room_prompt(page, handlers):
+    if page.viewport_size["width"] == 320:
+        page.set_viewport_size({"width": 1000, "height": 768})
+    pending = []
+    handlers["GET", ROOMS] = pending.append
+    login(page, "/chats")
+    prompt = page.locator(".pickroom h2")
+    expect(page.locator(".roomlist [role=status]")).to_be_visible()
+    empty = {**LIST, "content": [], "totalElements": 0, "totalPages": 0}
+    if page.viewport_size["width"] < 1000:
+        pending.pop().fulfill(json=empty)
+        expect(page.locator(".roomlist")).to_contain_text("참여 중인 대화방이 없어요.")
+        expect(prompt).to_have_count(0)
+        return
+    expect(prompt).to_have_text("대화방을 불러오고 있어요.")
+    pending.pop().fulfill(status=503, json={})
+    expect(prompt).to_have_text("목록에서 다시 시도해 주세요.")
+    handlers["GET", ROOMS] = lambda r: r.fulfill(json=LIST)
+    button(page, "다시 시도").press("Enter")
+    expect(prompt).to_have_text("대화방을 선택해 주세요.")
+    field(page, "검색").fill("없는 대화방")
+    expect(prompt).to_have_text("다른 검색어로 찾아보세요.")
+    field(page, "검색").fill("")
+    expect(prompt).to_have_text("대화방을 선택해 주세요.")
+    handlers["GET", ROOMS] = lambda r: r.fulfill(json=empty)
+    page.get_by_role("link", name="새 대화 시작").press("Enter")
+    expect(page).to_have_url(BASE + "/chats/new")
+    page.go_back()
+    expect(prompt).to_have_text("친구와 대화를 시작해 보세요.")
+    expect(page.locator(".roomrow")).to_have_count(0)
+
+
 def refresh(page, handlers):
     page.clock.install()
     current = {**LIST, "content": [{**LIST["content"][0], "id": i + 1, "name": "합성 방 " + str(i + 1)}
@@ -269,5 +301,5 @@ def mark_failure(page, handlers):
     expect(page).to_have_url(BASE + "/inbox")
 
 
-run(refresh, return_to_room_list, selected_room, invitation, pending_decision,
+run(room_prompt, refresh, return_to_room_list, selected_room, invitation, pending_decision,
     changed_invitation, return_to_inbox, mark_failure)

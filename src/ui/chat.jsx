@@ -51,24 +51,12 @@ export function ChatPages({ parts: [_, id, mode] }) {
   if (!wide && !id) return <Rooms view={view} update={update} />;
   return (
     <div className={wide ? "chatdesk" : "chatmobile"}>
-      {wide && (
-        <aside className="roomrail" aria-label="대화방 목록">
-          <Rooms active={id} view={view} update={update} />
-        </aside>
-      )}
-      <div key="conversation" className={wide ? "roomdetail" : undefined}>
-        {id ? (
+      {wide && <Rooms wide active={id} view={view} update={update} />}
+      {id && (
+        <div key="conversation" className={wide ? "roomdetail" : undefined}>
           <Room key={id} id={id} />
-        ) : (
-          <div className="pickroom">
-            <img src="/brand/logo-char.svg" alt="" />
-            <h2>대화방을 선택해주세요.</h2>
-            <Link to="/chats/new" className="button">
-              새 대화 시작
-            </Link>
-          </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -78,7 +66,16 @@ function roomPreview(text) {
   return text || "대화를 시작해 보세요.";
 }
 
-function Rooms({ active, view: { page, q }, update }) {
+function roomPrompt(state, hasRooms, term, page) {
+  if (state.busy) return "대화방을 불러오고 있어요.";
+  if (state.error) return "목록에서 다시 시도해 주세요.";
+  if (hasRooms) return "대화방을 선택해 주세요.";
+  if (term) return "다른 검색어로 찾아보세요.";
+  if (page > 0) return "이전 페이지에서 대화방을 찾아보세요.";
+  return "친구와 대화를 시작해 보세요.";
+}
+
+function Rooms({ wide, active, view: { page, q }, update }) {
   const state = useData(
     (s) =>
       (!active && page === 0 ? takeChatPage(s) : undefined) ??
@@ -113,7 +110,7 @@ function Rooms({ active, view: { page, q }, update }) {
       clearInterval(poll);
     };
   }, [ids]);
-  return (
+  const content = (
     <>
       <Title
         title="채팅"
@@ -156,13 +153,32 @@ function Rooms({ active, view: { page, q }, update }) {
                   </Link>
                 ))}
               {!rooms.length && (
-                <Empty>{term ? "검색 결과가 없어요." : "참여 중인 대화방이 없어요."}</Empty>
+                <Empty>
+                  {term ? "검색 결과가 없어요." : page > 0 ? "이 페이지에 대화방이 없어요." : "참여 중인 대화방이 없어요."}
+                </Empty>
               )}
               <Pager page={page} set={turn} more={r.hasNext} />
             </>
           )}
         </Result>
       </div>
+    </>
+  );
+  if (!wide) return content;
+  return (
+    <>
+      <aside className="roomrail" aria-label="대화방 목록">
+        {content}
+      </aside>
+      {!active && (
+        <div className="pickroom">
+          <img src="/brand/logo-char.svg" alt="" />
+          <h2>{roomPrompt(state, rooms.length > 0, term, page)}</h2>
+          <Link to="/chats/new" className="button">
+            새 대화 시작
+          </Link>
+        </div>
+      )}
     </>
   );
 }

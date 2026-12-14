@@ -70,6 +70,27 @@ def retry_draft(page, handlers):
     expect(page.locator(".sr[role=status]")).to_contain_text("AI 초안")
 
 
+def selection_limit(page, handlers):
+    login(page, "/write")
+    page.get_by_role("link", name="커뮤니티 글").press("Enter")
+    picker = page.locator("input[type=file]")
+    picker.set_input_files([PHOTO] * 5)
+    expect(picker).to_have_accessible_description("5 / 5장")
+    picker.set_input_files(PHOTO)
+    warning = page.get_by_role("alert")
+    expect(warning).to_contain_text("최대 5장")
+    expect(warning).to_be_in_viewport()
+    assert warning.bounding_box()["y"] < page.locator(".previews").bounding_box()["y"]
+    expect(page.locator(".previews img")).to_have_count(5)
+    button(page, "1번 삭제").press("Enter")
+    expect(warning).to_have_count(0)
+    expect(picker).to_be_focused()
+    expect(picker).to_have_accessible_description("4 / 5장")
+    picker.set_input_files(PHOTO)
+    expect(picker).to_have_accessible_description("5 / 5장")
+    expect(warning).to_have_count(0)
+
+
 def attachments(page, handlers):
     pending, uploads = [], []
     handlers["POST", LOST] = pending.append
@@ -133,6 +154,10 @@ def replace_after_delete(page, handlers):
         expect(gallery).to_have_count(count)
         expect(first if status == 503 else page.locator("input[type=file]")).to_be_focused()
         expect(page.locator(".photocount")).to_have_text(f"{count} / 5장")
+        if status == 503:
+            expect(page.locator(".gallery > div").first.get_by_role("alert")).to_be_in_viewport()
+        else:
+            expect(page.get_by_role("alert")).to_have_count(0)
     page.locator("input[type=file]").set_input_files(PHOTO)
     expect(page.locator(".previews img")).to_have_count(1)
     expect(page.locator(".photocount")).to_have_text("5 / 5장")
@@ -158,4 +183,4 @@ def existing_time(page, handlers):
         expect(page).to_have_url(BASE + "/lost/3")
 
 
-run(protect_draft, retry_draft, attachments, replace_after_delete, existing_time)
+run(protect_draft, retry_draft, selection_limit, attachments, replace_after_delete, existing_time)

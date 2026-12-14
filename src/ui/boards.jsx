@@ -281,7 +281,7 @@ function Existing({ kind, id, edit }) {
     </Result>
   );
 }
-function Gallery({ kind, item, remove, disabled }) {
+function Gallery({ kind, item, remove, disabled, feedbackFor }) {
   const photos =
     kind === "community"
       ? item.imageUrls.map((url, i) => ({ url, id: i + 1 }))
@@ -310,6 +310,7 @@ function Gallery({ kind, item, remove, disabled }) {
               등록한 {i + 1}번 사진 삭제
             </button>
           )}
+          {feedbackFor?.(p.id)}
         </div>
       ))}
     </div>
@@ -590,6 +591,7 @@ function Editor({ kind, item }) {
     [loc, setLoc] = useState(item?.location || ""),
     [type, setType] = useState(item?.type || "LOST"),
     [photos, setPhotos] = useState([]),
+    [photoTarget, setPhotoTarget] = useState(null),
     [old, setOld] = useState(item),
     [uncertain, block] = useState(false),
     [saved, setSaved] = useState(null),
@@ -599,9 +601,9 @@ function Editor({ kind, item }) {
     draft = useRequestScope(),
     locationRequest = useRequestScope(),
     submission = useRequestScope(),
-    t = useTask(),
+    photoTask = useTask(),
     idRef = useRef(null);
-  const locked = !!saved || uncertain || submitting || t.busy;
+  const locked = !!saved || uncertain || submitting || photoTask.busy;
   useLayoutEffect(() => {
     if (locked || !deleting.current) return;
     const button = deleting.current;
@@ -715,10 +717,12 @@ function Editor({ kind, item }) {
             kind={kind}
             item={old}
             disabled={locked}
+            feedbackFor={(id) => photoTarget === id && <Feedback task={photoTask} reveal />}
             remove={
               kind === "community"
                 ? undefined
-                : (photo, button) => t.run(async () => {
+                : (photo, button) => photoTask.run(async () => {
+                    setPhotoTarget(photo);
                     if (button === document.activeElement) deleting.current = button;
                     await (
                       kind === "lost" ? L.deleteLostPhoto : E.deleteErrandPhoto
@@ -740,7 +744,8 @@ function Editor({ kind, item }) {
               describedBy="post-photo-count"
               disabled={locked}
               onFiles={(files) =>
-                t.run(async () => {
+                photoTask.run(async () => {
+                  setPhotoTarget(null);
                   if (files.length + photos.length + (old?.photos?.length || 0) > 5)
                     throw Error("사진은 최대 5장입니다.");
                   if (kind === "community")
@@ -754,6 +759,7 @@ function Editor({ kind, item }) {
             <small id="post-photo-count" className="photocount" aria-live="polite" aria-atomic="true">
               {photos.length + (old?.photos?.length || 0)} / 5장
             </small>
+            {photoTarget === null && <Feedback task={photoTask} reveal />}
             <div className="previews">
               {photos.map((a, i) => (
                 <div key={a.key}>
@@ -762,6 +768,7 @@ function Editor({ kind, item }) {
                     disabled={locked}
                     onClick={() => {
                       draft.cancel();
+                      if (photoTarget === null) photoTask.setError("");
                       setPhotos(photos.filter((_, j) => i !== j));
                       picker.current?.focus();
                     }}
@@ -815,7 +822,6 @@ function Editor({ kind, item }) {
             </Action>
           </Extras>
         )}
-        <Feedback task={t} />
         <Result state={category}>
           {(cats) => (
             <Form

@@ -1083,6 +1083,10 @@ a.primary:hover {
 .gallery > div {
   max-width: 100%;
 }
+.posteditor :is(.gallery, .previews) > div > button,
+.posteditor .gallery .error {
+  margin-top: 8px;
+}
 .gallery img {
   max-height: 400px;
   border-radius: 18px;

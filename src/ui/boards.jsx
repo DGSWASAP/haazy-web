@@ -179,12 +179,17 @@ function BoardList({ kind }) {
 function Existing({ kind, id, edit }) {
   const navigate = usePageNavigation();
   const change = useTask();
-  const [updating, setUpdating] = useState(false);
+  const [write, setWrite] = useState(null);
   const { user } = useApp(),
     state = useData((s) => detail[kind](id, undefined, s), [kind, id]);
   return (
     <Result state={state}>
       {(x) => {
+        // A stale version cannot be edited or deleted. A fresh read supplies
+        // a new object and releases the lock even if its ID hasn't changed.
+        const status = write?.item === x ? write.status : null;
+        const updating = status === "pending";
+        const setUpdating = (status) => setWrite(status ? { item: x, status } : null);
         const owner = String(x.authorId ?? x.requesterId) === String(user.id);
         const editable =
           owner &&
@@ -242,7 +247,7 @@ function Existing({ kind, id, edit }) {
                 {editable && (
                   <RecordActions
                     task={change}
-                    disabled={updating}
+                    disabled={!!status}
                     editTo={"/" + kind + "/" + id + "/edit"}
                     remove={async () => {
                       await {

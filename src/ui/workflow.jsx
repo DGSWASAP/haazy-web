@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { E } from "../data";
 import { getErrandStatusLabel } from "../constants/errands";
+import { isTemporaryReadError } from "../services/listCache";
 import {
   Section,
   Result,
@@ -34,17 +35,22 @@ export function Workflow({ item, after, updating, setUpdating }) {
     id = item.id;
   if (item.status !== "MATCHING" && !party && user.grade !== "ADMIN") return null;
   // Completion, cancellation, selection and review all change the same errand.
-  async function update(request) {
+  async function update(request, selecting = false) {
     if (updating || conflict) return;
-    setUpdating(true);
+    setUpdating("pending");
     try {
       await request();
       after();
     } catch (error) {
-      if (!changedWorkflow.has(error.data?.code)) throw error;
-      setConflict(error.message || "심부름의 최신 상태를 확인해주세요.");
-    } finally {
-      setUpdating(false);
+      if (changedWorkflow.has(error.data?.code)) {
+        setConflict(error.message || "심부름의 최신 상태를 확인해주세요.");
+      } else if (selecting && (error.status == null || error.status < 400 || isTemporaryReadError(error))) {
+        setConflict("선정 결과를 확인하지 못했어요.");
+      } else {
+        setUpdating(null);
+        throw error;
+      }
+      setUpdating("stale");
     }
   }
   return (
@@ -125,7 +131,7 @@ function Applicants({ id, update, after }) {
     );
   const select = (question, request) => {
     if (!window.confirm(question)) return;
-    selection.run(() => update(request));
+    selection.run(() => update(request, true));
   };
   return (
     <Result state={s}>

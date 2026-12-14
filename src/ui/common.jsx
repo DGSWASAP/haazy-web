@@ -105,6 +105,8 @@ export function useData(load, deps = [], { keepOnReload = false, keepOnError = k
     if (!same) {
       previous.current = null;
       set({ busy: true });
+    } else {
+      set((current) => current.refreshError ? { ...current, refreshing: true } : current);
     }
     Promise.resolve()
       .then(() => load(c.signal))
@@ -204,7 +206,9 @@ export function Result({ state, children, refreshMessage = "최신 목록을 불
       {state.refreshError && (
         <div role="status" className="actions">
           <small>{refreshMessage}</small>
-          <button onClick={state.reload}>다시 시도</button>
+          <button onClick={state.reload} disabled={state.refreshing} aria-busy={state.refreshing}>
+            다시 시도
+          </button>
         </div>
       )}
       {children(state.data)}

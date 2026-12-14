@@ -33,9 +33,19 @@ def refresh_while_writing(page, handlers):
     expect(retry).to_be_visible()
     expect(field(page, "제목")).to_have_value("작성 중인 글")
     expect(page.locator(".accountlink")).to_have_attribute("aria-label", "변경한 별명 마이페이지")
-    handlers["GET", PROFILE] = lambda r: r.fulfill(json=result)
+    reads = []
+    handlers["GET", PROFILE] = reads.append
     with page.expect_request(BASE + PROFILE):
         retry.click()
+    expect(retry).to_be_disabled()
+    expect(field(page, "제목")).to_have_value("작성 중인 글")
+    assert len(reads) == 1
+    reads.pop().fulfill(status=503, json={})
+    expect(retry).to_be_enabled()
+    with page.expect_request(BASE + PROFILE):
+        retry.press("Enter")
+    expect(retry).to_be_disabled()
+    reads.pop().fulfill(json=result)
     expect(retry).to_have_count(0)
     expect(field(page, "제목")).to_have_value("작성 중인 글")
     expect(page).to_have_url(BASE + "/community/new")

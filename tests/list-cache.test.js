@@ -77,6 +77,28 @@ test("an active list reloads after a write; an aborted read resolving last canno
   assert.deepEqual(store.snapshot("home"), {data:["new"]});
 });
 
+test("a repeated retry shares one read and keeps the last page until it settles", async () => {
+  const store = new ListCache(), pending = deferred();
+  const offline = Object.assign(new Error("offline"), { status: 0 });
+  let calls = 0;
+  store.watch("community", "page", async () => {
+    calls++;
+    if (calls === 1) return ["saved"];
+    if (calls === 2) throw offline;
+    return pending.promise;
+  }, () => {});
+  await turn();
+  await store.retry("page");
+  assert.deepEqual(store.snapshot("page"), { data: ["saved"], refreshError: offline });
+  const retry = store.retry("page");
+  await store.retry("page");
+  assert.equal(calls, 3);
+  assert.deepEqual(store.snapshot("page"), { data: ["saved"], refreshError: offline, refreshing: true });
+  pending.resolve(["new"]);
+  await retry;
+  assert.deepEqual(store.snapshot("page"), { data: ["new"] });
+});
+
 test("permission failure discards other presentations of that board, even after an old read resolves", async () => {
   const store = new ListCache(), denied = deferred(), old = deferred();
   store.watch("community","a",()=>denied.promise,()=>{});

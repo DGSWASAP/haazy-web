@@ -128,6 +128,33 @@ def local_filters(page, handlers):
     assert len(reads) == 1
 
 
+def photo_keyboard(page, handlers):
+    width = page.viewport_size["width"]
+    if width != 320:
+        page.set_viewport_size({"width": 768 if width == 390 else 1024, "height": 390})
+    login(page, "/community")
+    page.locator('main a[href="/community/6"]').click()
+    links = page.locator(".gallery figure a")
+    expect(links).to_have_count(2)
+    page.wait_for_function("() => [...document.querySelectorAll('.gallery img')].every(x => x.naturalWidth)")
+    links.last.focus()
+    for key, link in [("Shift+Tab", links.first), ("Tab", links.last)]:
+        page.keyboard.press(key)
+        expect(link).to_be_focused()
+        assert link.evaluate("""el => {
+            const r = el.getBoundingClientRect();
+            const dock = document.querySelector('.dock').getBoundingClientRect();
+            const bottom = dock.height ? dock.top : innerHeight;
+            return el.matches(':focus-visible') && el.getClientRects().length === 1 &&
+                r.top >= 6 && r.bottom <= bottom - 6;
+        }""")
+    with page.expect_popup() as opened:
+        page.keyboard.press("Enter")
+    expect(opened.value.locator("img")).to_be_visible()
+    opened.value.close()
+    expect(links.last).to_be_focused()
+
+
 def photo_space(page, handlers):
     photo = "/api/errands/6/photos/1"
     pending = []
@@ -235,4 +262,4 @@ def lost_actions(page, handlers):
     expect(remove).to_have_count(0)
 
 
-run(pages, local_filters, photo_space, explore_progress, partial_failure, repeated_lost_page, lost_actions)
+run(pages, local_filters, photo_keyboard, photo_space, explore_progress, partial_failure, repeated_lost_page, lost_actions)

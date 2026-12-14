@@ -1089,10 +1089,22 @@ a.primary:hover {
 .posteditor .gallery .error {
   margin-top: 8px;
 }
+.gallery figure > a {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 18px;
+  scroll-margin-block: 8px;
+}
 .gallery img {
-  max-height: 400px;
+  max-height: clamp(120px, 100dvh - 24px, 400px);
   border-radius: 18px;
   background: #f6f6f7;
+}
+@media (max-width: 900px) {
+  .gallery img {
+    max-height: clamp(120px, 100dvh - 96px - env(safe-area-inset-bottom), 400px);
+  }
 }
 .editor .upload {
   min-height: 64px;

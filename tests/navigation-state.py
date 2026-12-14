@@ -162,6 +162,33 @@ def home_controls(page, handlers):
     assert len(calls) == 2
 
 
+def home_errand_states(page, handlers):
+    path = "/api/errands"
+    reads = []
+    handlers["GET", path] = reads.append
+    with page.expect_request(BASE + path + "?*"):
+        login(page, "/login")
+    stream = page.locator(".homestream")
+    expect(stream.locator(".postrow").first).to_be_visible()
+    expect(stream.get_by_role("status")).to_have_count(1)
+    reads[0].fulfill(status=503, json={})
+    expect(stream.get_by_role("alert")).to_have_count(1)
+    with page.expect_request(BASE + path + "?*"):
+        button(stream, "다시 시도").press("Enter")
+    reads[1].fulfill(json=DEMO[path + "?page=0&size=20"]["json"])
+    expect(stream.locator(".offerlist .offer")).to_have_count(3)
+    search = page.get_by_role("textbox", name="홈에서 검색")
+    search.fill("필통")
+    expect(stream.get_by_role("link", name="심부름 전체보기")).to_have_count(1)
+    expect(stream.locator("a[href^='/lost/']").first).to_be_in_viewport()
+    search.fill("우유")
+    expect(stream.locator('a[href^="/errands/"]')).to_have_count(1)
+    search.fill("")
+    expect(stream.locator(".showcase .offer")).to_have_count(3)
+    expect(stream.locator(".offerlist .offer")).to_have_count(3)
+    assert len(reads) == 2
+
+
 def home_search_carousel(page, handlers):
     login(page, "/login")
     track = page.locator(".showcase")
@@ -239,4 +266,5 @@ def late_inquiry(page, handlers):
     expect(page).to_have_url(BASE + "/chats/5")
 
 
-run(entry_script, menu_and_keyboard, list_focus, home_controls, home_search_carousel, return_to_results, late_inquiry)
+run(entry_script, menu_and_keyboard, list_focus, home_controls, home_errand_states, home_search_carousel,
+    return_to_results, late_inquiry)

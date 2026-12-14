@@ -394,8 +394,9 @@ export function Home() {
   // before testing where an image falls relative to the viewport.
   const communityPositionReady = !errands.busy && !lost.busy;
   const matches = (x) => matchesBoardText(x, search);
-  const available = (d) =>
-    d.content.filter((x) => (x.workflowStatus || x.status) === "MATCHING" && matches(x)).slice(0, 3);
+  const available = (errands.data?.content ?? [])
+    .filter((x) => (x.workflowStatus || x.status) === "MATCHING" && matches(x)).slice(0, 3);
+  const showBoth = available.length > 0 && !search.trim();
   const noResults = search.trim() ? "검색 결과가 없어요." : undefined;
   return (
     <div className="homeview">
@@ -411,40 +412,33 @@ export function Home() {
       <div className="homecolumns">
         <div className="homestream">
           <Section
-            title={
+            title={showBoth ? (
               <>
                 지금 핫한 심부름 <span aria-hidden="true">🔥</span>
               </>
-            }
+            ) : "모집 중인 심부름"}
             to="/errands"
             moreLabel="심부름 전체보기"
           >
             <Result state={errands}>
-              {(d) =>
-                available(d).length ? (
-                  <FeaturedErrands items={available(d)} />
+              {() =>
+                available.length ? (
+                  <FeaturedErrands items={available} />
                 ) : (
                   <Empty>{noResults ?? "모집 중인 심부름이 없어요."}</Empty>
                 )
               }
             </Result>
           </Section>
-          <Section title="모집 중인 심부름" to="/errands" moreLabel="심부름 전체보기">
-            <Result state={errands}>
-              {(d) => {
-                const items = available(d);
-                return items.length ? (
-                  <div className="offerlist">
-                    {items.map((x) => (
-                      <ErrandCard key={x.id} item={x} compact />
-                    ))}
-                  </div>
-                ) : (
-                  <Empty>{noResults}</Empty>
-                );
-              }}
-            </Result>
-          </Section>
+          {showBoth && (
+            <Section title="모집 중인 심부름" to="/errands" moreLabel="심부름 전체보기">
+              <div className="offerlist">
+                {available.map((x) => (
+                  <ErrandCard key={x.id} item={x} compact />
+                ))}
+              </div>
+            </Section>
+          )}
           <Section title="분실물 · 습득물" to="/lost" moreLabel="분실물·습득물 전체보기">
             <Result state={lost}>
               {(d) => {

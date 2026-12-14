@@ -1248,6 +1248,12 @@ a.primary:hover {
   margin-top: 14px;
   overflow: hidden;
 }
+/* The rounded list clips an outline drawn outside a full-width row. */
+.roomlist > .roomrow:focus-visible,
+.settingslayout .menucards > .row:focus-visible {
+  outline-offset: -3px;
+  border-radius: inherit;
+}
 .roomrow {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

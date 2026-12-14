@@ -73,6 +73,36 @@ def menu_and_keyboard(page, handlers):
     expect(page.locator(".workspace[inert]")).to_have_count(0)
 
 
+def list_focus(page, handlers):
+    def tab_to(row):
+        page.keyboard.press("Tab")
+        expect(row).to_be_focused()
+        assert row.evaluate("""el => {
+            const style = getComputedStyle(el);
+            const parent = el.parentElement;
+            const box = el.getBoundingClientRect(), clip = parent.getBoundingClientRect();
+            const outset = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+            return el.matches(':focus-visible') && parseFloat(style.outlineWidth) > 0 &&
+                (getComputedStyle(parent).overflowX === 'visible' ||
+                 box.left - outset >= clip.left + parent.clientLeft &&
+                 box.right + outset <= clip.left + parent.clientLeft + parent.clientWidth + 1);
+        }""")
+
+    login(page, "/settings")
+    page.locator(".profilemetrics a").last.focus()
+    links = page.locator(".settingslayout .menucards a")
+    expect(links.first).to_be_visible()
+    for row in links.all():
+        tab_to(row)
+    if page.viewport_size["width"] <= 900:
+        button(page, "메뉴 열기").press("Enter")
+    page.locator('.sidebar a[href="/chats"]').press("Enter")
+    room = page.locator(".roomrow").first
+    expect(room).to_be_visible()
+    page.get_by_label("검색", exact=True).focus()
+    tab_to(room)
+
+
 def home_controls(page, handlers):
     points = "/api/points/me/summary"
     calls = []
@@ -209,4 +239,4 @@ def late_inquiry(page, handlers):
     expect(page).to_have_url(BASE + "/chats/5")
 
 
-run(entry_script, menu_and_keyboard, home_controls, home_search_carousel, return_to_results, late_inquiry)
+run(entry_script, menu_and_keyboard, list_focus, home_controls, home_search_carousel, return_to_results, late_inquiry)

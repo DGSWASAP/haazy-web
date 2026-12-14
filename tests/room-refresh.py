@@ -207,14 +207,14 @@ def invitation(page, handlers):
     assert 1 not in sizes
 
 
-def start_decision(page, handlers):
+def start_decision(page, handlers, members=None):
     inbox = "/api/users/me/notifications"
     invitation = "/api/chat/invitations/11"
     item = {"id": 11, "source": "EVENT", "type": "CHAT_INVITATION", "targetId": 5,
             "invitationStatus": "PENDING", "createdAt": "2026-12-12T07:00:00Z", "readAt": "2026-12-12T07:00:10Z"}
     pending = []
     handlers["GET", inbox] = lambda r: r.fulfill(json={"content": [item], "page": 0, "hasNext": False})
-    handlers["GET", invitation] = lambda r: r.fulfill(json={"roomName": "합성 모임", "members": []})
+    handlers["GET", invitation] = lambda r: r.fulfill(json={"roomName": "합성 모임", "members": members or []})
     handlers["PUT", invitation + "/decision"] = pending.append
     login(page, "/inbox")
     row = page.locator(".inboxrow > .action button")
@@ -235,6 +235,31 @@ def pending_decision(page, handlers):
     pending.pop().fulfill(json={"id": 11, "roomId": 5, "status": "ACCEPTED"})
     expect(row).to_contain_text("수락함")
     expect(page).to_have_url(BASE + "/inbox")
+
+
+def failed_invitation(page, handlers):
+    members = [{"id": i, "nickname": f"독서 동아리 행사 진행 {i}조"} for i in range(1, 20)]
+    row, pending, item = start_decision(page, handlers, members)
+    accept = button(page, "초대 수락")
+    expect(accept).to_be_disabled()
+    expect(accept).to_be_focused()
+    page.keyboard.press("Enter")
+    pending.pop().fulfill(status=503, json={})
+    expect(accept).to_be_enabled()
+    expect(accept).to_be_focused()
+    dialog = page.get_by_role("dialog", name="채팅 초대")
+    expect(dialog.get_by_role("alert")).to_be_in_viewport(ratio=1)
+    expect(accept).to_be_in_viewport(ratio=1)
+    assert not pending
+    with page.expect_request(BASE + "/api/chat/invitations/11/decision"):
+        page.keyboard.press("Tab")
+        page.keyboard.press("Enter")
+    assert len(pending) == 1 and pending[0].request.post_data_json["status"] == "DECLINED"
+    item["invitationStatus"] = "DECLINED"
+    pending.pop().fulfill(json={"id": 11, "roomId": 5, "status": "DECLINED"})
+    expect(dialog).to_have_count(0)
+    expect(row).to_be_focused()
+    expect(row).to_contain_text("거절함")
 
 
 def changed_invitation(page, handlers):
@@ -323,4 +348,4 @@ def mark_failure(page, handlers):
 
 
 run(room_prompt, refresh, return_to_room_list, selected_room, invitation, pending_decision,
-    changed_invitation, same_day_inbox, return_to_inbox, mark_failure)
+    failed_invitation, changed_invitation, same_day_inbox, return_to_inbox, mark_failure)

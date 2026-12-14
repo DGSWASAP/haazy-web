@@ -51,7 +51,8 @@ button:hover,
 .button:hover {
   background: #eff5ee;
 }
-button:disabled {
+button:disabled,
+.invite-dialog button[aria-disabled="true"] {
   opacity: 0.55;
   cursor: default;
 }

@@ -1365,11 +1365,15 @@ function Invitation({ item: x, readError, decision, decide, close }) {
             {v.members.map((m) => <li key={m.id}>{memberLabel(m, v.members)}</li>)}
           </ul>
         )}
-        <div className="actions">
-          <button disabled={decision.busy} className="primary" onClick={() => decide("ACCEPTED")}>초대 수락</button>
-          <button disabled={decision.busy} onClick={() => decide("DECLINED")}>초대 거절</button>
+        <div className="actions" aria-busy={decision.busy}>
+          <button aria-disabled={decision.busy} className="primary" onClick={() => !decision.busy && decide("ACCEPTED")}>
+            초대 수락
+          </button>
+          <button aria-disabled={decision.busy} onClick={() => !decision.busy && decide("DECLINED")}>
+            초대 거절
+          </button>
         </div>
-        <Feedback task={decision} />
+        <Feedback task={decision} reveal />
       </div>}</Result>
     </dialog>
   );

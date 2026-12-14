@@ -1,4 +1,4 @@
-import React, { lazy, useEffect, useState } from "react";
+import React, { lazy, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import {
@@ -84,6 +84,24 @@ function Layout({ user, route, onProfile, onLogout }) {
   const [open, setOpen] = useState(false),
     [message, setMessage] = useState(null),
     [inboxUntil, setInboxUntil] = useState(null);
+  // The editor can be reopened while a previous save is still on the wire.
+  const savingProfile = useRef(false);
+  async function saveProfile(fields) {
+    if (savingProfile.current)
+      throw Error("앞선 변경을 저장 중이어서 이번 수정은 보내지 않았어요. 잠시 후 다시 저장해주세요.");
+    const changes = Object.fromEntries(
+      Object.entries(fields).filter(([key, value]) => value !== (user[key] ?? "")),
+    );
+    if (!Object.keys(changes).length) return;
+    savingProfile.current = true;
+    try {
+      const updated = await Me.updateProfile(changes);
+      if (updated.id !== user.id) throw Error("프로필 저장 결과를 확인해주세요.");
+      onProfile(updated);
+    } finally {
+      savingProfile.current = false;
+    }
+  }
   const notice = message?.route === route ? message.text : "";
   function announce(text, destination) {
     setMessage(text ? { text, route: destination ?? route, inline: !!destination } : null);
@@ -196,7 +214,7 @@ function Layout({ user, route, onProfile, onLogout }) {
     <Context.Provider
       value={{
         user,
-        refreshUser: onProfile,
+        saveProfile,
         announce,
         setInboxUntil,
         route,

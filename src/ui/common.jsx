@@ -353,9 +353,10 @@ export function Field({
   options,
   optional = false,
   value,
+  controlled = false,
   ...props
 }) {
-  const common = { name, defaultValue: value, required: !optional, ...props };
+  const common = { name, ...(controlled ? { value } : { defaultValue: value }), required: !optional, ...props };
   return (
     <label className="field">
       <span>{label}</span>

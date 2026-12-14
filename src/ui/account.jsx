@@ -53,7 +53,6 @@ import {
   useApp,
   Extras,
   useRequestKey,
-  useRequestScope,
   useTask,
   Feedback,
   fmt,
@@ -184,9 +183,18 @@ function Simple({ title, back, children }) {
     </>
   );
 }
+function ProfileField({ name, ...props }) {
+  const { user } = useApp();
+  const [edit, setEdit] = useState(null);
+  const saved = user[name] ?? "";
+  return (
+    <Field {...props} name={name} controlled value={edit ?? saved}
+      onChange={(e) => setEdit(e.target.value === saved ? null : e.target.value)} />
+  );
+}
 export function Account({ parts: [root, page, id] }) {
-  const { user, refreshUser } = useApp();
-  const profileSave = useRequestScope();
+  const { user, saveProfile } = useApp();
+  const navigate = usePageNavigation();
   if (root === "members") return <PublicProfile id={page} />;
   if (root === "inbox") return <InboxPage />;
   if (root === "notices") return <NoticePage id={page} op={id} />;
@@ -249,24 +257,19 @@ export function Account({ parts: [root, page, id] }) {
         <Simple title="프로필 수정" back="/me">
           <Form
             onSave={async (d) => {
-              const signal = profileSave.start();
-              const updated = await Me.updateProfile(d);
-              if (updated.id !== user.id) throw Error("프로필 저장 결과를 확인해주세요.");
-              if (!signal.aborted) go("/me");
-              refreshUser(updated);
+              await saveProfile(d);
+              navigate("/me");
             }}
           >
-            <Field name="name" label="이름" value={user.name} maxLength={30} />
-            <Field
+            <ProfileField name="name" label="이름" maxLength={30} />
+            <ProfileField
               name="nickname"
               label="닉네임"
-              value={user.nickname}
               maxLength={30}
             />
-            <Field
+            <ProfileField
               name="avatarId"
               label="프로필 아이콘"
-              value={user.avatarId}
               options={[
                 ["default", "기본"],
                 ["star", "별"],
@@ -274,12 +277,11 @@ export function Account({ parts: [root, page, id] }) {
                 ["clover", "클로버"],
               ]}
             />
-            <Field
+            <ProfileField
               name="introduction"
               type="textarea"
               label="자기소개"
               optional
-              value={user.introduction}
               maxLength={500}
             />
           </Form>

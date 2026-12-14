@@ -60,4 +60,67 @@ def different_profile(page, handlers):
     expect(page.locator(".accountlink")).not_to_have_attribute("aria-label", "다른 합성 회원 마이페이지")
 
 
-run(refresh_while_writing, rejected_refresh, different_profile)
+def reopen_edit(page, handlers):
+    original = member(name="처음 이름", nickname="처음 별명", avatarId="default", introduction="처음 소개")
+    saved = member(name="새 이름", nickname="새 별명", avatarId="heart", introduction="새 소개")
+    saves = []
+    handlers["GET", PROFILE] = lambda r: r.fulfill(json=original)
+    handlers["PATCH", PROFILE] = saves.append
+    login(page, "/me")
+    edit = page.get_by_role("link", name="프로필 수정")
+    edit.click()
+    icon = page.get_by_role("combobox", name="프로필 아이콘")
+    intro = page.get_by_role("textbox", name="자기소개", exact=True)
+    field(page, "이름").fill(saved["name"])
+    field(page, "닉네임").fill(saved["nickname"])
+    intro.fill(saved["introduction"])
+    icon.select_option(saved["avatarId"])
+    with page.expect_request(lambda r: r.method == "PATCH"):
+        button(page, "저장").click()
+    page.locator("main a.back").click()
+    edit.click()
+    field(page, "닉네임").fill("다음 별명")
+    button(page, "저장").click()
+    expect(page.get_by_role("alert")).to_contain_text("저장 중")
+    assert len(saves) == 1
+    handlers["GET", PROFILE] = lambda r: r.fulfill(json=saved)
+    with page.expect_response(lambda r: r.url == BASE + PROFILE and r.request.method == "GET"):
+        saves.pop().fulfill(json=saved)
+    expect(field(page, "닉네임")).to_have_value("다음 별명")
+    expect(field(page, "이름")).to_have_value(saved["name"])
+    expect(intro).to_have_value(saved["introduction"])
+    expect(icon).to_have_value("heart")
+    handlers["GET", PROFILE] = lambda r: r.fulfill(json={**saved, "nickname": "다음 별명"})
+    with page.expect_request(lambda r: r.method == "PATCH") as last:
+        button(page, "저장").click()
+    assert last.value.post_data_json == {"nickname": "다음 별명"}
+    saves.pop().fulfill(json={**saved, "nickname": "다음 별명"})
+    expect(page).to_have_url(BASE + "/me")
+    expect(page.get_by_role("heading", name="다음 별명")).to_be_visible()
+
+
+def clear_introduction(page, handlers):
+    original = member(introduction="기존 소개")
+    writes = []
+
+    def save(route):
+        writes.append(route.request.post_data_json)
+        if len(writes) == 1:
+            return route.fulfill(status=503, json={})
+        original.update(writes[-1])
+        route.fulfill(json=original)
+
+    handlers["GET", PROFILE] = lambda r: r.fulfill(json=original)
+    handlers["PATCH", PROFILE] = save
+    login(page, "/me/edit")
+    intro = page.get_by_role("textbox", name="자기소개", exact=True)
+    intro.fill("")
+    button(page, "저장").click()
+    expect(page.get_by_role("alert")).to_be_visible()
+    expect(intro).to_have_value("")
+    button(page, "저장").click()
+    expect(page).to_have_url(BASE + "/me")
+    assert writes == [{"introduction": ""}] * 2
+
+
+run(refresh_while_writing, rejected_refresh, different_profile, reopen_edit, clear_introduction)

@@ -16,7 +16,7 @@ import { getLostStatusLabel } from "../constants/lostFound";
 import { ROUTES } from "../routes/routes";
 import { sharedPostMessage } from "../routes/sharedPost";
 import { requestPhoto } from "../services/api/photoResponse";
-import { currentListCache } from "../services/listCache";
+import { currentListCache, isTemporaryReadError } from "../services/listCache";
 import { roomOptions } from "../services/chatLabels";
 import { communityBoardQuery, communityPageSize, readCommunityBoard } from "../services/communityBoard";
 import {
@@ -319,25 +319,39 @@ function Gallery({ kind, item, remove, disabled }) {
   );
 }
 function Likes({ id }) {
+  const [unconfirmed, setUnconfirmed] = useState(null);
   const s = useData(async (signal) =>
     Promise.all([
       C.getMyLike(id, undefined, signal),
       C.getLikeCount(id, undefined, signal),
     ]),
   );
+  async function toggle(liked) {
+    const cache = currentListCache();
+    setUnconfirmed(null);
+    try {
+      await (liked ? C.unlikePost : C.likePost)(id);
+    } catch (error) {
+      if (!isTemporaryReadError(error) || error.status === 429) throw error;
+      // The write may have succeeded. Check the current state before
+      // offering the same action again, without repeating the write.
+      cache.invalidate("community");
+      setUnconfirmed({ previous: s.data, expected: !liked });
+    }
+    s.reload();
+  }
   return (
     <Result state={s}>
       {([liked, n]) => (
-        <Action
-          aria-pressed={liked}
-          fn={async () => {
-            await (liked ? C.unlikePost : C.likePost)(id);
-            s.reload();
-          }}
-        >
-          <Heart size={16} fill={liked ? "currentColor" : "none"} /> 좋아요{" "}
-          {n.count}
-        </Action>
+        <>
+          <Action aria-pressed={liked} disabled={unconfirmed?.previous === s.data} fn={() => toggle(liked)}>
+            <Heart size={16} fill={liked ? "currentColor" : "none"} /> 좋아요{" "}
+            {n.count}
+          </Action>
+          {unconfirmed && unconfirmed.previous !== s.data && unconfirmed.expected !== liked && (
+            <small className="error" role="alert">좋아요 변경이 확인되지 않았어요. 다시 시도해주세요.</small>
+          )}
+        </>
       )}
     </Result>
   );

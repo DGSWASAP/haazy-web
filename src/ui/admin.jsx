@@ -122,9 +122,17 @@ function ReviewItem({ item, onFinish }) {
   );
 }
 const grades = ["BRONZE", "SILVER", "GOLD", "VIP", "ADMIN"];
+function matchingMember(expected, member) {
+  if (expected.id !== member.id)
+    throw Object.assign(Error("회원 번호가 일치하지 않아요. 다시 검색해주세요."), {
+      code: "INVALID_ADMIN_USER_RESPONSE",
+    });
+  return member;
+}
 function UsersAdmin() {
   const [results, setResults] = useState(null),
     [who, pick] = useState(null),
+    [writing, setWriting] = useState([]),
     selection = useRequestScope(),
     { announce } = useApp();
 
@@ -142,15 +150,24 @@ function UsersAdmin() {
       if (!signal.aborted) throw error;
     }
   }
+  // Reselecting or searching again remounts the member form. Keep pending
+  // writes at the list level so another member can still be opened.
+  async function run(task) {
+    const id = who.id;
+    if (writing.includes(id)) return false;
+    setWriting((ids) => [...ids, id]);
+    try {
+      return await task();
+    } finally {
+      setWriting((ids) => ids.filter((value) => value !== id));
+    }
+  }
   async function update(data) {
     const signal = selection.start();
-    const original = results?.find((row) => row.id === String(who.id));
-    const saved = await Admin.updateUser(who.email, data);
-    if (original) {
-      setResults((rows) => rows?.map((row) =>
-        row === original ? { ...row, name: saved.name } : row,
-      ) ?? null);
-    }
+    const saved = matchingMember(who, await Admin.updateUser(who.email, data));
+    setResults((rows) => rows?.map((row) =>
+      row.id === saved.id ? { ...row, name: saved.name } : row,
+    ) ?? null);
     if (signal.aborted) return;
     pick(saved);
     announce("회원 정보를 저장했어요.");
@@ -158,7 +175,7 @@ function UsersAdmin() {
   async function remove() {
     const signal = selection.start();
     await Admin.deleteUser(who.email);
-    setResults((rows) => rows?.filter((row) => row.id !== String(who.id)) ?? null);
+    setResults((rows) => rows?.filter((row) => row.id !== who.id) ?? null);
     if (!signal.aborted) pick(null);
   }
   return (
@@ -177,14 +194,19 @@ function UsersAdmin() {
         <Row key={r.id} title={r.name} meta={<span id={"member-email-" + r.id}>{r.email}</span>}>
           <Action
             aria-describedby={"member-email-" + r.id}
-            aria-current={String(who?.id) === r.id ? "true" : undefined}
-            fn={() => read((signal) => Admin.getUser(r.email, undefined, signal), pick)}
+            aria-current={who?.id === r.id ? "true" : undefined}
+            disabled={writing.includes(r.id)}
+            fn={() => read(
+              (signal) => Admin.getUser(r.email, undefined, signal),
+              (member) => pick(matchingMember(r, member)),
+            )}
           >
             회원 선택
           </Action>
         </Row>
       ))}
-      {who && <MemberControls key={who.id} who={who} update={update} remove={remove} />}
+      {who && <MemberControls key={who.id} who={who} update={update} remove={remove}
+        busy={writing.includes(who.id)} run={run} />}
       <Extras title="회원 생성">
         <Form
           label="회원 생성"
@@ -213,20 +235,20 @@ function UsersAdmin() {
     </Simple>
   );
 }
-function MemberControls({ who, update, remove }) {
-  const [busy, setBusy] = useState(false);
-  async function run(task) {
-    setBusy(true);
+function MemberControls({ who, update, remove, busy, run }) {
+  const [stale, setStale] = useState(false);
+  async function save(data) {
     try {
-      return await task();
-    } finally {
-      setBusy(false);
+      await update(data);
+    } catch (error) {
+      if (error.code === "INVALID_ADMIN_USER_RESPONSE") setStale(true);
+      throw error;
     }
   }
   return (
-    <fieldset className="inset" disabled={busy}>
+    <fieldset className="inset" disabled={busy || stale}>
       <strong>{who.email} · 회원 ID {who.id}</strong>
-      <Form onSave={(data) => run(() => update(data))}>
+      <Form onSave={(data) => run(() => save(data))}>
         <Field label="이름" name="name" value={who.name} />
         <Field label="닉네임" name="nickname" value={who.nickname} />
         <Field label="등급" name="grade" options={grades} value={who.grade} />

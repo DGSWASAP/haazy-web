@@ -138,7 +138,7 @@ export function ErrandCard({ item, compact = false, board = false }) {
           <span>{item.location || "교내"}</span>
         </span>
       </div>
-      <b className="amount">
+      <b className={item.price >= 100_000_000 ? "amount long" : "amount"}>
         {fmt(item.price)}
         <span>P</span>
       </b>

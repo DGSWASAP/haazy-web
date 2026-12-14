@@ -178,7 +178,7 @@ def photo_space(page, handlers):
 def long_cards(page, handlers):
     title = "체육대회 준비물 미술실로 옮기기 " * 5 + "마지막 조"
     location = "신관 도서관 2층 북쪽 계단 앞 사물함 " * 10 + "오른쪽"
-    errand = {**ERRAND, "title": title, "content": f"\u2063장소: {location}\n\n준비 물품"}
+    errand = {**ERRAND, "title": title, "price": 2147483647, "content": f"\u2063장소: {location}\n\n준비 물품"}
     found = {**ITEM, "title": title, "location": location}
     handlers["GET", ERRANDS] = lambda r: r.fulfill(json={"content": [errand], "number": 0, "totalPages": 1})
     handlers["GET", LOST] = lambda r: r.fulfill(json=[found])
@@ -189,6 +189,13 @@ def long_cards(page, handlers):
             page.goto(BASE + "/lost")
         card = page.locator(selector)
         expect(card.get_by_role("heading", name=title, exact=True)).to_be_visible()
+        if card.locator(".amount").count():
+            assert card.locator(".amount").evaluate("""el => {
+                const r = document.createRange();
+                r.selectNodeContents(el);
+                return r.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(el).fontSize)
+                    && el.scrollWidth <= el.clientWidth;
+            }""")
         assert card.locator("h3").evaluate(
             "el => el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) * 3 + 1"
         )

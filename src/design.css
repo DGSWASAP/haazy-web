@@ -278,6 +278,9 @@ a.primary:hover {
 .occupied:before {
   background: #d28a1b;
 }
+.offer:not(.compact) {
+  container-type: inline-size;
+}
 .offer:not(.compact) .availability {
   position: absolute;
   top: 10px;
@@ -317,6 +320,12 @@ a.primary:hover {
 .amount span {
   font: 700 12px system-ui;
   margin-left: 3px;
+}
+@container (max-width: 165px) {
+  .offer:not(.compact) .amount.long {
+    font-size: 14px;
+    padding-inline: 7px;
+  }
 }
 .offerlist {
   display: grid;

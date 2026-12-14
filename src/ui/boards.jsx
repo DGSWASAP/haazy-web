@@ -574,6 +574,22 @@ function Replies({ id, parent, expanded }) {
     </div>
   );
 }
+async function removePhoto(kind, item, photo, signal) {
+  const cache = currentListCache();
+  const same = (entry) => String(entry.id) === String(photo);
+  try {
+    await (kind === "lost" ? L.deleteLostPhoto : E.deleteErrandPhoto)(item.id, photo);
+    return item.photos.filter((entry) => !same(entry));
+  } catch (error) {
+    // A previous DELETE may have succeeded without a response. A 404 alone
+    // doesn't tell us whether the photo, or the whole record, is missing.
+    if (error.status !== 404 || signal.aborted || currentListCache() !== cache) throw error;
+    const fresh = await detail[kind](item.id, undefined, signal);
+    if (!Array.isArray(fresh.photos) || fresh.photos.some(same)) throw error;
+    cache.invalidate(kind);
+    return fresh.photos;
+  }
+}
 function Preview({ file }) {
   const [url, set] = useState("");
   useEffect(() => {
@@ -729,13 +745,8 @@ function Editor({ kind, item }) {
                 ? undefined
                 : (photo, button) => t.run(async () => {
                     if (button === document.activeElement) deleting.current = button;
-                    await (
-                      kind === "lost" ? L.deleteLostPhoto : E.deleteErrandPhoto
-                    )(item.id, photo);
-                    setOld((current) => ({
-                      ...current,
-                      photos: current.photos.filter((p) => String(p.id) !== String(photo)),
-                    }));
+                    const photos = await removePhoto(kind, old, photo, submission.start());
+                    setOld((current) => ({ ...current, photos }));
                   })
             }
           />

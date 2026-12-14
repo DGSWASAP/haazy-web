@@ -28,6 +28,12 @@ npm run connected
 
 학교 이메일 로그인은 기존 API를 사용합니다. Google 로그인은 기존 서버에 웹 클라이언트 ID가 설정되어 있고 Google에도 웹 Origin이 등록되어 있어야 합니다.
 
+## 비밀번호 찾기
+
+`/login/reset-password`에서 학교 이메일로 받은 숫자 6자리를 확인한 뒤 새 비밀번호를 입력합니다. 변경 토큰은 화면을 떠나거나 만료되면 폐기합니다. 변경 후 새 비밀번호로 로그인하세요.
+
+먼저 서버 전체에 `/auth/user/password-reset/otp/send`, `/otp/verify`, `/otp/complete`를 제공하는 버전을 배포한 뒤 웹을 배포합니다. 기존 웹과 앱은 32자리 복구 경로를 계속 사용할 수 있습니다.
+
 ## Vercel 빌드
 
 ```sh
@@ -51,6 +57,7 @@ Python Playwright와 Chromium이 있는 환경에서 아래 명령을 실행합�
 ```sh
 npm test
 npm run build:vercel
+python3 tests/password-reset.py
 for test in tests/*-state.py tests/chat-composer.py tests/chat-participants.py tests/room-refresh.py; do
   python3 "$test" || exit 1
 done

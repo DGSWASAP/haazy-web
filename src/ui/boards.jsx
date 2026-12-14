@@ -122,7 +122,9 @@ function BoardList({ kind }) {
           placeholder={
             kind === "community"
               ? "현재 페이지 게시글 검색"
-              : "제목 또는 키워드로 검색"
+              : kind === "lost"
+                ? "제목·내용·장소 검색"
+                : "제목 또는 키워드로 검색"
           }
         />
         {kind === "lost" && (

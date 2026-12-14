@@ -111,7 +111,19 @@ def local_filters(page, handlers):
     field(page, "홈에서 검색").fill("abc")
     expect(page.locator(".homeview a[href^='/lost/']")).to_have_count(1)
     page.locator(".homeview a[href='/lost']").click()
-    field(page, "검색").fill(" abc ")
+    search = field(page, "검색")
+    expect(search).to_be_visible()
+    page.evaluate("document.fonts.ready")
+    assert search.evaluate("""el => {
+        const ctx = document.createElement("canvas").getContext("2d");
+        ctx.font = getComputedStyle(el, "::placeholder").font;
+        return ctx.measureText(el.placeholder).width <= el.clientWidth;
+    }""")
+    search.fill(" abc ")
+    expect(page.locator(".foundcard")).to_have_count(1)
+    field(page, "분실·습득 유형").select_option("FOUND" if ITEM["type"] == "LOST" else "LOST")
+    expect(page.get_by_text("검색 결과가 없어요.")).to_be_visible()
+    field(page, "분실·습득 유형").select_option("")
     expect(page.locator(".foundcard")).to_have_count(1)
     assert len(reads) == 1
 

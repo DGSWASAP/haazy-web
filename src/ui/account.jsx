@@ -1201,7 +1201,7 @@ function InboxPage() {
     return () => setInboxUntil(null);
   }, [s.data?.newUntil, setInboxUntil]);
   return (
-    <InboxSelection.Provider value={selection}>
+    <InboxSelection.Provider value={{ selection, refreshError: s.refreshError && !s.refreshing }}>
       <Title title="알림함" />
       <PageRows
         s={s}
@@ -1213,7 +1213,7 @@ function InboxPage() {
   );
 }
 function InboxRow({ x, reload }) {
-  const selection = React.useContext(InboxSelection);
+  const { selection, refreshError } = React.useContext(InboxSelection);
   const { announce } = useApp();
   const navigate = usePageNavigation();
   const [show, set] = useState(false),
@@ -1224,6 +1224,8 @@ function InboxRow({ x, reload }) {
   const task = useTask();
   const decision = useTask();
   const open = useRef(false);
+  const latest = useRef(x);
+  latest.current = x;
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const invite = x.type === "CHAT_INVITATION";
@@ -1236,20 +1238,29 @@ function InboxRow({ x, reload }) {
   // Marking the invitation read refreshes the inbox. The new list can
   // already include a decision made on another device.
   useEffect(() => {
-    if (show && status !== "PENDING" && !decision.busy) close();
-  }, [show, status, decision.busy]);
+    if (!invite || decision.busy) return;
+    if (status !== "PENDING") {
+      decision.setError("");
+      if (show) close();
+    } else if (show && stale === x && refreshError) {
+      // The retry action for a failed inbox refresh is outside the dialog.
+      close();
+    }
+  }, [invite, show, status, decision.busy, stale, x, refreshError]);
   function decide(choice) {
-    if (status !== "PENDING") return;
+    if (status !== "PENDING" || stale === x) return;
     decision.run(async () => {
       let result;
       try {
         result = await Chat.decideChatInvitation(x.id, choice);
       } catch (error) {
         if (!live.current) return;
-        if (error.status === 409 || error.data?.code === "CHAT_INVITATION_NOT_FOUND") {
-          // A different device may already have decided. Wait for a fresh list entry.
-          setStale(x);
-          close();
+        const conflict = error.status === 409 || error.data?.code === "CHAT_INVITATION_NOT_FOUND";
+        if (conflict || isTemporaryReadError(error)) {
+          // A receipt refresh may have replaced the row since the click.
+          // Only a new inbox response can confirm the outcome of the decision.
+          setStale(latest.current);
+          if (conflict) close();
           reload();
         }
         throw error;
@@ -1328,7 +1339,8 @@ function InboxRow({ x, reload }) {
           </small>
         </span>
       </button>{!show && <><Feedback task={task} /><Feedback task={decision} /></>}</span>
-      {show && <Invitation item={x} readError={task.error} decision={decision} decide={decide} close={close} />}
+      {show && <Invitation item={x} readError={task.error}
+        decision={stale === x ? { ...decision, busy: true } : decision} decide={decide} close={close} />}
     </div>
   );
 }

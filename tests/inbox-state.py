@@ -97,4 +97,80 @@ def resolved_elsewhere(page, handlers):
     expect(rows.first).to_have_attribute("aria-disabled", "true")
 
 
-run(latest_selection, reselect_pending, dialog_wins, resolved_elsewhere)
+def read_during_decision(page, handlers):
+    item = invitation()
+    decisions = []
+    handlers["PUT", INVITATION + "/decision"] = decisions.append
+    rows, pending = open_inbox(page, handlers, [item])
+    with page.expect_request(BASE + INBOX + "/EVENT/33/read"):
+        rows.first.click()
+    with page.expect_request(BASE + INVITATION + "/decision"):
+        button(page, "초대 수락").click()
+    # The read receipt updates the row after the decision started.
+    item.update({"readAt": STAMP, "title": "읽은 초대"})
+    pending.pop().fulfill(status=204)
+    expect(rows.first).to_contain_text("읽은 초대")
+    valid = handlers["GET", INBOX]
+    handlers["GET", INBOX] = lambda r: r.fulfill(status=503, json={})
+    decisions.pop().fulfill(status=409, json={"code": "CHAT_INVITATION_CONFLICT"})
+    retry = button(page, "다시 시도")
+    expect(retry).to_be_visible()
+    expect(rows.first).to_be_disabled()
+    expect(rows.first).to_contain_text("상태 확인 필요")
+    item["invitationStatus"] = "DECLINED"
+    handlers["GET", INBOX] = valid
+    retry.click()
+    expect(rows.first).to_contain_text("거절함")
+    expect(page.locator(".inboxrow [role=alert]")).to_have_count(0)
+
+
+def lost_decision(page, handlers):
+    item = {**invitation(), "readAt": STAMP}
+    submitted = []
+
+    def accept(route):
+        submitted.append(route.request.post_data_json)
+        item["invitationStatus"] = "ACCEPTED"
+        route.fulfill(status=503, json={})
+
+    handlers["PUT", INVITATION + "/decision"] = accept
+    handlers["PUT", "/api/chat/rooms/5/read"] = lambda r: r.fulfill(status=204)
+    rows, _ = open_inbox(page, handlers, [item])
+    rows.first.click()
+    button(page, "초대 수락").click()
+    expect(rows.first).to_contain_text("수락함")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(page.locator(".inboxrow [role=alert]")).to_have_count(0)
+    expect(page).to_have_url(BASE + "/inbox")
+    rows.first.press("Enter")
+    expect(page).to_have_url(BASE + "/chats/5")
+    assert submitted == [{"status": "ACCEPTED"}]
+
+
+def confirmation_retry(page, handlers):
+    item = {**invitation(), "readAt": STAMP}
+    checks = []
+    handlers["PUT", INVITATION + "/decision"] = lambda r: r.fulfill(status=503, json={})
+    rows, _ = open_inbox(page, handlers, [item])
+    rows.first.click()
+    accept = button(page, "초대 수락")
+    expect(accept).to_be_enabled()
+    valid = handlers["GET", INBOX]
+    handlers["GET", INBOX] = checks.append
+    with page.expect_request(BASE + INBOX + "?*"):
+        accept.click()
+    expect(accept).to_be_disabled()
+    expect(button(page, "초대 거절")).to_be_disabled()
+    checks.pop().fulfill(status=503, json={})
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(rows.first).to_be_disabled()
+    handlers["GET", INBOX] = valid
+    button(page, "다시 시도").click()
+    expect(rows.first).to_be_enabled()
+    rows.first.click()
+    expect(accept).to_be_enabled()
+    page.keyboard.press("Escape")
+
+
+run(latest_selection, reselect_pending, dialog_wins, resolved_elsewhere, read_during_decision,
+    lost_decision, confirmation_retry)

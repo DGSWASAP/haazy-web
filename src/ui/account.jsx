@@ -717,7 +717,7 @@ function TicketDetail({ id, report, admin, base }) {
       : report
         ? Safety.getMyReport
         : Member.getMyInquiry)(
-      admin || !report ? Number(id) : id,
+      id,
       undefined,
       sig,
     ),
@@ -763,7 +763,7 @@ function TicketDetail({ id, report, admin, base }) {
                 onSave={async (d) => {
                   clearReceipt();
                   try {
-                    const updated = await (report ? Support.processReport : Support.processInquiry)(Number(id), d);
+                    const updated = await (report ? Support.processReport : Support.processInquiry)(id, d);
                     // The PATCH returns the saved record. Only the target preview is GET-only.
                     setSaved({
                       data: report ? { ...updated, target: x.target } : updated,

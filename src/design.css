@@ -1249,10 +1249,27 @@ a.primary:hover {
   overflow: hidden;
 }
 .roomrow {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
+  gap: 4px 12px;
   padding: 15px;
+}
+.roomrow .roomavatar {
+  grid-row: 1 / 3;
+}
+.roomrow .rowbody {
+  display: contents;
+}
+.roomrow .rowbody strong {
+  grid-column: 2 / -1;
+}
+.roomrow .rowbody strong,
+.roomdetail .pagehead h1 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 .roomrow + .roomrow {
   border-top: 1px solid #efeff2;
@@ -1368,6 +1385,15 @@ dl.admin-report-identities {
 .roomdetail .pagehead {
   margin-bottom: 14px;
 }
+.roomdetail .pagehead > div,
+.chatmobile .pagehead > div {
+  min-width: 0;
+}
+.roomdetail .pagehead .button,
+.chatmobile .pagehead .button {
+  flex: none;
+  white-space: nowrap;
+}
 .roomdetail .pagehead h1 {
   font-size: 26px;
 }
@@ -1450,12 +1476,10 @@ dl.admin-report-identities {
   }
   .roomrow {
     padding-inline: 4px;
+    row-gap: 1px;
   }
   .roomrow + .roomrow {
     border-color: #e9e9ed;
-  }
-  .roomrow .rowbody {
-    gap: 1px;
   }
   .pagehead {
     align-items: center;
@@ -1582,8 +1606,6 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
     padding-block: 6px calc(70px + env(safe-area-inset-bottom));
   }
   .workspace main[data-page="chats"]:has(.composer) .pagehead { flex: none; margin-bottom: 8px; }
-  .chatmobile .pagehead > div { min-width: 0; }
-  .chatmobile .pagehead .button { flex: none; }
   .chatmobile .pagehead h1 {
     font-size: clamp(19px,5.4vw,25px);
     white-space: nowrap;

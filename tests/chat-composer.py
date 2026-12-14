@@ -266,4 +266,38 @@ def chat_search(page, handlers):
         assert "자료" not in page.evaluate("JSON.stringify(history.state)")
 
 
-run(send_text, attach_and_resize, replace_photo, room_retry, reveal_latest, confirmed_send, chat_search)
+def long_room_title(page, handlers):
+    rooms = "/api/chat/rooms/my/page"
+    sample = DEMO[rooms + "?page=0&size=20"]["json"]
+    name = "겨울방학 독서 프로젝트 도서 선정 및 동아리 행사 준비를 위한 모임 " * 2 + "결과 발표"
+    handlers["GET", rooms] = lambda r: r.fulfill(json={
+        **sample, "content": [{**sample["content"][0], "name": name}],
+    })
+    handlers["GET", ROOM] = lambda r: r.fulfill(json={**DEMO[ROOM]["json"], "name": name})
+    handlers["GET", ROOM + "/invitations"] = lambda r: r.fulfill(json=[])
+    handlers["PUT", ROOM + "/read"] = lambda r: r.fulfill(status=204)
+    if page.viewport_size["width"] >= 1000:
+        page.set_viewport_size({"width": 1000, "height": 768})
+    login(page, "/chats")
+    row = page.get_by_role("link", name=name)
+    expect(row).to_be_visible()
+    assert row.locator("strong").evaluate(
+        "el => el.clientHeight <= 2 * parseFloat(getComputedStyle(el).lineHeight) + 1"
+    )
+    row.press("Enter")
+    expect(page.locator(".bubble")).to_have_count(3)
+    expect(page.get_by_role("heading", name=name)).to_be_visible()
+    info = page.get_by_role("link", name="대화방 정보")
+    assert info.evaluate("""el => {
+        const text = document.createRange();
+        text.selectNodeContents(el.lastChild);
+        return text.getClientRects().length === 1;
+    }""")
+    info.press("Enter")
+    full = page.get_by_role("heading", name=name)
+    expect(full).to_be_visible()
+    assert full.evaluate("el => el.scrollHeight <= el.clientHeight + 2 && el.scrollWidth <= el.clientWidth")
+
+
+run(send_text, attach_and_resize, replace_photo, room_retry, reveal_latest, confirmed_send, chat_search,
+    long_room_title)

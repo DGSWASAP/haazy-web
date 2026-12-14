@@ -142,7 +142,7 @@ function Rooms({ wide, active, view: { page, q }, update }) {
                       {roomInitial(x.name)}
                     </span>
                     <span className="rowbody">
-                      <strong>{x.name}</strong>
+                      <strong title={x.name}>{x.name}</strong>
                       <small>{roomPreview(x.lastMessage)}</small>
                     </span>
                     {x.unread ? (

@@ -53,6 +53,7 @@ import {
   useApp,
   Extras,
   useRequestKey,
+  useRequestScope,
   useTask,
   Feedback,
   fmt,
@@ -455,27 +456,42 @@ function MyErrands() {
 }
 function PointPreview({ user }) {
   const key = "haazy.point-preview." + BASE_URL + "." + user.id;
-  const stored = useData(() => {
+  const writes = useRequestScope();
+  function read() {
     try {
       return Number(localStorage.getItem(key)) || 0;
     } catch {
       throw Error("이 브라우저에서 체험 포인트를 불러올 수 없어요.");
     }
-  }, [key], { keepOnReload: true });
+  }
+  const stored = useData(read, [key], { keepOnReload: true });
+  useEffect(() => {
+    const changed = (event) => {
+      if (event.key === key || event.key === null) stored.reload();
+    };
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
+  }, [key, stored.reload]);
+  function add({ amount }) {
+    const n = Number(amount);
+    function commit() {
+      // Another tab may have changed the total since this form was rendered.
+      const next = read() + n;
+      if (n <= 0 || !Number.isSafeInteger(next)) throw Error("금액을 확인해주세요.");
+      try {
+        localStorage.setItem(key, String(next));
+      } catch {
+        throw Error("체험 포인트를 저장하지 못했어요. 브라우저 저장 공간을 확인해주세요.");
+      }
+      stored.reload();
+    }
+    return navigator.locks ? navigator.locks.request(key, { signal: writes.start() }, commit) : commit();
+  }
   return (
     <Extras title="포인트 충전 체험">
       <Result state={stored}>{amount => <>
         <p>체험 포인트 {fmt(amount)} P · 실제 사용 가능한 잔액과 별도로 보관합니다.</p>
-        <Form label="체험 포인트 추가" onSave={(d) => {
-          const n = Number(d.amount), next = n + amount;
-          if (n <= 0 || !Number.isSafeInteger(next)) throw Error("금액을 확인해주세요.");
-          try {
-            localStorage.setItem(key, String(next));
-          } catch {
-            throw Error("체험 포인트를 저장하지 못했어요. 브라우저 저장 공간을 확인해주세요.");
-          }
-          stored.reload();
-        }}>
+        <Form label="체험 포인트 추가" onSave={add}>
           <Field name="amount" type="number" min="1" label="체험 포인트" />
         </Form>
       </>}</Result>

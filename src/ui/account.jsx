@@ -517,7 +517,7 @@ function ReportForm() {
         onSave={async (d) => {
           await Safety.createReport({
             ...d,
-            requestId: key(JSON.stringify(d)),
+            requestId: key(JSON.stringify([d.targetType, d.targetId, d.reason.trim()])),
           });
           navigate("/me/reports");
         }}
@@ -591,7 +591,7 @@ function Tickets({ kind, id, admin = false }) {
           onSave={async (d) => {
             await Member.createInquiry({
               ...d,
-              requestId: key(JSON.stringify(d)),
+              requestId: key(JSON.stringify([d.title.trim(), d.content.trim()])),
             });
             navigate(base);
           }}

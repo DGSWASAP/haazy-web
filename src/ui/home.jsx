@@ -93,7 +93,11 @@ export function ItemPicture({ url, load, alt = "", kind, ready = true }) {
   }, [url, ready]);
   if (kind && (!url || src?.url !== url)) {
     const Icon = { errand: HandHelping, lost: ScanSearch, found: PackageCheck }[kind];
-    return <span aria-hidden="true" className={"photohint " + kind}><Icon size={24} strokeWidth={1.55} /></span>;
+    return (
+      <span aria-hidden="true" className={"photohint " + kind + (url ? "" : " no-photo")}>
+        <Icon size={24} strokeWidth={1.55} />
+      </span>
+    );
   }
   return (
     <img

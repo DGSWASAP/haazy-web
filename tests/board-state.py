@@ -116,6 +116,26 @@ def local_filters(page, handlers):
     assert len(reads) == 1
 
 
+def photo_space(page, handlers):
+    photo = "/api/errands/6/photos/1"
+    pending = []
+    handlers["GET", photo] = pending.append
+    with page.expect_request(BASE + photo):
+        login(page, "/explore")
+    card = page.locator('.boardtiles a[href="/errands/6"]')
+    expect(card.locator(".photohint")).to_be_visible()
+    image = card.locator(".offerimg")
+    badge = card.locator(".availability")
+    title = card.locator("h3")
+    before = [el.bounding_box() for el in (image, badge, title)]
+    record = DEMO[photo]
+    pending.pop().fulfill(path=ROOT / "demo/media" / record["media"], content_type=record["type"])
+    expect(card.locator("img")).to_be_visible()
+    assert [el.bounding_box() for el in (image, badge, title)] == before
+    no_photo = page.locator(".boardtiles .foundcard .offerimg").first
+    assert no_photo.bounding_box()["height"] < image.bounding_box()["height"]
+
+
 def partial_failure(page, handlers):
     handlers["GET", LOST] = lambda r: r.fulfill(status=503, json={})
     login(page, "/explore")
@@ -174,4 +194,4 @@ def lost_actions(page, handlers):
     expect(remove).to_have_count(0)
 
 
-run(pages, local_filters, partial_failure, repeated_lost_page, lost_actions)
+run(pages, local_filters, photo_space, partial_failure, repeated_lost_page, lost_actions)

@@ -251,15 +251,22 @@ def failed_invitation(page, handlers):
     expect(dialog.get_by_role("alert")).to_be_in_viewport(ratio=1)
     expect(accept).to_be_in_viewport(ratio=1)
     assert not pending
-    with page.expect_request(BASE + "/api/chat/invitations/11/decision"):
-        page.keyboard.press("Tab")
-        page.keyboard.press("Enter")
-    assert len(pending) == 1 and pending[0].request.post_data_json["status"] == "DECLINED"
-    item["invitationStatus"] = "DECLINED"
-    pending.pop().fulfill(json={"id": 11, "roomId": 5, "status": "DECLINED"})
+    decisions = []
+
+    def decide(route):
+        status = route.request.post_data_json["status"]
+        decisions.append(status)
+        item["invitationStatus"] = status
+        route.fulfill(json={"id": 11, "roomId": 5, "status": status})
+
+    handlers["PUT", "/api/chat/invitations/11/decision"] = decide
+    page.keyboard.press("Tab")
+    expect(button(page, "초대 거절")).to_be_focused()
+    page.keyboard.press("Enter")
     expect(dialog).to_have_count(0)
     expect(row).to_be_focused()
     expect(row).to_contain_text("거절함")
+    assert decisions == ["DECLINED"]
 
 
 def changed_invitation(page, handlers):

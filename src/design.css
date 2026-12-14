@@ -1248,6 +1248,20 @@ a.primary:hover {
   margin-top: 14px;
   overflow: hidden;
 }
+.candidate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.candidate .action {
+  display: contents;
+}
+.candidate .action > button {
+  white-space: nowrap;
+}
+.candidate .error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
 /* The rounded list clips an outline drawn outside a full-width row. */
 .roomlist > .roomrow:focus-visible,
 .settingslayout .menucards > .row:focus-visible {

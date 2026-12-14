@@ -57,6 +57,35 @@ def group(page, handlers):
     expect(field(page, "메시지")).to_be_visible()
 
 
+def selected_candidate(page, handlers):
+    people = [{**person, "nickname": "책 읽는 동아리의 모임장 다온"} for person in PEOPLE[:2]]
+    handlers["GET", ROOMS + "/candidates"] = lambda r: r.fulfill(json=people)
+    login(page, "/chats/new")
+    button(page, "그룹 채팅").press("Enter")
+    query = field(page, "회원 이름")
+    query.fill("다온")
+    query.press("Enter")
+    choice = button(page, "선택").first
+    expect(choice).to_be_visible()
+    assert choice.evaluate("""el => {
+        const text = document.createRange();
+        text.selectNodeContents(el);
+        return text.getClientRects().length === 1;
+    }""")
+    choice.press("Enter")
+    expect(choice).to_be_disabled()
+    expect(choice).to_have_accessible_description("책 읽는 동아리의 모임장 다온 · 회원 번호 1 · 선택됨")
+    expect(button(page, "선택").last).to_be_enabled()
+    button(page, "1:1 대화").click()
+    expect(choice).to_be_enabled()
+    expect(page.locator("#candidate-1")).not_to_contain_text("선택됨")
+    button(page, "그룹 채팅").click()
+    expect(choice).to_be_disabled()
+    button(page, "책 읽는 동아리의 모임장 다온 · 회원 번호 1 선택 취소").press("Enter")
+    expect(choice).to_be_enabled()
+    expect(page.locator("#candidate-1")).not_to_contain_text("선택됨")
+
+
 def direct(page, handlers):
     search(page, handlers)
     pending = []
@@ -79,12 +108,20 @@ def invitation(page, handlers):
     waiting = []
     handlers["GET", ROOM] = lambda r: r.fulfill(json={**DEMO[ROOM]["json"], "canInvite": True})
     handlers["GET", path] = lambda r: r.fulfill(json=waiting)
-    handlers["POST", path] = lambda r: r.fulfill(json={"roomId": 5, "id": 10, "status": "PENDING"})
+    handlers["POST", path] = lambda r: r.fulfill(status=503, json={})
     search(page, handlers, "/chats/5/members")
+    send = button(page, "초대 보내기").first
+    send.click()
+    error = page.locator(".candidate [role=alert]")
+    expect(error).to_be_visible()
+    rect = send.bounding_box()
+    assert error.bounding_box()["y"] >= rect["y"] + rect["height"]
+    handlers["POST", path] = lambda r: r.fulfill(json={"roomId": 5, "id": 10, "status": "PENDING"})
     waiting.append(PEOPLE[0])
     with page.expect_request(lambda r: r.method == "POST" and r.url == BASE + path):
         button(page, "초대 보내기").first.click()
     expect(page.get_by_text("초대 대기 · 동명", exact=True)).to_be_visible()
+    expect(error).to_have_count(0)
     expect(button(page, "초대 보내기").first).to_be_disabled()
     expect(button(page, "초대 보내기").nth(1)).to_be_enabled()
 
@@ -162,4 +199,4 @@ def manual_link(page, handlers):
     expect(page.locator(".share [role=status]")).to_contain_text("직접 복사")
 
 
-run(group, direct, invitation, invitation_without_list, share_target, manual_link)
+run(group, selected_candidate, direct, invitation, invitation_without_list, share_target, manual_link)

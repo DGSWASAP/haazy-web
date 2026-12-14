@@ -210,7 +210,7 @@ function Candidates({ pick, disabledFor, statusFor, action = "선택" }) {
             ? list.map((m) => {
               const status = statusFor?.(m);
               return (
-                <div className="row" key={m.id}>
+                <div className="row candidate" key={m.id}>
                   <b id={"candidate-" + m.id}>
                     {memberLabel(m, list)}
                     {status && <small> · {status}</small>}
@@ -263,7 +263,8 @@ function NewRoom() {
           ))}
         </div>
         <Candidates
-          disabledFor={(m) => group && (full || members.some((x) => x.id === m.id))}
+          disabledFor={() => group && full}
+          statusFor={(m) => group && members.some((x) => x.id === m.id) ? "선택됨" : ""}
           pick={(m, label) => {
             if (!group) return openRoom((signal) => Chat.openDirectChat(m.id, undefined, signal));
             set((prev) =>
@@ -275,19 +276,23 @@ function NewRoom() {
         />
         <div hidden={!group}>
           <div className="actions">
-            {members.map((m) => (
-              <button
-                key={m.id}
-                onClick={() => set(members.filter((x) => x.id !== m.id))}
-              >
-                {m.label === m.nickname ? memberLabel(m, members) : m.label} ×
-              </button>
-            ))}
+            {members.map((m) => {
+              const label = m.label === m.nickname ? memberLabel(m, members) : m.label;
+              return (
+                <button
+                  key={m.id}
+                  aria-label={label + " 선택 취소"}
+                  onClick={() => set(members.filter((x) => x.id !== m.id))}
+                >
+                  {label} ×
+                </button>
+              );
+            })}
           </div>
           <small role="status">
             {members.length}명 선택 · {full
               ? "선택할 수 있는 최대 인원이에요."
-              : `그룹 대화에 2~${Chat.MAX_GROUP_PARTICIPANTS}명을 선택해주세요.`}
+              : `그룹 대화에 2~${Chat.MAX_GROUP_PARTICIPANTS}명을 선택해 주세요.`}
           </small>
           <Form
             disabled={!group || members.length < 2}

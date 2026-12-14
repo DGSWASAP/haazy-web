@@ -79,12 +79,18 @@ export function confirmEmailVerification(email, code, signal) {
 }
 
 export function sendPasswordReset(email, signal) {
-  return publicRequest("/auth/user/password-reset/send", { method: "POST", body: { email }, signal });
+  return publicRequest("/auth/user/password-reset/otp/send", { method: "POST", body: { email }, signal });
 }
 
-export function confirmPasswordReset(email, code, newPassword, signal) {
-  return publicRequest("/auth/user/password-reset/confirm", {
-    method: "POST", body: { email, code, newPassword }, signal,
+export function verifyPasswordReset(email, code, signal) {
+  return publicRequest("/auth/user/password-reset/otp/verify", {
+    method: "POST", body: { email, code }, signal,
+  });
+}
+
+export function completePasswordReset(email, resetToken, newPassword, signal) {
+  return publicRequest("/auth/user/password-reset/otp/complete", {
+    method: "POST", body: { email, resetToken, newPassword }, signal,
   });
 }
 

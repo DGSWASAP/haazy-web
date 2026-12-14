@@ -11,15 +11,17 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / ".vercel/output"
 BASE = "http://127.0.0.1:4468"
 RESET = "/login/reset-password"
-API = "/auth/user/password-reset/"
+API = "/auth/user/password-reset/otp/"
 EMAIL = "reset-fixture@dgsw.hs.kr"
-CODE = "0123456789abcdef" * 2
+CODE = "013579"
+TOKEN = "fixture_" + "a" * 35
+PROOF = {"resetToken": TOKEN, "expiresIn": 300}
 PASSWORD = "Fixture-only-123!"
 NOTICE = "코드를 요청했습니다. 가입된 학교 이메일이면 재설정 코드를 보냅니다. 가장 최근 코드의 유효 시간은 발급 후 10분입니다."
 
 
 def scenario(browser, width):
-    context = browser.new_context(viewport={"width": width, "height": 850}, service_workers="block")
+    context = browser.new_context(viewport={"width": width, "height": 850}, is_mobile=width < 500, has_touch=width < 500, service_workers="block")
     context.grant_permissions(["clipboard-read", "clipboard-write"], origin=BASE)
     pending, calls, external, logs, urls = [], [], [], [], []
     responses = json.loads((ROOT / "demo/responses.json").read_text())
@@ -62,6 +64,7 @@ def scenario(browser, width):
     status = page.get_by_role("status")
     alert = page.get_by_role("alert")
     code = page.get_by_label("재설정 코드", exact=True)
+    verify = page.get_by_role("button", name="코드 확인", exact=True)
     password = page.get_by_label("새 비밀번호", exact=True)
     repeat = page.get_by_label("새 비밀번호 확인")
     change = page.get_by_role("button", name="비밀번호 변경", exact=True)
@@ -79,7 +82,7 @@ def scenario(browser, width):
 
     def check_secrets():
         saved = page.evaluate("JSON.stringify([localStorage, sessionStorage, history.state])")
-        for secret in (CODE, CODE.upper(), PASSWORD):
+        for secret in (CODE, TOKEN, PASSWORD):
             assert all(secret not in item for item in [saved, *urls, *logs])
         assert not external
 
@@ -109,8 +112,12 @@ def scenario(browser, width):
     expect(code).to_be_focused()
     page.keyboard.type(CODE)
     expect(code).to_have_value(CODE)
-    password.fill(PASSWORD)
+    expect(password).to_have_count(0)
+    expect(repeat).to_have_count(0)
+    expect(change).to_have_count(0)
+    abandoned = post(verify, "verify", {"email": unknown, "code": CODE})
     back.click()
+    abandoned.fulfill(json=PROOF)
     page.go_back()
     expect(address).to_have_value("")
     expect(code).to_have_count(0)
@@ -120,7 +127,7 @@ def scenario(browser, width):
     post(send, "send", {"email": unknown}).fulfill(status=202, body="")
     expect(page.get_by_text(unknown, exact=False)).to_be_visible()
     code.fill(CODE)
-    password.fill(PASSWORD)
+    expect(password).to_have_count(0)
     page.get_by_role("button", name="이메일 다시 입력").press("Enter")
     expect(address).to_be_focused()
     expect(address).to_have_value(unknown)
@@ -140,7 +147,10 @@ def scenario(browser, width):
     expect(status).to_have_text(NOTICE)
     expect(page.get_by_text(EMAIL, exact=False)).to_be_visible()
     expect(code).to_have_value("")
-    expect(password).to_have_value("")
+    expect(password).to_have_count(0)
+    expect(code).to_have_attribute("autocomplete", "one-time-code")
+    expect(code).to_have_attribute("maxlength", "6")
+    expect(code).to_have_attribute("inputmode", "numeric")
     expect(resend).to_be_disabled()
     check_width()
     page.clock.fast_forward(59000)
@@ -154,26 +164,87 @@ def scenario(browser, width):
     expect(resend).to_be_disabled()
 
     count = len(calls)
-    code.fill("123456")
-    password.fill(PASSWORD)
-    repeat.fill(PASSWORD)
-    change.click()
-    expect(alert).to_contain_text("32자리")
-    page.evaluate("(s) => navigator.clipboard.writeText(s)", CODE.upper())
+    expect(code).to_be_focused()
+    page.keyboard.type("12xy34")
+    expect(code).to_have_value("1234")
+    verify.click()
+    assert len(calls) == count
+    page.evaluate("(s) => navigator.clipboard.writeText(s)", CODE + "78")
     code.press("Control+a")
     code.press("Control+v")
-    expect(code).to_have_value(CODE.upper())
+    expect(code).to_have_value(CODE)
+    verify_body = {"email": EMAIL, "code": CODE}
+    post(verify, "verify", verify_body).fulfill(status=400, json={"code": "INVALID_PASSWORD_RESET_CODE"})
+    expect(alert).to_contain_text("만료")
+    expect(code).to_be_focused()
+    expect(password).to_have_count(0)
+    post(verify, "verify", verify_body).fulfill(json={"expiresIn": 300})
+    expect(alert).to_be_visible()
+    expect(change).to_have_count(0)
+
+    def verified():
+        code.fill(CODE)
+        pending_verify = post(verify, "verify", verify_body)
+        expect(password).to_have_count(0)
+        pending_verify.fulfill(json=PROOF)
+        expect(password).to_be_focused()
+        expect(password).to_have_value("")
+        expect(repeat).to_have_value("")
+        expect(code).to_have_count(0)
+        check_width()
+        password.fill(PASSWORD)
+        repeat.fill(PASSWORD)
+        check_secrets()
+
+    verified()
+    page.clock.fast_forward(60000)
+    post(resend, "send", {"email": EMAIL}).fulfill(status=202, body="")
+    expect(code).to_have_value("")
+    expect(password).to_have_count(0)
+    verified()
+    page.get_by_role("button", name="이메일 다시 입력").click()
+    expect(address).to_have_value(EMAIL)
+    expect(password).to_have_count(0)
+    page.clock.fast_forward(60000)
+    post(send, "send", {"email": EMAIL}).fulfill(status=202, body="")
+    verified()
+    back.click()
+    page.go_back()
+    expect(address).to_have_value("")
+    expect(password).to_have_count(0)
+    check_secrets()
+    address.fill(EMAIL)
+    post(send, "send", {"email": EMAIL}).fulfill(status=202, body="")
+    verified()
+    page.clock.fast_forward(300000)
+    expect(alert).to_contain_text("만료")
+    expect(password).to_have_count(0)
+    expect(code).to_have_value("")
+    post(resend, "send", {"email": EMAIL}).fulfill(status=202, body="")
+    verified()
+    count = len(calls)
+    for invalid in ("weak", "Ab1!" + "가" * 23):
+        password.fill(invalid)
+        repeat.fill(invalid)
+        change.click()
+        expect(alert).to_contain_text("72바이트")
+    password.fill(PASSWORD)
     repeat.fill("different")
     change.click()
     expect(alert).to_contain_text("서로 다릅니다")
     assert len(calls) == count
     repeat.fill(PASSWORD)
-    confirm = {"email": EMAIL, "code": CODE, "newPassword": PASSWORD}
-    post(change, "confirm", confirm).fulfill(status=400, json={"code": "INVALID_PASSWORD_RESET_CODE"})
+    body = {"email": EMAIL, "resetToken": TOKEN, "newPassword": PASSWORD}
+    post(change, "complete", body).fulfill(status=400, json={"code": "INVALID_PASSWORD_RESET_CODE"})
     expect(alert).to_contain_text("만료")
-    post(change, "confirm", confirm).fulfill(status=204)
+    expect(password).to_have_count(0)
+    page.clock.fast_forward(60000)
+    post(resend, "send", {"email": EMAIL}).fulfill(status=202, body="")
+    verified()
+    post(change, "complete", body).fulfill(status=204)
     expect(status).to_contain_text("새 비밀번호로 로그인")
     expect(page.locator("input")).to_have_count(0)
+    expect(back).to_be_focused()
     check_secrets()
     back.click()
     page.get_by_label("학교 이메일").fill(EMAIL)
@@ -182,7 +253,7 @@ def scenario(browser, width):
     expect(page.get_by_role("heading", name="홈", exact=True)).to_be_visible()
     check_secrets()
     context.close()
-    print(f"PASS {width}px reset, anonymous responses, retry, cooldown, clipboard, cleanup and email login")
+    print(f"PASS {width}px OTP reset, verification gate, cooldown, clipboard, expiry, cleanup and email login")
 
 
 with sync_playwright() as playwright:

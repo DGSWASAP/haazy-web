@@ -65,10 +65,9 @@ def home_controls(page, handlers):
     calls = []
 
     def summary(route):
-        calls.append(1)
-        if len(calls) == 1:
-            return route.fulfill(status=503, json={})
-        route.fulfill(json=DEMO[points]["json"])
+        calls.append(route)
+        if len(calls) > 1:
+            route.fulfill(json=DEMO[points]["json"])
 
     handlers["GET", points] = summary
     login(page, "/")
@@ -102,9 +101,20 @@ def home_controls(page, handlers):
         expect(button(page, "다음 포스터")).to_be_focused()
     if page.viewport_size["width"] < 701:
         assert not calls
-        page.set_viewport_size({"width": 1440, "height": 900})
-    page.locator(".balance button").click()
+        width = 901 if page.viewport_size["width"] == 320 else 1168
+        page.set_viewport_size({"width": width, "height": 900})
+    balance = page.locator(".balance")
+    expect(balance.get_by_role("status")).to_be_visible()
+    pending_height = balance.bounding_box()["height"]
+    assert len(calls) == 1
+    calls[0].fulfill(status=503, json={})
+    alert = balance.get_by_role("alert")
+    expect(alert).to_be_visible()
+    label = balance.get_by_text("내 포인트", exact=True).bounding_box()
+    assert alert.bounding_box()["y"] >= label["y"] + label["height"]
+    alert.get_by_role("button", name="다시 시도").press("Enter")
     expect(page.locator("a.balance b")).to_be_visible()
+    assert abs(balance.bounding_box()["height"] - pending_height) <= 1
     expect(page).to_have_url(BASE + "/")
     assert len(calls) == 2
 

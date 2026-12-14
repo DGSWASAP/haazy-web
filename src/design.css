@@ -377,6 +377,8 @@ a.primary:hover {
   background: #f2f4f7;
   border-radius: 12px;
   justify-content: space-between;
+  flex-wrap: wrap;
+  min-height: 44px;
   padding: 10px 12px;
   gap: 7px;
 }
@@ -386,6 +388,29 @@ a.primary:hover {
 }
 .balance b {
   font-size: 16px;
+  margin-left: auto;
+  overflow-wrap: anywhere;
+}
+.balance .state {
+  padding: 0;
+  font-size: 13px;
+}
+.balance [role="alert"] {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 8px;
+  text-align: left;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.balance [role="alert"] svg {
+  width: 16px;
+  height: 20px;
+}
+.balance [role="alert"] button {
+  grid-column: 1 / -1;
 }
 .posterpanel header {
   margin: 0 0 13px;

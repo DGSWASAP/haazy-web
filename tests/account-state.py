@@ -178,6 +178,33 @@ def ticket_receipts(page, handlers):
         page.locator("main a.back").click()
 
 
+def inquiry_retry(page, handlers):
+    path = "/api/users/me/inquiries"
+    submitted = []
+
+    def save(route):
+        submitted.append(route.request.post_data_json)
+        if len(submitted) == 1:
+            return route.fulfill(status=503, json={})
+        route.fulfill(json={**submitted[-1], "id": 42, "status": "OPEN"})
+
+    handlers["POST", path] = save
+    login(page, "/me/inquiries")
+    page.get_by_role("link", name="문의 작성").click()
+    field(page, "제목").fill("습득물 수령 방법")
+    field(page, "문의 내용").fill("수령 장소를 알려주세요.")
+    submit = button(page, "문의 접수")
+    submit.click()
+    expect(page.locator("main").get_by_role("alert")).to_be_in_viewport()
+    assert submit.evaluate("""el => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }""")
+    submit.press("Enter")
+    expect(page).to_have_url(BASE + "/me/inquiries")
+    assert len(submitted) == 2 and submitted[0] == submitted[1]
+
+
 def points_pages(page, handlers):
     def transactions(route):
         number = int(parse_qs(urlsplit(route.request.url).query)["page"][0])
@@ -373,5 +400,5 @@ def edit_reply(page, handlers):
     expect(item.get_by_role("alert")).to_have_count(0)
 
 
-run(profile, profile_icon, long_nickname, my_posts_profile, my_activity, ticket_receipts, points_pages,
+run(profile, profile_icon, long_nickname, my_posts_profile, my_activity, ticket_receipts, inquiry_retry, points_pages,
     unblock_last_page, points_storage_failure, guides, comments, reply_draft, edit_reply)

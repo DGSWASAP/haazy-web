@@ -284,7 +284,11 @@ export function Form({
       <fieldset disabled={t.busy || disabled}>
         {children}
         <Feedback task={t} />
-        <button className={danger ? "danger" : "primary"} type="submit">
+        <button
+          className={danger ? "danger" : "primary"}
+          type="submit"
+          ref={t.error ? revealFeedback : undefined}
+        >
           {t.busy ? "처리 중…" : label}
         </button>
       </fieldset>

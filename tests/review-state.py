@@ -71,5 +71,60 @@ def opinion_receipt(page, handlers):
     assert sent[0] == sent[1]
 
 
+def resolution(page, handlers, outcome):
+    case = {"title": "검토 기록", "errandId": 4, "actionId": 41,
+            "kind": "COMPLETION", "cause": "TIMEOUT"}
+    listing = {"content": [case], "page": 0, "size": 20, "totalPages": 1,
+               "totalElements": 1, "hasNext": False}
+    result = {"errandId": 4, "currentAction": {"id": 41}, "workflowStatus": "COMPLETED"}
+    path = REVIEWS + "/41/resolve"
+    paused = []
+    handlers["GET", REVIEWS] = lambda r: r.fulfill(json=listing)
+    handlers["GET", OPINIONS] = lambda r: r.fulfill(json={"page": 0, "totalPages": 0, "content": []})
+    if outcome == "other":
+        handlers["POST", path] = lambda r: r.fulfill(json={**result, "errandId": 5})
+    elif outcome == "empty":
+        handlers["POST", path] = lambda r: r.fulfill(status=204)
+    else:
+        handlers["POST", path] = lambda r: r.fulfill(status=503, json={})
+    page.on("dialog", lambda d: d.accept())
+    login(page, "/admin/reviews")
+    page.locator("main details summary").click()
+    page.get_by_role("combobox", name="판정", exact=True).select_option("COMPLETE")
+    reason = field(page, "판정 사유")
+    reason.fill("입력한 판정 사유")
+    save = button(page, "판정 확정")
+    handlers["GET", REVIEWS] = paused.append
+    with page.expect_request(BASE + REVIEWS + "?*", timeout=5000):
+        save.click()
+    expect(page.locator("main > [role=status]")).to_contain_text("판정 결과를 확인하지 못했어요")
+    expect(save).to_be_disabled()
+    paused.pop().fulfill(status=503, json={})
+    retry = button(page, "다시 시도")
+    expect(retry).to_be_visible()
+    expect(save).to_be_disabled()
+    handlers["GET", REVIEWS] = lambda r: r.fulfill(json=listing)
+    retry.click()
+    expect(save).to_be_enabled()
+    expect(reason).to_have_value("입력한 판정 사유")
+    handlers["POST", path] = lambda r: r.fulfill(json=result)
+    listing.update({"content": [], "totalElements": 0, "totalPages": 0})
+    save.click()
+    expect(page.locator("main > [role=status]")).to_contain_text("판정을 확정했어요.")
+    expect(page.locator("main .article")).to_have_count(0)
+
+
+def lost_resolution(page, handlers):
+    resolution(page, handlers, "lost")
+
+
+def different_errand(page, handlers):
+    resolution(page, handlers, "other")
+
+
+def missing_result(page, handlers):
+    resolution(page, handlers, "empty")
+
+
 run(opinion_receipt)
-run(other_page, admin=True)
+run(other_page, lost_resolution, different_errand, missing_result, admin=True)

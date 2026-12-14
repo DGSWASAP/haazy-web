@@ -1,9 +1,10 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { ClipboardCheck, Flag, Megaphone, MessageSquare, UserRound } from "lucide-react";
 import { Admin, Reviews } from "../data";
 import { BASE_URL } from "../constants/api";
 import { submitCharge } from "../services/pointCharge";
 import { getSession } from "../services/session";
+import { isTemporaryReadError } from "../services/listCache";
 import { Action, Empty, Extras, Field, Form, Link, Row, Title, fmt, useApp, useRequestScope } from "./common";
 import { Menu, PageList, Simple, Tickets } from "./account";
 import { Opinions } from "./workflow";
@@ -56,16 +57,27 @@ function ReviewItem({ item, onFinish }) {
   const { user } = useApp();
   const [requested, request] = useState(false);
   const [finished, setFinished] = useState("");
+  const [unconfirmed, setUnconfirmed] = useState(null);
+  const latest = useRef(item);
+  latest.current = item;
   const party = [item.requesterId, item.performerId].some((id) => id != null && String(id) === String(user.id));
   const kind = item.kind === "COMPLETION" ? "완료 요청" : "취소 요청";
+  function recheck() {
+    // A failed refresh retains the same item and must not reopen the decision.
+    setUnconfirmed(latest.current);
+    onFinish("판정 결과를 확인하지 못했어요. 최신 검토 목록을 확인해 주세요.");
+  }
   async function resolve(data) {
     const decision = data.decision === "COMPLETE" ? "완료" : "취소";
     if (!confirm(`「${item.title}」 · ${kind}\n‘${decision}’ 판정을 확정하고 심부름을 종결할까요?`)) return;
     let message;
     try {
-      await Reviews.resolveErrandReview(item.actionId, data);
+      const result = await Reviews.resolveErrandReview(item.actionId, data);
+      if (result.errandId !== item.errandId) return recheck();
       message = `‘${decision}’ 판정을 확정했어요.`;
     } catch (error) {
+      if (error.code === "UNCONFIRMED_REVIEW" || isTemporaryReadError(error) ||
+          (error.status >= 200 && error.status < 300)) return recheck();
       if (!["ERRAND_STATE_CONFLICT", "ERRAND_ACTION_NOT_FOUND"].includes(error.data?.code)) throw error;
       message = "검토 상태가 바뀌어 판정을 저장하지 못했어요. 최신 목록을 확인해 주세요.";
     }
@@ -88,7 +100,7 @@ function ReviewItem({ item, onFinish }) {
             <div>
               <Opinions id={item.errandId} action={item.actionId} parties={item}>
                 {!party && (
-                  <Form label="판정 확정" onSave={resolve}>
+                  <Form label="판정 확정" onSave={resolve} disabled={unconfirmed === item}>
                     <Field
                       name="decision"
                       label="판정"

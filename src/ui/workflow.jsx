@@ -130,20 +130,30 @@ function Applicants({ id, update, after }) {
     <Result state={s}>
       {(r) => {
         const candidates = r.content.filter((x) => x.status === "APPLIED");
+        const names = candidates.map((a) => a.applicantNickname || a.nickname || "");
         return (
           <>
             <h3>신청자</h3>
             <fieldset disabled={selection.busy || !!selection.error}>
-              {candidates.map((a) => (
-                <div key={a.id} className="row">
-                  <b>{a.applicantNickname || a.nickname || "신청자"}</b>
-                  <span>{a.message}</span>
-                  <button onClick={() => select("이 신청자를 수행자로 선정할까요?",
-                    () => E.selectErrandApplication(id, a.id))}>
-                    선정
-                  </button>
-                </div>
-              ))}
+              {candidates.map((a, index) => {
+                const name = names[index];
+                const label = !name || names.indexOf(name) !== names.lastIndexOf(name)
+                  ? `${name || "신청자"} · 신청 번호 ${a.id}`
+                  : name;
+                return (
+                  <div key={a.id} className="row applicant">
+                    <b id={"applicant-" + a.id}>{label}</b>
+                    {a.message && <span>{a.message}</span>}
+                    <button
+                      aria-describedby={"applicant-" + a.id}
+                      onClick={() => select("이 신청자를 수행자로 선정할까요?\n" + label,
+                        () => E.selectErrandApplication(id, a.id))}
+                    >
+                      선정
+                    </button>
+                  </div>
+                );
+              })}
               {!candidates.length && <Empty>이 페이지에 선정할 수 있는 신청자가 없어요.</Empty>}
               <Pager page={page} set={set} more={page + 1 < r.totalPages} />
               {candidates.length > 0 && (

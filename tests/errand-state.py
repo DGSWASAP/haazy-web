@@ -62,6 +62,29 @@ def selection(page, handlers):
     expect(page.get_by_role("heading", name="진행중", exact=True)).to_be_visible()
 
 
+def applicant_names(page, handlers):
+    name = "도서부에서 책 읽는 다온"
+    rows = [{"id": i, "errandId": 5, "status": "APPLIED", "applicantNickname": name,
+             "message": "수업이 끝나면 연락드릴게요. " * 6 if i == 1 else ""} for i in [1, 2]]
+    handlers["GET", APPLICATIONS] = lambda r: r.fulfill(json=page_data(rows))
+    login(page, "/errands/5")
+    choices = button(page, "선정")
+    expect(choices).to_have_count(2)
+    row = page.locator("main fieldset .row").first
+    message = row.locator("span").last.bounding_box()
+    control = choices.first.bounding_box()
+    assert message["y"] >= control["y"] + control["height"]
+    assert message["width"] > row.bounding_box()["width"] * 0.75
+    labels = [name + " · 신청 번호 " + str(i) for i in (1, 2)]
+    for choice, label in zip(choices.all(), labels):
+        expect(choice).to_have_accessible_description(label)
+        confirmations = []
+        page.once("dialog", lambda dialog: (confirmations.append(dialog.message), dialog.dismiss()))
+        choice.press("Enter")
+        assert label in confirmations[0]
+    expect(choices.first).to_be_enabled()
+
+
 def respond(page, handlers):
     path = "/api/errands/4"
     action = {
@@ -297,5 +320,5 @@ def last_review_page(page, handlers):
     assert reads == [0, 1, 1, 0, 0] and writes == [121]
 
 
-run(selection, respond, changed_while_responding)
+run(selection, applicant_names, respond, changed_while_responding)
 run(observer, reviews, review_queue, last_review_page, admin=True)

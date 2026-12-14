@@ -1276,6 +1276,20 @@ a.primary:hover {
   grid-column: 1 / -1;
   margin: 0;
 }
+.applicant {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: 6px;
+}
+.applicant > span {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  white-space: pre-wrap;
+}
+.applicant > button {
+  grid-column: 2;
+  grid-row: 1;
+}
 /* The rounded list clips an outline drawn outside a full-width row. */
 .roomlist > .roomrow:focus-visible,
 .settingslayout .menucards > .row:focus-visible {

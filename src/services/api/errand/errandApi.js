@@ -361,12 +361,12 @@ export async function listErrandActionOpinions(
     token,
     { query: { page, size }, signal, json: integerJson }
   );
-  if (!Array.isArray(response?.content) || !Number.isInteger(response.totalPages))
+  if (!matchesRequestedPage(response, page))
     throw new Error("검토 의견 목록 응답이 올바르지 않습니다.");
   return {
     ...response,
     content: response.content.map(normalizeOpinion),
-    page: Number.isInteger(response.page) ? response.page : page,
+    page,
   };
 }
 export async function submitErrandActionOpinion(
@@ -379,12 +379,16 @@ export async function submitErrandActionOpinion(
     requestId: requestKey(requestId),
     content: text(content, { max: 2000, required: true, label: "검토 의견" }),
   };
-  return normalizeOpinion(
+  const opinion = normalizeOpinion(
     await request(`/api/errands/${pathId(errandId)}/actions/${pathId(actionId)}/opinions`, token, {
       method: "POST",
       body,
+      json: integerJson,
     })
   );
+  if (opinion.content !== body.content)
+    throw new Error("검토 의견의 저장 결과를 확인하지 못했습니다. 작성 내용을 확인해주세요.");
+  return opinion;
 }
 
 // 심부름 사진: 모집 중인 글의 작성자만 첨부·삭제하고, 로그인한 사용자는 Bearer 헤더로 조회한다.

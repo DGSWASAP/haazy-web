@@ -199,7 +199,7 @@ function useSaveChanges(values, save) {
       uncertain.current.clear();
       return true;
     } catch (error) {
-      if (isTemporaryReadError(error))
+      if (isTemporaryReadError(error) || error.code === "UNCONFIRMED_PATCH")
         for (const key of Object.keys(changes)) uncertain.current.add(key);
       throw error;
     }

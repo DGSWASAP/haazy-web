@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { submitCharge } from "../src/services/pointCharge.js";
+import { confirmPatch } from "../src/services/api/patchResult.js";
 import {
   getSession,
   saveSession,
@@ -10,6 +11,15 @@ import {
   subscribeSession,
 } from "../src/services/session.js";
 import { getLostStatusLabel } from "../src/constants/lostFound.js";
+
+test("a partial update must confirm each sent field, including false and empty values", () => {
+  const saved = { chatEnabled: false, noticeEnabled: true, introduction: "" };
+  assert.equal(confirmPatch({ chatEnabled: false }, saved), saved);
+  assert.equal(confirmPatch({ introduction: "" }, saved), saved);
+  for (const changes of [{ chatEnabled: false, noticeEnabled: false }, { errandEnabled: false }])
+    assert.throws(() => confirmPatch(changes, saved), { code: "UNCONFIRMED_PATCH" });
+});
+
 function storage() {
   const m = new Map();
   return {

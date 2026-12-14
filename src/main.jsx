@@ -1,4 +1,5 @@
 import React, { lazy, useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import {
   House,
@@ -326,6 +327,16 @@ function Main() {
   useEffect(() => {
     let currentRoute = location.pathname + location.search;
     let cancelEntry;
+    const root = document.getElementById("root");
+    const suspend = (event) => {
+      if (event.persisted) root.hidden = true;
+    };
+    const resume = (event) => {
+      if (!event.persisted) return;
+      // Reconcile the tab before showing a restored account or its drafts.
+      flushSync(() => setToken(getSession()?.accessToken));
+      root.hidden = false;
+    };
     const changed = (event) => {
       const next = location.pathname + location.search;
       if (next === currentRoute) return;
@@ -345,6 +356,8 @@ function Main() {
       setRoute(next);
     };
     window.addEventListener("popstate", changed);
+    window.addEventListener("pagehide", suspend);
+    window.addEventListener("pageshow", resume);
     const unsub = subscribeSession((t) => {
       cancelEntry?.();
       cancelEntry = undefined;
@@ -353,6 +366,8 @@ function Main() {
     });
     return () => {
       window.removeEventListener("popstate", changed);
+      window.removeEventListener("pagehide", suspend);
+      window.removeEventListener("pageshow", resume);
       cancelEntry?.();
       unsub();
     };
@@ -360,11 +375,6 @@ function Main() {
   useEffect(() => {
     if (token && ["/login", "/signup", "/login/reset-password"].includes(route.split("?")[0])) go("/", true);
   }, [token, route]);
-  const profile = useData(
-    (s) => (token ? Me.getMyProfile(token, s) : null),
-    [token],
-    { keepOnReload: true, keepOnError: false },
-  );
   const logout = async () => {
     const pending = Auth.logoutCurrentSession(token);
     if (!pending) return;
@@ -386,6 +396,14 @@ function Main() {
         storageWarning={sessionCleanupFailed()}
       />
     );
+  return <SignedIn key={token} token={token} route={route} logout={logout} />;
+}
+function SignedIn({ token, route, logout }) {
+  const profile = useData(
+    (s) => Me.getMyProfile(token, s),
+    [token],
+    { keepOnReload: true, keepOnError: false },
+  );
   if (profile.error)
     return (
       <main className="state">
@@ -399,7 +417,6 @@ function Main() {
       {(user) =>
         user ? (
           <Layout
-            key={token}
             route={route}
             user={user}
             onLogout={logout}

@@ -70,6 +70,34 @@ test("session storage errors leave no live session and a later sign-in can recov
   }
 });
 
+test("returning to a cached document reconciles the tab login exactly once", async () => {
+  globalThis.sessionStorage = storage();
+  const key = "haazy.web.session.v1";
+  const events = [];
+  const stop = subscribeSession((_, event) => events.push(event.reason));
+  try {
+    const first = webcrypto.randomUUID(), second = webcrypto.randomUUID();
+    await saveSession({ accessToken: first, refreshToken: webcrypto.randomUUID() });
+    const previous = getSession();
+    assert.equal(getSession().refreshToken, previous.refreshToken);
+    // A later document in this tab replaced the session during navigation.
+    sessionStorage.setItem(key, JSON.stringify({ accessToken: second }));
+    assert.equal(getSession(first), null);
+    const restored = getSession(second);
+    assert.ok(restored.revision > previous.revision);
+    assert.equal(restored.refreshToken, null);
+    sessionStorage.removeItem(key);
+    assert.equal(getSession(), null);
+    assert.equal(getSession(), null);
+    sessionStorage.setItem(key, JSON.stringify({ accessToken: first }));
+    assert.equal(getSession().refreshToken, null);
+    assert.deepEqual(events, ["login", "login", "logout", "login"]);
+  } finally {
+    stop();
+    signOut();
+  }
+});
+
 test("clearing a damaged or expired tab record never reuses the previous login", async () => {
   const key = "haazy.web.session.v1";
   const tab = storage();

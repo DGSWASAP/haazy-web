@@ -222,6 +222,32 @@ def points_pages(page, handlers):
         expect(first).to_be_in_viewport()
 
 
+def unblock_failure(page, handlers):
+    path = "/api/users/me/blocks"
+    name = "방과후배드민턴모임매니저"
+    rows = [{"userId": i, "nickname": name} for i in (13, 14)]
+    handlers["GET", path] = lambda r: r.fulfill(json={
+        "content": rows, "page": 0, "size": 20, "totalPages": 1, "totalElements": 2, "hasNext": False,
+    })
+    handlers["DELETE", path + "/14"] = lambda r: r.fulfill(status=503, json={})
+    confirmations = []
+    page.on("dialog", lambda d: (confirmations.append(d.message), d.accept()))
+    login(page, "/me")
+    page.get_by_role("link", name="차단 관리").click()
+    row = page.locator("main .row").last
+    label = row.locator("strong")
+    submit = button(row, "차단 해제")
+    expect(label).to_be_visible()
+    width = label.bounding_box()["width"]
+    submit.click()
+    error = row.get_by_role("alert")
+    expect(error).to_be_in_viewport()
+    assert label.bounding_box()["width"] >= width - 1
+    assert error.bounding_box()["y"] >= submit.bounding_box()["y"] + submit.bounding_box()["height"]
+    expect(submit).to_have_accessible_description(name + " · 회원 번호 14")
+    assert name in confirmations[0] and "회원 번호 14" in confirmations[0]
+
+
 def unblock_last_page(page, handlers):
     path = "/api/users/me/blocks"
     rows = [{"userId": i, "nickname": f"합성 회원 {i}"} for i in range(1, 22)]
@@ -401,4 +427,4 @@ def edit_reply(page, handlers):
 
 
 run(profile, profile_icon, long_nickname, my_posts_profile, my_activity, ticket_receipts, inquiry_retry, points_pages,
-    unblock_last_page, points_storage_failure, guides, comments, reply_draft, edit_reply)
+    unblock_failure, unblock_last_page, points_storage_failure, guides, comments, reply_draft, edit_reply)

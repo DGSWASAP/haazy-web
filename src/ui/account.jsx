@@ -160,7 +160,7 @@ function PageRows({ s, page, set, render, empty }) {
           {r.content.length ? (
             r.content.map((x) => (
               <React.Fragment key={x.source ? x.source + "/" + x.id : x.id ?? x.actionId ?? x.userId}>
-                {render(x, s.reload)}
+                {render(x, s.reload, r.content)}
               </React.Fragment>
             ))
           ) : (
@@ -294,19 +294,27 @@ export function Account({ parts: [root, page, id] }) {
           <Title title="차단 관리" back="/me" />
           <PageList
             load={Safety.listBlockedUsers}
-            render={(x, reload) => (
-              <Row pageItem title={x.nickname}>
-                <Action
-                  ask="차단을 해제할까요?"
-                  fn={async () => {
-                    await Safety.unblockUser(x.userId);
-                    reload();
-                  }}
-                >
-                  차단 해제
-                </Action>
-              </Row>
-            )}
+            render={(x, reload, rows) => {
+              const name = x.nickname.trim();
+              const duplicate = rows.some((other) => other !== x && other.nickname.trim() === name);
+              const label = !name ? `회원 번호 ${x.userId}` : duplicate ? `${name} · 회원 번호 ${x.userId}` : name;
+              return (
+                <div className="row candidate" data-page-item tabIndex={-1}>
+                  <strong id={"blocked-" + x.userId}>{label}</strong>
+                  <Action
+                    revealError
+                    aria-describedby={"blocked-" + x.userId}
+                    ask={`${label} 님의 차단을 해제할까요?`}
+                    fn={async () => {
+                      await Safety.unblockUser(x.userId);
+                      reload();
+                    }}
+                  >
+                    차단 해제
+                  </Action>
+                </div>
+              );
+            }}
           />
         </>
       );

@@ -114,4 +114,33 @@ def changed_search(page, handlers):
     expect(alert).to_have_count(0)
 
 
-run(inviting, leaving, pending_unavailable, lost_receipt, changed_search)
+def group_response(page, handlers):
+    path = "/api/chat/rooms/by-members"
+    handlers["GET", "/api/chat/rooms/candidates"] = lambda r: r.fulfill(json=PEOPLE)
+    handlers["PUT", ROOM + "/read"] = lambda r: r.fulfill(status=204)
+    handlers["POST", path] = lambda r: r.fulfill(json={
+        **DEMO[ROOM]["json"], "kind": "DIRECT", "members": [PEOPLE[0]],
+    })
+    login(page, "/chats/new")
+    button(page, "그룹 채팅").click()
+    field(page, "회원 이름").fill("합성")
+    button(page, "회원 검색").click()
+    button(page, "선택").first.click()
+    button(page, "선택").last.click()
+    name = field(page, "채팅방 이름")
+    name.fill("함께 공부")
+    button(page, "그룹 만들기").click()
+    expect(page.locator("main [role=alert]")).to_be_visible()
+    expect(page).to_have_url(BASE + "/chats/new")
+    expect(name).to_have_value("함께 공부")
+    # Older responses can omit the room kind.
+    legacy = {**DEMO[ROOM]["json"], "name": "함께 공부", "members": PEOPLE}
+    legacy.pop("kind", None)
+    handlers["POST", path] = lambda r: r.fulfill(json=legacy)
+    with page.expect_request(BASE + path) as request:
+        button(page, "그룹 만들기").click()
+    assert request.value.post_data_json["participantIds"] == [71, 72]
+    expect(page).to_have_url(BASE + "/chats/5")
+
+
+run(inviting, leaving, pending_unavailable, lost_receipt, changed_search, group_response)

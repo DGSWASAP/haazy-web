@@ -98,4 +98,34 @@ def manual_retry(page, handlers):
     assert not pending
 
 
-run(order, deleted_photo, manual_retry)
+def first_read(page, handlers):
+    listing = "/api/chat/rooms/my/page"
+    room = {**DEMO[ROOM]["json"], "lastReadMessageId": "0", "lastMessage": None}
+    rooms = [{**room, "id": 5 + i, "lastReadMessageId": value}
+             for i, value in enumerate(["0", 0, None])]
+    rows, reads = [], []
+
+    def mark(route):
+        reads.append(route.request.post_data_json["lastReadMessageId"])
+        route.fulfill(status=204)
+
+    handlers["GET", listing] = lambda r: r.fulfill(json={
+        **DEMO[listing + "?page=0&size=20"]["json"], "content": rooms, "totalElements": 3,
+    })
+    handlers["GET", ROOM] = lambda r: r.fulfill(json=room)
+    handlers["GET", MESSAGES] = lambda r: r.fulfill(json=rows)
+    handlers["PUT", ROOM + "/read"] = mark
+    login(page, "/chats")
+    expect(page.locator(".roomrow")).to_have_count(3)
+    page.locator(".roomrow").first.click()
+    expect(page.get_by_text("첫 메시지를 보내보세요.", exact=True)).to_be_visible()
+    expect(page.locator(".statuspill")).to_have_text("실시간 연결")
+    assert not reads
+    rows.append({"chatRoomId": 5, "id": BIG, "content": "첫 대화"})
+    with page.expect_request(BASE + ROOM + "/read"):
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(page.locator(".bubble")).to_have_text("첫 대화")
+    assert reads == [BIG]
+
+
+run(order, deleted_photo, manual_retry, first_read)

@@ -106,7 +106,7 @@ function Apply({ id, update }) {
             onSave={(d) => update(() =>
               E.applyToErrand(id, {
                 message: d.message,
-                requestId: key(d.message.trim()),
+                requestId: key.get(d.message.trim()),
               }),
             )}
           >
@@ -208,7 +208,7 @@ function Actions({ id, party, update }) {
                 ask="완료를 요청할까요?"
                 fn={() => update(() =>
                   E.requestErrandCompletion(id, {
-                    requestId: key("complete"),
+                    requestId: key.get("complete"),
                   }),
                 )}
               >
@@ -222,7 +222,7 @@ function Actions({ id, party, update }) {
                   onSave={(d) => update(() =>
                     E.requestErrandCancellation(id, {
                       ...d,
-                      requestId: key("cancel/" + d.reason.trim()),
+                      requestId: key.get("cancel/" + d.reason.trim()),
                     }),
                   )}
                 >
@@ -318,8 +318,9 @@ export function Opinions({ id, action, parties, write, children }) {
           onSave={async (d) => {
             await E.submitErrandActionOpinion(id, action, {
               ...d,
-              requestId: key(d.content.trim()),
+              requestId: key.get(d.content.trim()),
             });
+            key.confirm(d.content.trim());
             s.reload();
           }}
         >

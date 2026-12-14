@@ -427,8 +427,9 @@ function SharePicker({ kind, item, open }) {
                     path,
                     params: { id: item.id, postId: item.id },
                   }),
-                  requestId: key(d.room),
+                  requestId: key.get(d.room),
                 });
+                key.confirm(d.room);
                 if (view.aborted) setShared(d.room);
                 else go("/chats/" + d.room);
               }}

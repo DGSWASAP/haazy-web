@@ -624,8 +624,14 @@ export function FilePick({ onFiles, multiple = true, disabled = false, inputRef,
 export const uuid = () => crypto.randomUUID();
 export function useRequestKey() {
   const keys = useRef(new Map());
-  return (value) => {
-    if (!keys.current.has(value)) keys.current.set(value, uuid());
-    return keys.current.get(value);
+  return {
+    get(value) {
+      if (!keys.current.has(value)) keys.current.set(value, uuid());
+      return keys.current.get(value);
+    },
+    // A new submission can have the same content as a confirmed write.
+    confirm(value) {
+      keys.current.delete(value);
+    },
   };
 }

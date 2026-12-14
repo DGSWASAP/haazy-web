@@ -1,7 +1,7 @@
 """Exercise a lost chat acknowledgement using only synthetic room messages."""
 from playwright.sync_api import expect
 
-from isolated_web import BASE, DEMO, PROFILE, field, login, run
+from isolated_web import BASE, DEMO, PROFILE, button, field, login, run
 
 ROOM = "/api/chat/rooms/5"
 MESSAGES = ROOM + "/messages"
@@ -46,4 +46,34 @@ def send_again(page, handlers):
     expect(page.locator(".bubble").last).to_have_text("다른 일정")
 
 
-run(send_again)
+def share_again(page, handlers):
+    pending = []
+    handlers["GET", "/api/chat/rooms/my"] = lambda r: r.fulfill(json=[DEMO[ROOM]["json"]])
+    handlers["POST", MESSAGES] = pending.append
+    handlers["PUT", ROOM + "/read"] = lambda r: r.fulfill(status=204)
+    login(page, "/community/1")
+    share = button(page, "공유")
+    share.click()
+    target = page.locator('select[name="room"]')
+    submit = button(page, "채팅으로 공유")
+    target.select_option(value="5")
+    with page.expect_request(BASE + MESSAGES):
+        submit.click()
+    first = pending.pop()
+    share.click()
+    expect(target).to_be_hidden()
+    first.fulfill(json={**first.request.post_data_json, "chatRoomId": 5, "id": 42})
+    share.click()
+    expect(page.locator(".share [role=status] a")).to_be_visible()
+    target.select_option(value="5")
+    with page.expect_request(BASE + MESSAGES):
+        submit.click()
+    second = pending.pop()
+    data = second.request.post_data_json
+    assert data["content"] == first.request.post_data_json["content"]
+    assert data["requestId"] != first.request.post_data_json["requestId"]
+    second.fulfill(json={**data, "chatRoomId": 5, "id": 43})
+    expect(page).to_have_url(BASE + "/chats/5")
+
+
+run(send_again, share_again)

@@ -33,7 +33,7 @@ def cancel(page, handlers):
     retries(page, handlers, "/api/errands/4/cancellation-requests", "취소 사유", "취소 요청 보내기")
 
 
-def opinion(page, handlers):
+def review(page, handlers):
     path = "/api/errands/4/workflow"
     progress = {**DEMO[path]["json"], "workflowStatus": "UNDER_REVIEW",
                 "currentAction": {"id": 41, "status": "ESCALATED"},
@@ -42,7 +42,32 @@ def opinion(page, handlers):
     opinions = "/api/errands/4/actions/41/opinions"
     handlers["GET", opinions] = lambda r: r.fulfill(json={"content": [], "page": 0, "totalPages": 0})
     login(page, "/errands/4")
+    return opinions
+
+
+def opinion(page, handlers):
+    opinions = review(page, handlers)
     retries(page, handlers, opinions, "검토 의견", "의견 제출")
 
 
-run(apply, cancel, opinion)
+def repeat_opinion(page, handlers):
+    opinions = review(page, handlers)
+    rows = []
+
+    def submit(route):
+        data = route.request.post_data_json
+        if not any(row["requestId"] == data["requestId"] for row in rows):
+            rows.append({**data, "id": len(rows) + 1})
+        route.fulfill(json=rows[-1])
+
+    handlers["GET", opinions] = lambda r: r.fulfill(json={"content": rows, "page": 0, "totalPages": 1})
+    handlers["POST", opinions] = submit
+    draft = field(page, "검토 의견")
+    for count in [1, 2]:
+        draft.fill("같은 의견")
+        button(page, "의견 제출").press("Enter")
+        expect(draft).to_have_value("")
+        expect(page.get_by_text("같은 의견", exact=True)).to_have_count(count)
+
+
+run(apply, cancel, opinion, repeat_opinion)

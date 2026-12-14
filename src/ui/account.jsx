@@ -60,6 +60,7 @@ import {
   date,
 } from "./common";
 import { BASE_URL } from "../constants/api";
+import { memberLabel } from "../services/chatLabels";
 import { isTemporaryReadError } from "../services/listCache";
 import { Google } from "./auth";
 import { PostRow } from "./home";
@@ -1359,7 +1360,11 @@ function Invitation({ item: x, readError, decision, decide, close }) {
       {readError && <p role="alert">읽음 표시를 저장하지 못했어요.</p>}
       <Result state={s}>{(v) => <div>
         <strong>{v.roomName}</strong>
-        <p>{v.members.map((m) => m.nickname).join(", ")}</p>
+        {v.members.length > 0 && (
+          <ul className="invite-members" aria-label="채팅방 참여자">
+            {v.members.map((m) => <li key={m.id}>{memberLabel(m, v.members)}</li>)}
+          </ul>
+        )}
         <div className="actions">
           <button disabled={decision.busy} className="primary" onClick={() => decide("ACCEPTED")}>초대 수락</button>
           <button disabled={decision.busy} onClick={() => decide("DECLINED")}>초대 거절</button>

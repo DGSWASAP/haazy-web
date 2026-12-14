@@ -173,7 +173,8 @@ def invitation(page, handlers):
         route.fulfill(json={"id": 33, "roomId": 5, "status": "DECLINED"})
 
     handlers["GET", inbox] = fetch
-    handlers["GET", invitation] = lambda r: r.fulfill(json={"roomName": "합성 모임", "members": []})
+    members = [{"id": 10, "nickname": "해"}, {"id": 11, "nickname": "해"}, {"id": 12, "nickname": "달"}]
+    handlers["GET", invitation] = lambda r: r.fulfill(json={"roomName": "합성 모임", "members": members})
     handlers["PUT", inbox + "/EVENT/33/read"] = mark
     handlers["PUT", invitation + "/decision"] = decline
     login(page, "/inbox")
@@ -191,6 +192,9 @@ def invitation(page, handlers):
     expect(bell).to_be_focused()
     row.press("Enter")
     expect(button(page, "초대 수락")).to_be_visible()
+    dialog = page.get_by_role("dialog", name="채팅 초대")
+    names = dialog.get_by_role("list", name="채팅방 참여자").get_by_role("listitem")
+    expect(names).to_have_text(["해 · 회원 번호 10", "해 · 회원 번호 11", "달"])
     expect(row).to_contain_text("읽음")
     page.keyboard.press("Escape")
     expect(row).to_be_focused()

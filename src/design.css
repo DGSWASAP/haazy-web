@@ -1138,6 +1138,16 @@ a.primary:hover {
 .extra > div {
   background: #f2f3f6;
 }
+@media (max-width: 480px) {
+  .comment { padding: 12px; }
+  .comment > .inset { padding: 8px; }
+  .comment .comment { padding: 10px; border-radius: 14px; }
+  .comment .extra { margin: 0; }
+  .comment .extra summary { padding-block: 8px; }
+  .comment .extra[open] { flex-basis: 100%; min-width: 0; }
+  .comment .extra > div { background: transparent; padding: 0; margin: 0; }
+  .comment .extra .form { margin: 8px 0; }
+}
 .actions {
   gap: 9px;
 }

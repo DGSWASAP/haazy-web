@@ -512,7 +512,7 @@ function Comment({ x, post, parent, after }) {
               >
                 <Field
                   name="content"
-                  label="댓글 내용"
+                  label={parent ? "답글 내용" : "댓글 내용"}
                   value={x.content}
                   maxLength={1000}
                 />

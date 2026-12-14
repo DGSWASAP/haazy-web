@@ -317,5 +317,30 @@ def reply_draft(page, handlers):
     expect(reply).to_have_value("작성 중인 답글")
 
 
+def edit_reply(page, handlers):
+    path = "/community/posts/6/comments"
+    reply = {"id": 7, "authorId": DEMO[PROFILE]["json"]["id"], "content": "처음 답글", "parentId": 3}
+    handlers["GET", path] = lambda r: r.fulfill(json=[{"id": 3, "content": "독서 모임"}])
+    handlers["GET", path + "/3/replies"] = lambda r: r.fulfill(json=[reply])
+    handlers["PATCH", path + "/7"] = lambda r: r.fulfill(status=503, json={})
+    login(page, "/community/6")
+    button(page, "답글 보기").press("Enter")
+    item = page.locator(".comment .comment")
+    item.locator("summary").press("Enter")
+    edit = item.get_by_role("textbox")
+    expect(edit).to_be_visible()
+    assert edit.bounding_box()["width"] >= 180
+    expect(edit).to_have_accessible_name("답글 내용")
+    edit.fill("다시 쓴 답글")
+    button(item, "저장").press("Enter")
+    expect(item.get_by_role("alert")).to_be_visible()
+    expect(edit).to_have_value("다시 쓴 답글")
+    reply["content"] = "다시 쓴 답글"
+    handlers["PATCH", path + "/7"] = lambda r: r.fulfill(json=reply)
+    button(item, "저장").press("Enter")
+    expect(item.get_by_text("다시 쓴 답글", exact=True)).to_be_visible()
+    expect(item.get_by_role("alert")).to_have_count(0)
+
+
 run(profile, profile_icon, long_nickname, my_posts_profile, my_activity, points_pages,
-    unblock_last_page, points_storage_failure, guides, comments, reply_draft)
+    unblock_last_page, points_storage_failure, guides, comments, reply_draft, edit_reply)

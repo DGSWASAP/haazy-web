@@ -202,6 +202,20 @@ def home_search_carousel(page, handlers):
     search.fill("")
     expect(cards).to_have_count(3)
     if page.viewport_size["width"] < 701:
+        # The focused card, including its focus ring, must fit inside the scrollport.
+        cards.first.focus()
+        for key, index in (("Tab", 1), ("Tab", 2), ("Shift+Tab", 1), ("Shift+Tab", 0)):
+            page.keyboard.press(key)
+            card = cards.nth(index)
+            expect(card).to_be_focused()
+            assert card.evaluate("""el => {
+                const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+                const t = el.parentElement.getBoundingClientRect();
+                const edge = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset);
+                return r.left - edge >= t.left - 1 && r.right + edge <= t.right + 1 &&
+                    r.top - edge >= t.top - 1 && r.bottom + edge <= t.bottom + 1;
+            }""")
+        expect(button(page, "자동 넘김 시작")).to_be_visible()
         page.emulate_media(reduced_motion="reduce")
         next_card.press("Enter")
         expect(track).not_to_have_js_property("scrollLeft", 0)

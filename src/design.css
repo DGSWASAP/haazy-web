@@ -798,12 +798,18 @@ a.primary:hover {
     display: flex;
     overflow-x: auto;
     scroll-snap-type: x proximity;
-    padding: 3px 1px 8px;
+    /* Leave room for the outer focus ring without changing the card widths. */
+    margin: -5px -5px 0;
+    padding: 8px 6px;
+    scroll-padding-inline: 6px;
     gap: 11px;
   }
   .showcase > .offer {
     flex: 0 0 51%;
     scroll-snap-align: start;
+  }
+  .showcase > .offer:focus-visible {
+    scroll-snap-align: center;
   }
   .offerimg {
     height: 111px;

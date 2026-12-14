@@ -324,7 +324,12 @@ function FeaturedErrands({ items }) {
       <div
         className="showcase"
         ref={track}
-        onFocus={() => setPlay(false)}
+        onFocus={({ target }) => {
+          setPlay(false);
+          if (movable && target.matches(":focus-visible")) {
+            target.scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" });
+          }
+        }}
         onPointerDown={() => setPlay(false)}
       >
         {items.map((x) => (

@@ -1156,6 +1156,9 @@ a.primary:hover {
 .form textarea {
   border-color: #d6d7db;
 }
+main textarea {
+  scroll-margin-block: 8px;
+}
 .posteditor {
   max-width: 760px;
 }

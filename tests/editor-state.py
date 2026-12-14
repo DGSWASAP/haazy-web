@@ -7,6 +7,29 @@ PHOTO = next((ROOT / "demo/media").glob("*.jpg"))
 LOST = "/lost/items"
 
 
+def keyboard_body(page, handlers):
+    if page.viewport_size["width"] > 900:
+        page.set_viewport_size({"width": 960, "height": 540})
+    login(page, "/write")
+    page.get_by_role("link", name="커뮤니티 글").press("Enter")
+    title = field(page, "제목")
+    title.fill("준비물")
+    title.press("Tab")
+    text = page.get_by_role("textbox", name="내용", exact=True)
+    expect(text).to_be_focused()
+    page.wait_for_function("""() => {
+        const r = document.activeElement.getBoundingClientRect();
+        const dock = document.querySelector(".dock").getBoundingClientRect();
+        return r.top >= 6 && r.bottom + 6 <= (dock.width ? dock.top : innerHeight);
+    }""", timeout=3000)
+    top = text.bounding_box()["y"]
+    page.keyboard.insert_text("첫 번째 줄")
+    page.keyboard.press("Enter")
+    page.keyboard.insert_text("다음 줄")
+    expect(text).to_have_value("첫 번째 줄\n다음 줄")
+    assert abs(text.bounding_box()["y"] - top) < 1
+
+
 def protect_draft(page, handlers):
     pending = []
     path = "/api/ai/post-drafts"
@@ -259,5 +282,5 @@ def existing_time(page, handlers):
         expect(page).to_have_url(BASE + "/lost/3")
 
 
-run(protect_draft, retry_draft, selection_limit, attachments, uncertain_post,
+run(keyboard_body, protect_draft, retry_draft, selection_limit, attachments, uncertain_post,
     retry_remaining_photo, replace_after_delete, existing_time)

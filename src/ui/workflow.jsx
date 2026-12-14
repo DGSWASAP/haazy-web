@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useId, useLayoutEffect, useRef, useState } from "react";
 import { E } from "../data";
 import { getErrandStatusLabel } from "../constants/errands";
 import {
@@ -25,7 +25,22 @@ const changedWorkflow = new Set([
   "ERRAND_NO_MATCH_CANDIDATE",
 ]);
 
-export function Workflow({ item, after, updating, setUpdating }) {
+function RefreshPrompt({ after, children }) {
+  const message = useId();
+  const button = useRef(null);
+  useLayoutEffect(() => {
+    // Only restore focus lost when the submitted action became disabled.
+    if (document.activeElement === document.body) button.current?.focus();
+  }, []);
+  return (
+    <div role="alert" className="actions">
+      <span id={message}>{children}</span>
+      <button ref={button} aria-describedby={message} onClick={() => after(true)}>최신 상태 확인</button>
+    </div>
+  );
+}
+
+export function Workflow({ item, after, updating, setUpdating, headingRef }) {
   const [conflict, setConflict] = useState("");
   const { user } = useApp(),
     owner = user.id === item.requesterId,
@@ -47,7 +62,8 @@ export function Workflow({ item, after, updating, setUpdating }) {
     }
   }
   return (
-    <Section title="심부름 진행">
+    <Section title="심부름 진행" headingRef={headingRef}>
+      {conflict && <RefreshPrompt after={after}>{conflict}</RefreshPrompt>}
       <fieldset className="panel article" disabled={updating || !!conflict} aria-busy={updating}>
         {item.status === "MATCHING" &&
           (owner ? (
@@ -59,12 +75,6 @@ export function Workflow({ item, after, updating, setUpdating }) {
           <Actions id={id} party={party} update={update} />
         )}
       </fieldset>
-      {conflict && (
-        <div role="alert" className="actions">
-          {conflict}
-          <button onClick={after}>최신 상태 확인</button>
-        </div>
-      )}
     </Section>
   );
 }
@@ -134,6 +144,7 @@ function Applicants({ id, update, after }) {
         return (
           <>
             <h3>신청자</h3>
+            {selection.error && <RefreshPrompt after={after}>선정 결과를 확인하지 못했어요.</RefreshPrompt>}
             <fieldset disabled={selection.busy || !!selection.error}>
               {candidates.map((a, index) => {
                 const name = names[index];
@@ -163,12 +174,6 @@ function Applicants({ id, update, after }) {
                 </button>
               )}
             </fieldset>
-            {selection.error && (
-              <div role="alert" className="actions">
-                선정 결과를 확인하지 못했어요.
-                <button onClick={after}>최신 상태 확인</button>
-              </div>
-            )}
           </>
         );
       }}

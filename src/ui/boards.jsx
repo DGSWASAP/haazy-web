@@ -184,6 +184,13 @@ function Existing({ kind, id, edit }) {
   const [updating, setUpdating] = useState(false);
   const { user } = useApp(),
     state = useData((s) => detail[kind](id, undefined, s), [kind, id]);
+  const progress = useRef(null);
+  const restoreProgress = useRef(false);
+  useLayoutEffect(() => {
+    if (state.busy || !restoreProgress.current) return;
+    restoreProgress.current = false;
+    if (document.activeElement === document.body) progress.current?.focus();
+  }, [state.data, state.error, state.busy]);
   return (
     <Result state={state}>
       {(x) => {
@@ -273,7 +280,16 @@ function Existing({ kind, id, edit }) {
             </article>
             {kind === "community" && <Comments id={id} />}{" "}
             {kind === "errands" && (
-              <Workflow item={x} after={state.reload} updating={updating || change.busy} setUpdating={setUpdating} />
+              <Workflow
+                item={x}
+                headingRef={progress}
+                after={(restore = false) => {
+                  restoreProgress.current = restore;
+                  state.reload();
+                }}
+                updating={updating || change.busy}
+                setUpdating={setUpdating}
+              />
             )}
           </>
         );

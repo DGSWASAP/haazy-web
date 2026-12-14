@@ -62,6 +62,40 @@ def selection(page, handlers):
     expect(page.get_by_role("heading", name="진행중", exact=True)).to_be_visible()
 
 
+def selection_recovery(page, handlers):
+    rows = [{"id": i, "errandId": 5, "status": "APPLIED", "applicantNickname": f"지원자 {i}"}
+            for i in range(1, 21)]
+    handlers["GET", APPLICATIONS] = lambda r: r.fulfill(json=page_data(rows))
+    handlers["POST", APPLICATIONS + "/1/select"] = lambda r: r.fulfill(status=503, json={})
+    login(page, "/errands/5")
+    page.once("dialog", lambda d: d.accept())
+    choose = button(page, "선정")
+    choose.first.press("Enter")
+    refresh = button(page, "최신 상태 확인")
+    expect(refresh).to_be_visible()
+    expect(refresh).to_be_in_viewport(ratio=1)
+    expect(refresh).to_be_focused()
+    expect(choose.first).to_be_disabled()
+    rows[0]["status"] = "WITHDRAWN"
+    refresh.press("Enter")
+    expect(choose).to_have_count(19)
+    progress = page.get_by_role("heading", name="심부름 진행")
+    expect(progress).to_be_focused()
+    expect(progress).to_be_in_viewport(ratio=1)
+    page.keyboard.press("Tab")
+    expect(choose.first).to_be_focused()
+    pending = []
+    handlers["POST", APPLICATIONS + "/2/select"] = pending.append
+    page.once("dialog", lambda d: d.accept())
+    with page.expect_request(BASE + APPLICATIONS + "/2/select"):
+        choose.first.press("Enter")
+    share = button(page, "공유")
+    share.focus()
+    pending.pop().fulfill(status=503, json={})
+    expect(refresh).to_be_visible()
+    expect(share).to_be_focused()
+
+
 def applicant_names(page, handlers):
     name = "도서부에서 책 읽는 다온"
     rows = [{"id": i, "errandId": 5, "status": "APPLIED", "applicantNickname": name,
@@ -163,6 +197,7 @@ def changed_while_responding(page, handlers):
     button(page, "응답 보내기").click()
     expect(page.get_by_role("alert")).to_contain_text("검토 중입니다.")
     expect(button(page, "응답 보내기")).to_be_disabled()
+    expect(button(page, "최신 상태 확인")).to_be_focused()
     button(page, "최신 상태 확인").press("Enter")
     expect(button(page, "의견 제출")).to_be_enabled()
     expect(button(page, "응답 보내기")).to_have_count(0)
@@ -320,5 +355,5 @@ def last_review_page(page, handlers):
     assert reads == [0, 1, 1, 0, 0] and writes == [121]
 
 
-run(selection, applicant_names, respond, changed_while_responding)
+run(selection, selection_recovery, applicant_names, respond, changed_while_responding)
 run(observer, reviews, review_queue, last_review_page, admin=True)

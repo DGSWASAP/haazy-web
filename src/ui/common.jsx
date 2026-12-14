@@ -393,11 +393,11 @@ export function Title({ title, back, action, sub }) {
     </header>
   );
 }
-export function Section({ title, to, moreLabel, children }) {
+export function Section({ title, to, moreLabel, children, headingRef }) {
   return (
     <section className="section">
       <header>
-        <h2>{title}</h2>
+        <h2 ref={headingRef} tabIndex={headingRef ? -1 : undefined}>{title}</h2>
         {to && (
           <Link className="more" to={to} aria-label={moreLabel}>
             전체보기 <ChevronRight size={15} />

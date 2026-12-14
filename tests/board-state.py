@@ -148,6 +148,35 @@ def photo_space(page, handlers):
     assert no_photo.bounding_box()["height"] < image.bounding_box()["height"]
 
 
+def explore_progress(page, handlers):
+    pending = {ERRANDS: [], LOST: []}
+    for path in pending:
+        handlers["GET", path] = pending[path].append
+    with page.expect_request(BASE + ERRANDS + "?*"), page.expect_request(BASE + LOST + "?*"):
+        login(page, "/explore")
+    status = page.locator("main .state[role=status]")
+    expect(status).to_have_count(1)
+    expect(status).to_contain_text("심부름과 분실물")
+    pending[ERRANDS].pop().fulfill(status=503, json={})
+    expect(status).to_contain_text("분실물")
+    expect(status).not_to_contain_text("심부름")
+    pending[LOST].pop().fulfill(status=503, json={})
+    expect(status).to_have_count(0)
+    retries = button(page, "다시 시도")
+    expect(retries).to_have_count(2)
+    expect(retries.first).to_have_accessible_description(re.compile("심부름"))
+    expect(retries.last).to_have_accessible_description(re.compile("분실물"))
+    del handlers["GET", ERRANDS]
+    retries.first.press("Enter")
+    expect(page.locator(".boardtiles .offer").first).to_be_visible()
+    expect(retries).to_have_count(1)
+    expect(retries).to_have_accessible_description(re.compile("분실물"))
+    del handlers["GET", LOST]
+    retries.click()
+    expect(page.locator(".foundcard").first).to_be_visible()
+    expect(retries).to_have_count(0)
+
+
 def partial_failure(page, handlers):
     handlers["GET", LOST] = lambda r: r.fulfill(status=503, json={})
     login(page, "/explore")
@@ -206,4 +235,4 @@ def lost_actions(page, handlers):
     expect(remove).to_have_count(0)
 
 
-run(pages, local_filters, photo_space, partial_failure, repeated_lost_page, lost_actions)
+run(pages, local_filters, photo_space, explore_progress, partial_failure, repeated_lost_page, lost_actions)

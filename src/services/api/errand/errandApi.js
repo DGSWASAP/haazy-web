@@ -125,6 +125,7 @@ export function updateErrand(errandId, body, token) {
   return request(`/api/errands/${encodeURIComponent(errandId)}`, token, {
     method: "PATCH",
     body: fields(body),
+    json: integerJson,
   });
 }
 export function deleteErrand(errandId, token) {

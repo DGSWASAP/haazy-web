@@ -723,6 +723,10 @@ function Editor({ kind, item }) {
       }
       throw e;
     }
+    // A patch can return no body. When a record is returned, confirm it
+    // before starting any photo uploads or leaving the editor.
+    if (item && r?.id != null && String(r.id) !== String(item.id))
+      throw Error("수정한 글의 번호가 일치하지 않아요. 최신 내용을 확인해주세요.");
     const id =
       item?.id ||
       r?.id ||

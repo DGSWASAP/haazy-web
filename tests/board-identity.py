@@ -141,4 +141,43 @@ def workflow(page, handlers):
     expect(page.get_by_text("취소 요청", exact=True)).to_be_visible()
 
 
-run(community_detail, errand_detail, large_ids, lost_ids, wrong_page, applications, workflow)
+def wrong_edit(page, handlers, *, errand):
+    path = ERRANDS + "/5" if errand else POSTS + "/6"
+    link = "/errands/5" if errand else "/community/6"
+    record = DEMO[path]["json"].copy()
+    writes = []
+
+    def patch(route):
+        writes.append(route.request.post_data_json)
+        if len(writes) == 1:
+            return route.fulfill(json={**record, "id": 42})
+        record["title"] = writes[-1]["title"]
+        route.fulfill(status=204)
+
+    handlers["GET", path] = lambda r: r.fulfill(json=record)
+    handlers["PATCH", path] = patch
+    login(page, link)
+    page.get_by_role("link", name="수정", exact=True).click()
+    title = page.get_by_label("제목", exact=True)
+    title.fill("변경한 제목")
+    submit = button(page, "수정 저장")
+    submit.press("Enter")
+    expect(page.locator(".editor [role=alert]")).to_be_visible()
+    expect(page).to_have_url(BASE + link + "/edit")
+    expect(title).to_have_value("변경한 제목")
+    expect(submit).to_be_enabled()
+    submit.click()
+    expect(page.get_by_role("heading", name="변경한 제목")).to_be_visible()
+    assert len(writes) == 2 and writes[0] == writes[1]
+
+
+def edit_errand(page, handlers):
+    wrong_edit(page, handlers, errand=True)
+
+
+def edit_community(page, handlers):
+    wrong_edit(page, handlers, errand=False)
+
+
+run(community_detail, errand_detail, large_ids, lost_ids, wrong_page, applications, workflow,
+    edit_errand, edit_community)

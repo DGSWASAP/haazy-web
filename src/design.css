@@ -1089,12 +1089,15 @@ a.primary:hover {
 .posteditor .gallery .error {
   margin-top: 8px;
 }
-.gallery figure > a {
+.gallery figure > a,
+.bubble figure > a:not([download]) {
   display: block;
   width: fit-content;
   max-width: 100%;
-  border-radius: 18px;
   scroll-margin-block: 8px;
+}
+.gallery figure > a {
+  border-radius: 18px;
 }
 .gallery img {
   max-height: clamp(120px, 100dvh - 24px, 400px);
@@ -1379,6 +1382,7 @@ dl.admin-report-identities {
   background: #3685e2;
 }
 .messages {
+  container-type: size;
   background: #fafafb;
 }
 .bubble {
@@ -1391,8 +1395,12 @@ dl.admin-report-identities {
   color: #132f59;
   border-radius: 16px 16px 4px 16px;
 }
+.bubble figure > a:not([download]) {
+  border-radius: 10px;
+}
 .bubble img {
   max-height: 245px;
+  max-height: clamp(52px, 100cqh, 245px);
 }
 .chatbox .tools {
   border-bottom: 1px solid var(--border);

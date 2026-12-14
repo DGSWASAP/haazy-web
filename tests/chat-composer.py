@@ -1,4 +1,6 @@
 """Check mobile taps, keyboard input and the layout switch using local synthetic chats."""
+from pathlib import Path
+
 from playwright.sync_api import expect
 
 from isolated_web import BASE, DEMO, ROOT, button, field, login, run
@@ -323,5 +325,35 @@ def fit_composer(page, handlers):
         expect(message).to_be_focused()
 
 
+def open_photo(page, handlers):
+    rows = list(DEMO[MESSAGES]["json"])
+    src = MESSAGES + f"/{rows[-1]['id']}/photo"
+    rows[-1] = {**rows[-1], "kind": "PHOTO", "photo": {"url": src}, "content": None}
+    photo = DEMO["/community/posts/6/photos/6"]
+    handlers["GET", MESSAGES] = lambda r: r.fulfill(json=rows)
+    handlers["GET", src] = lambda r: r.fulfill(
+        path=ROOT / "demo/media" / Path(photo["media"]).name, content_type=photo["type"]
+    )
+    if page.viewport_size["width"] == 390:
+        page.set_viewport_size({"width": 768, "height": 390})
+    start(page, handlers)
+    image = page.get_by_role("link", name="채팅 사진")
+    save = page.get_by_role("link", name="사진 저장")
+    page.wait_for_function("() => document.querySelector('.bubble img')?.naturalHeight")
+    save.press("Shift+Tab")
+    expect(image).to_be_focused()
+    assert image.evaluate("""el => {
+        const list = el.closest(".messages").getBoundingClientRect(), r = el.getBoundingClientRect();
+        return el.getClientRects().length === 1 && r.top >= list.top + 4 && r.bottom <= list.bottom - 4;
+    }""")
+    with page.expect_popup() as popup:
+        image.press("Enter")
+    expect(popup.value.locator("img")).to_be_visible()
+    popup.value.close()
+    page.keyboard.press("Tab")
+    expect(save).to_be_focused()
+    expect(save).to_have_attribute("download", "haazy-photo.jpg")
+
+
 run(send_text, attach_and_resize, replace_photo, room_retry, reveal_latest, confirmed_send, chat_search,
-    long_room_title, fit_composer)
+    long_room_title, fit_composer, open_photo)

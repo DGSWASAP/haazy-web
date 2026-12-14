@@ -129,6 +129,9 @@ def home_controls(page, handlers):
         expect(link).to_have_attribute("href", path)
     poster = button(page, "포스터 크게 보기")
     description = page.locator(".posterpanel [aria-live=polite]")
+    original = page.viewport_size
+    if original["width"] == 320:
+        page.set_viewport_size({"width": 568, "height": 320})
     for index, key in [(3, "Escape"), (4, "Enter")]:
         expect(description).to_contain_text(f"9장 중 {index}번째")
         expect(poster).to_have_accessible_description(description.inner_text())
@@ -138,10 +141,17 @@ def home_controls(page, handlers):
         expect(description).to_contain_text(dialog.get_by_role("img").get_attribute("alt"))
         close = button(page, "닫기")
         expect(close).to_be_focused()
+        page.wait_for_function("() => document.querySelector('.posterlarge')?.naturalHeight")
+        assert dialog.evaluate("""el => {
+            const box = el.getBoundingClientRect(), close = el.querySelector('button').getBoundingClientRect();
+            return el.scrollHeight <= el.clientHeight + 1 && close.bottom + 6 <= box.bottom;
+        }""")
         close.press(key)
         expect(poster).to_be_focused()
         button(page, "다음 포스터").press("Enter")
         expect(button(page, "다음 포스터")).to_be_focused()
+    if page.viewport_size != original:
+        page.set_viewport_size(original)
     if page.viewport_size["width"] < 701:
         assert not calls
         width = 901 if page.viewport_size["width"] == 320 else 1168

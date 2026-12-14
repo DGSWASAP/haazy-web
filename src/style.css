@@ -890,9 +890,20 @@ fieldset {
   color: white;
   z-index: 9;
 }
+.posterpanel dialog[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-height: calc(100dvh - 2rem);
+}
+.posterpanel dialog button {
+  flex: none;
+}
 .posterlarge {
   max-width: min(75vw, 500px);
   max-height: 75vh;
+  min-height: 0;
+  object-fit: contain;
   display: block;
   margin: auto auto 10px;
 }

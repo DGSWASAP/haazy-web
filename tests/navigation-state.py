@@ -265,6 +265,34 @@ def return_to_results(page, handlers):
     expect(page).to_have_url(BASE + "/lost")
 
 
+def member_return(page, handlers):
+    api = "/api/users/102/profile"
+    handlers["GET", api] = lambda r: r.fulfill(status=503, json={})
+    handlers["GET", "/api/chat/rooms/5/invitations"] = lambda r: r.fulfill(json=[])
+    login(page, "/chats/5/members")
+    page.locator('main a[href="/members/102"]').press("Enter")
+    expect(page.locator("main [role=alert]")).to_be_visible()
+    back = page.locator("main a.back")
+    expect(back).to_have_attribute("href", "/chats/5/members")
+    back.press("Enter")
+    expect(page).to_have_url(BASE + "/chats/5/members")
+    handlers["GET", api] = lambda r: r.fulfill(json={
+        "id": 102, "nickname": "합성 부원",
+        "recruitingErrands": {"page": 0, "size": 20, "totalPages": 0, "totalElements": 0,
+                              "content": [], "hasNext": False},
+    })
+    page.go_forward()
+    page.get_by_role("link", name="회원 신고").press("Enter")
+    expect(back).to_have_attribute("href", "/members/102")
+    back.press("Enter")
+    expect(back).to_have_attribute("href", "/chats/5/members")
+    back.press("Enter")
+    expect(page).to_have_url(BASE + "/chats/5/members")
+    page.goto(BASE + "/members/102")
+    expect(page.locator(".profilecard")).to_be_visible()
+    expect(back).to_have_count(0)
+
+
 def late_inquiry(page, handlers):
     path = "/api/chat/rooms/inquiries/lost-items/1"
     room = {**DEMO["/api/chat/rooms/5"]["json"], "kind": "LOST_ITEM", "contextId": 1}
@@ -291,4 +319,4 @@ def late_inquiry(page, handlers):
 
 
 run(entry_script, menu_and_keyboard, list_focus, home_controls, home_errand_states, home_search_carousel,
-    return_to_results, late_inquiry)
+    return_to_results, member_return, late_inquiry)

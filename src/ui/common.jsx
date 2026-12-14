@@ -49,8 +49,9 @@ export function go(path, replace = false, fromLink = false) {
   if (fromLink && !replace && path === "/guides" && location.pathname === "/settings") {
     origin.fromSettings = true;
   }
-  if (fromLink && !replace && path.startsWith("/me/report?") &&
-      /^\/(?:community|errands|lost|members|chats)\/\d+$/.test(location.pathname)) {
+  const nestedDetail = path.startsWith("/me/report?") || /^\/members\/\d+$/.test(path);
+  if (fromLink && !replace && nestedDetail &&
+      /^\/(?:(?:community|errands|lost|members)\/\d+|chats\/\d+(?:\/members)?)$/.test(location.pathname)) {
     origin.fromDetail = location.pathname;
   }
   history[replace ? "replaceState" : "pushState"](origin, "", path);

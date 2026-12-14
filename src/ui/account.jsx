@@ -352,7 +352,7 @@ function PublicProfile({ id }) {
   const [list, turn] = useBoardPaging(page, s.data?.recruitingErrands.page !== page, update);
   return (
     <>
-      <Title title="회원 프로필" />
+      <Title title="회원 프로필" back={history.state?.fromDetail} />
       <Result state={s}>
         {(u) => (
           <>

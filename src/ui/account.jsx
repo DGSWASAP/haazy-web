@@ -764,11 +764,15 @@ function TicketDetail({ id, report, admin, base }) {
                   clearReceipt();
                   try {
                     const updated = await (report ? Support.processReport : Support.processInquiry)(id, d);
+                    const field = report ? "resolutionNote" : "answer";
+                    const stored = (updated[field] ?? "").trim().replace(/\r\n/g, "\n");
+                    const matches = stored === d[field].trim().replace(/\r\n/g, "\n");
                     // The PATCH returns the saved record. Only the target preview is GET-only.
                     setSaved({
                       data: report ? { ...updated, target: x.target } : updated,
                       revision: (saved?.revision ?? 0) + 1,
-                      showReceipt: true,
+                      showReceipt: matches,
+                      unconfirmed: matches ? null : d[field],
                     });
                     setSelectedStatus(null);
                   } catch (error) {
@@ -804,12 +808,19 @@ function TicketDetail({ id, report, admin, base }) {
                   maxLength={report ? 1000 : 5000}
                   optional={report || (selectedStatus ?? x.status) !== "ANSWERED"}
                   onChange={clearReceipt}
-                  value={report ? x.resolutionNote : x.answer}
+                  value={report ? x.resolutionNote : saved?.unconfirmed ?? x.answer}
                 />
                 <small>
                   {report ? "처리 메모는 선택 사항이에요." : "답변 완료로 처리할 때만 답변이 필요해요."}
                 </small>
               </Form>
+            )}
+            {saved?.unconfirmed != null && (
+              <p role="alert" className="error prose">
+                {report
+                  ? "처리 상태는 반영됐지만 저장된 메모가 입력과 달라요. 입력한 메모 · " + (saved.unconfirmed.trim() || "없음")
+                  : "저장된 답변이 입력과 달라요. 작성한 답변을 입력란에 남겨 두었어요."}
+              </p>
             )}
             {admin && <div role="status">{saved?.showReceipt && "처리 결과를 저장했어요."}</div>}
           </>

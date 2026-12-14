@@ -12,6 +12,7 @@ import {
   Field,
   Action,
   Pager,
+  useBoardPaging,
   useRequestKey,
   useTask,
   Extras,
@@ -132,6 +133,7 @@ function Applicants({ id, update, after }) {
       (sig) => E.listErrandApplications(id, { page, size: 20 }, undefined, sig),
       [page],
     );
+  const [list, turn] = useBoardPaging(page, s.data?.page !== page, ({ page }) => set(page));
   const select = (question, request) => {
     if (!window.confirm(question)) return;
     selection.run(() => update(request));
@@ -142,8 +144,8 @@ function Applicants({ id, update, after }) {
         const candidates = r.content.filter((x) => x.status === "APPLIED");
         const names = candidates.map((a) => a.applicantNickname || a.nickname || "");
         return (
-          <>
-            <h3>신청자</h3>
+          <div ref={list}>
+            <h3 data-page-item tabIndex={-1}>신청자</h3>
             {selection.error && <RefreshPrompt after={after}>선정 결과를 확인하지 못했어요.</RefreshPrompt>}
             <fieldset disabled={selection.busy || !!selection.error}>
               {candidates.map((a, index) => {
@@ -166,7 +168,7 @@ function Applicants({ id, update, after }) {
                 );
               })}
               {!candidates.length && <Empty>이 페이지에 선정할 수 있는 신청자가 없어요.</Empty>}
-              <Pager page={page} set={set} more={page + 1 < r.totalPages} />
+              <Pager page={page} set={turn} more={page + 1 < r.totalPages} />
               {candidates.length > 0 && (
                 <button onClick={() => select("신청자 중 한 명을 무작위로 선정할까요?",
                   () => E.randomMatchErrand(id))}>
@@ -174,7 +176,7 @@ function Applicants({ id, update, after }) {
                 </button>
               )}
             </fieldset>
-          </>
+          </div>
         );
       }}
     </Result>
@@ -303,19 +305,20 @@ export function Opinions({ id, action, parties, write, children }) {
       [page, id, action],
     ),
     key = useRequestKey();
+  const [list, turn] = useBoardPaging(page, s.data?.page !== page, ({ page }) => set(page));
   return (
     <>
       <Result state={s}>
         {(r) => (
-          <>
+          <div className="opinions" ref={list}>
             {!r.content.length && <Empty>등록된 의견이 없어요.</Empty>}
             {r.content.map((x) => (
-              <p key={x.id} className="prose">
+              <p key={x.id} className="prose" data-page-item tabIndex={-1}>
                 <strong>{opinionAuthor(x.authorId, parties)}</strong> · <span>{x.content}</span>
               </p>
             ))}
-            <Pager page={page} set={set} more={page + 1 < r.totalPages} />
-          </>
+            <Pager page={page} set={turn} more={page + 1 < r.totalPages} />
+          </div>
         )}
       </Result>
       {children && <fieldset disabled={!s.data}>{children}</fieldset>}

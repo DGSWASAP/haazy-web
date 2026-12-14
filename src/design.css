@@ -1069,7 +1069,8 @@ a.primary:hover {
   font-weight: 750;
   color: var(--ink);
 }
-.article > .prose {
+.article > .prose,
+.opinions > .prose {
   margin: 22px 0;
 }
 .gallery:empty,

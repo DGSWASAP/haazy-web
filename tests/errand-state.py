@@ -119,6 +119,45 @@ def applicant_names(page, handlers):
     expect(choices.first).to_be_enabled()
 
 
+def workflow_page(route):
+    url = urlsplit(route.request.url)
+    params = parse_qs(url.query)
+    n, size = int(params["page"][0]), int(params["size"][0])
+    rows = []
+    for i in range(n * size + 1, (n + 1) * size + 1):
+        if url.path == APPLICATIONS:
+            rows.append({"id": i, "errandId": 5, "status": "APPLIED", "applicantNickname": f"지원자 {i}"})
+        else:
+            rows.append({"id": i, "content": f"검토 의견 {i}"})
+    route.fulfill(json={"content": rows, "page": n, "size": size,
+                        "totalPages": 2, "totalElements": 2 * size, "hasNext": n == 0})
+
+
+def applicant_pages(page, handlers):
+    handlers["GET", APPLICATIONS] = workflow_page
+    login(page, "/errands/5")
+    button(page, "다음").click()
+    expect(page.get_by_text("지원자 21", exact=True)).to_be_in_viewport(ratio=1)
+    expect(page.get_by_role("heading", name="신청자", exact=True)).to_be_focused()
+    button(page, "이전").press("Enter")
+    expect(page.get_by_text("지원자 1", exact=True)).to_be_in_viewport(ratio=1)
+
+
+def opinion_pages(page, handlers):
+    path = "/api/errands/4"
+    handlers["GET", path + "/workflow"] = lambda r: r.fulfill(json={
+        "errandId": 4, "workflowStatus": "UNDER_REVIEW", "permissions": {"canSubmitOpinion": True},
+        "currentAction": {"id": 21, "kind": "COMPLETION", "status": "ESCALATED"},
+    })
+    handlers["GET", path + "/actions/21/opinions"] = workflow_page
+    login(page, "/errands/4")
+    draft = field(page, "검토 의견")
+    draft.fill("작성 중인 의견")
+    button(page, "다음").click()
+    expect(page.get_by_text("검토 의견 51", exact=True)).to_be_in_viewport(ratio=1)
+    expect(draft).to_have_value("작성 중인 의견")
+
+
 def respond(page, handlers):
     path = "/api/errands/4"
     action = {
@@ -355,5 +394,5 @@ def last_review_page(page, handlers):
     assert reads == [0, 1, 1, 0, 0] and writes == [121]
 
 
-run(selection, selection_recovery, applicant_names, respond, changed_while_responding)
+run(selection, selection_recovery, applicant_names, applicant_pages, opinion_pages, respond, changed_while_responding)
 run(observer, reviews, review_queue, last_review_page, admin=True)

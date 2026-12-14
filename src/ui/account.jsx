@@ -1156,8 +1156,10 @@ function NoticeDetail({ id, edit, admin }) {
     </Simple>
   );
 }
+const InboxSelection = React.createContext(null);
 function InboxPage() {
   const { setInboxUntil } = useApp();
+  const selection = useRef(null);
   const [{ page }, update] = useBoardView({ page: 0 });
   const s = useData(
     (signal) => Inbox.listNotifications({ page, size: 20 }, undefined, signal),
@@ -1170,7 +1172,7 @@ function InboxPage() {
     return () => setInboxUntil(null);
   }, [s.data?.newUntil, setInboxUntil]);
   return (
-    <>
+    <InboxSelection.Provider value={selection}>
       <Title title="알림함" />
       <PageRows
         s={s}
@@ -1178,10 +1180,11 @@ function InboxPage() {
         set={(page) => update({ page })}
         render={(x, reload) => <InboxRow x={x} reload={reload} />}
       />
-    </>
+    </InboxSelection.Provider>
   );
 }
 function InboxRow({ x, reload }) {
+  const selection = React.useContext(InboxSelection);
   const { announce } = useApp();
   const navigate = usePageNavigation();
   const [show, set] = useState(false),
@@ -1201,7 +1204,13 @@ function InboxRow({ x, reload }) {
     open.current = false;
     set(false);
   }
+  // Marking the invitation read refreshes the inbox. The new list can
+  // already include a decision made on another device.
+  useEffect(() => {
+    if (show && status !== "PENDING" && !decision.busy) close();
+  }, [show, status, decision.busy]);
   function decide(choice) {
+    if (status !== "PENDING") return;
     decision.run(async () => {
       let result;
       try {
@@ -1223,43 +1232,54 @@ function InboxRow({ x, reload }) {
       else { close(); reload(); }
     });
   }
+  function select() {
+    if (disabled) return;
+    // Reselecting a pending row changes the destination without sending another receipt.
+    const key = x.source + "/" + x.id;
+    selection.current = key;
+    const isSelected = () => live.current && selection.current === key;
+    if (invite && status === "PENDING") {
+      open.current = true;
+      set(true);
+      if (!read) {
+        task.run(async () => {
+          await Inbox.markNotificationRead(x);
+          if (!live.current) return;
+          setMarked(true);
+          reload();
+        });
+      }
+      return;
+    }
+    task.run(async () => {
+      const url =
+        x.type === "NOTICE"
+          ? "/notices/"
+          : x.type === "CHAT_MESSAGE" ||
+              (invite && status === "ACCEPTED")
+            ? "/chats/"
+            : x.type.startsWith("ERRAND_")
+              ? "/errands/"
+              : null;
+      if (!read) {
+        try {
+          await Inbox.markNotificationRead(x);
+          if (live.current) setMarked(true);
+        } catch (error) {
+          if (!isSelected()) return;
+          if (!url || !isTemporaryReadError(error)) throw error;
+          announce("알림 읽음 표시를 저장하지 못했어요.", url + x.targetId);
+        }
+      }
+      if (!isSelected()) return;
+      if (url) navigate(url + x.targetId);
+      else reload();
+    });
+  }
   return (
     <div className="inboxrow">
       <span className="action"><button type="button" data-page-item aria-busy={task.busy || decision.busy}
-        aria-disabled={disabled} onClick={() => !disabled && task.run(async () => {
-          if (invite && status === "PENDING") {
-            open.current = true;
-            set(true);
-            if (!read) {
-              await Inbox.markNotificationRead(x);
-              if (!live.current) return;
-              setMarked(true);
-              reload();
-            }
-            return;
-          }
-          const url =
-            x.type === "NOTICE"
-              ? "/notices/"
-              : x.type === "CHAT_MESSAGE" ||
-                  (invite && status === "ACCEPTED")
-                ? "/chats/"
-                : x.type.startsWith("ERRAND_")
-                  ? "/errands/"
-                  : null;
-          if (!read) {
-            try {
-              await Inbox.markNotificationRead(x);
-            } catch (error) {
-              if (!url || !isTemporaryReadError(error)) throw error;
-              if (!live.current) return;
-              announce("알림 읽음 표시를 저장하지 못했어요.", url + x.targetId);
-            }
-          }
-          if (!live.current) return;
-          if (url) navigate(url + x.targetId);
-          else reload();
-        })}>
+        aria-disabled={disabled} onClick={select}>
         <Bell size={18} />
         <span>
           <b>

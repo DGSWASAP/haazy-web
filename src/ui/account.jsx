@@ -530,7 +530,7 @@ function ReportForm() {
   const q = new URLSearchParams(location.search),
     key = useRequestKey();
   return (
-    <Simple title="신고하기" back="/me/reports">
+    <Simple title="신고하기" back={history.state?.fromDetail || "/me/reports"}>
       <Form
         label="신고 접수"
         onSave={async (d) => {

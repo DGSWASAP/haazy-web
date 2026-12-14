@@ -343,6 +343,17 @@ def report_context(page, handlers):
     report.press("Enter")
     expect(page.get_by_role("combobox", name="대상 유형")).to_have_value("CHAT_MESSAGE")
     expect(field(page, "대상 번호")).to_have_value(str(DEMO[MESSAGES]["json"][1]["id"]))
+    form = page.url
+    back = page.locator("main a.back")
+    expect(back).to_have_attribute("href", "/chats/5")
+    back.press("Enter")
+    expect(page).to_have_url(BASE + "/chats/5")
+    expect(report).to_be_visible()
+    page.go_forward()
+    expect(page).to_have_url(form)
+    # A separately opened report has no preceding chat entry.
+    page.goto(BASE + "/me/report?type=CHAT_MESSAGE&id=99")
+    expect(back).to_have_attribute("href", "/me/reports")
 
 
 def open_photo(page, handlers):

@@ -86,13 +86,9 @@ function Layout({ user, route, onProfile, onLogout }) {
     [inboxUntil, setInboxUntil] = useState(null);
   // The editor can be reopened while a previous save is still on the wire.
   const savingProfile = useRef(false);
-  async function saveProfile(fields) {
+  async function saveProfile(changes) {
     if (savingProfile.current)
       throw Error("앞선 변경을 저장 중이어서 이번 수정은 보내지 않았어요. 잠시 후 다시 저장해주세요.");
-    const changes = Object.fromEntries(
-      Object.entries(fields).filter(([key, value]) => value !== (user[key] ?? "")),
-    );
-    if (!Object.keys(changes).length) return;
     savingProfile.current = true;
     try {
       const updated = await Me.updateProfile(changes);

@@ -183,6 +183,27 @@ function Simple({ title, back, children }) {
     </>
   );
 }
+// A lost response can mean the write succeeded. Include those fields on the
+// next explicit save, even if the user has changed them back to the old values.
+function useSaveChanges(values, save) {
+  const uncertain = useRef(new Set());
+  return async (fields) => {
+    const changes = Object.fromEntries(
+      Object.entries(fields).filter(([key, value]) =>
+        uncertain.current.has(key) || value !== (values[key] ?? "")),
+    );
+    if (!Object.keys(changes).length) return false;
+    try {
+      await save(changes);
+      uncertain.current.clear();
+      return true;
+    } catch (error) {
+      if (isTemporaryReadError(error))
+        for (const key of Object.keys(changes)) uncertain.current.add(key);
+      throw error;
+    }
+  };
+}
 function ProfileField({ name, ...props }) {
   const { user } = useApp();
   const [edit, setEdit] = useState(null);
@@ -194,6 +215,7 @@ function ProfileField({ name, ...props }) {
 }
 export function Account({ parts: [root, page, id] }) {
   const { user, saveProfile } = useApp();
+  const saveChanges = useSaveChanges(user, saveProfile);
   const navigate = usePageNavigation();
   if (root === "members") return <PublicProfile id={page} />;
   if (root === "inbox") return <InboxPage />;
@@ -257,7 +279,7 @@ export function Account({ parts: [root, page, id] }) {
         <Simple title="프로필 수정" back="/me">
           <Form
             onSave={async (d) => {
-              await saveProfile(d);
+              await saveChanges(d);
               navigate("/me");
             }}
           >
@@ -806,22 +828,19 @@ const notificationLabels = {
 function NotificationSwitches({ values, names, label, save }) {
   const [edits, edit] = useState({});
   const [result, setResult] = useState("");
+  const saveChanges = useSaveChanges(values, save);
   function change(name, checked) {
     setResult("");
-    const next = { ...edits };
-    if (checked === values[name]) delete next[name];
-    else next[name] = checked;
-    edit(next);
+    edit({ ...edits, [name]: checked });
   }
   return (
     <Form
       label={label}
       onSave={async () => {
-        if (!Object.keys(edits).length) {
+        if (!(await saveChanges(edits))) {
           setResult("변경된 설정이 없어요.");
           return;
         }
-        await save(edits);
         edit({});
         setResult("알림 설정을 저장했어요.");
       }}

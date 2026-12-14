@@ -614,8 +614,15 @@ function Editor({ kind, item }) {
   const editingPost = kind === "community" && !!item;
   const category = useData(
     async (s) => {
-      if (kind === "lost") return L.getLostCategories(undefined, s);
-      if (kind === "errands") return [{ id: item?.categoryId || 1, name: "심부름" }];
+      if (kind === "lost") {
+        const categories = await L.getLostCategories(undefined, s);
+        // A retired category must not silently fall through to the first option.
+        if (item && !categories.some((c) => c.id === item.categoryId))
+          return [{ id: item.categoryId, name: "기존 분류 " + item.categoryId }, ...categories];
+        if (!categories.length) throw Error("등록할 분류가 없어요. 잠시 후 다시 시도해주세요.");
+        return categories;
+      }
+      if (kind === "errands") return [{ id: item?.categoryId ?? 1, name: "심부름" }];
       if (editingPost) return [{ id: item.categoryId, name: item.category }];
       const posts = await C.listPosts(undefined, s, { page: 0, size: 50 });
       return Array.from(

@@ -402,7 +402,7 @@ function SignedIn({ token, route, logout }) {
   const profile = useData(
     (s) => Me.getMyProfile(token, s),
     [token],
-    { keepOnReload: true, keepOnError: false },
+    { keepOnReload: true },
   );
   if (profile.error)
     return (
@@ -413,14 +413,14 @@ function SignedIn({ token, route, logout }) {
       </main>
     );
   return (
-    <Result state={profile}>
+    <Result state={profile} refreshMessage="프로필을 저장했지만 최신 회원 정보를 다시 불러오지 못했어요.">
       {(user) =>
         user ? (
           <Layout
             route={route}
             user={user}
             onLogout={logout}
-            onProfile={profile.reload}
+            onProfile={profile.refreshWith}
           />
         ) : null
       }

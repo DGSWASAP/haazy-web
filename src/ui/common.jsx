@@ -129,7 +129,14 @@ export function useData(load, deps = [], { keepOnReload = false, keepOnError = k
       c.abort();
     };
   }, [...deps, attempt, keepOnReload, keepOnError]);
-  return { ...state, reload: () => retry((x) => x + 1) };
+  const reload = () => retry((x) => x + 1);
+  function refreshWith(data) {
+    // A confirmed write is a newer snapshot than the last successful read.
+    previous.current = { data, deps };
+    set({ data });
+    reload();
+  }
+  return { ...state, reload, refreshWith };
 }
 // History carries only an opaque id. Search text and pagination stay in this login's memory.
 const viewsByLogin = new WeakMap();
@@ -177,7 +184,7 @@ export function useListData(domain, parameters, load) {
   const state = useSyncExternalStore(subscribe, () => cache.snapshot(key));
   return { ...state, reload: () => cache.retry(key) };
 }
-export function Result({ state, children }) {
+export function Result({ state, children, refreshMessage = "최신 목록을 불러오지 못했어요." }) {
   if (state.busy)
     return (
       <div className="state" role="status">
@@ -196,7 +203,7 @@ export function Result({ state, children }) {
     <>
       {state.refreshError && (
         <div role="status" className="actions">
-          <small>최신 목록을 불러오지 못했어요.</small>
+          <small>{refreshMessage}</small>
           <button onClick={state.reload}>다시 시도</button>
         </div>
       )}

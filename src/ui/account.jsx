@@ -250,9 +250,10 @@ export function Account({ parts: [root, page, id] }) {
           <Form
             onSave={async (d) => {
               const signal = profileSave.start();
-              await Me.updateProfile(d);
+              const updated = await Me.updateProfile(d);
+              if (updated.id !== user.id) throw Error("프로필 저장 결과를 확인해주세요.");
               if (!signal.aborted) go("/me");
-              refreshUser();
+              refreshUser(updated);
             }}
           >
             <Field name="name" label="이름" value={user.name} maxLength={30} />

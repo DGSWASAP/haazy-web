@@ -323,6 +323,8 @@ function NewRoom() {
 function Members({ id }) {
   const navigate = usePageNavigation();
   const state = useData((s) => Chat.getChatRoom(id, undefined, s));
+  const [sending, setSending] = useState([]);
+  const [leaving, setLeaving] = useState(false);
   return (
     <>
       <Title title="대화방 정보" back={"/chats/" + id} />
@@ -341,13 +343,21 @@ function Members({ id }) {
             {!room.members.length && room.participantCount > 0 && (
               <p>참여자 {room.participantCount}명 · 닉네임 정보 없음</p>
             )}
-            {room.canInvite && <Invite id={id} members={room.members} />}
+            {room.canInvite && (
+              <Invite id={id} members={room.members} leaving={leaving} sending={sending} setSending={setSending} />
+            )}
             <Action
               ask="채팅방에서 나갈까요?"
               kind="danger"
+              disabled={sending.length > 0}
               fn={async () => {
-                await Chat.leaveChatRoom(id);
-                navigate("/chats");
+                setLeaving(true);
+                try {
+                  await Chat.leaveChatRoom(id);
+                  navigate("/chats");
+                } finally {
+                  setLeaving(false);
+                }
               }}
             >
               채팅방 나가기
@@ -358,9 +368,8 @@ function Members({ id }) {
     </>
   );
 }
-function Invite({ id, members }) {
+function Invite({ id, members, leaving, sending, setSending }) {
   const [sent, setSent] = useState("");
-  const [sending, setSending] = useState([]);
   const [confirmed, setConfirmed] = useState([]);
   const pending = useData(async (signal) => {
     try {
@@ -374,7 +383,7 @@ function Invite({ id, members }) {
     <Section title="멤버 초대">
       <Candidates
         action="초대 보내기"
-        disabledFor={() => pending.busy}
+        disabledFor={() => leaving || pending.busy || !!pending.error}
         statusFor={(m) => {
           if (members.some((member) => member.id === m.id)) return "참여 중";
           if (sending.includes(m.id)) return "전송 중";

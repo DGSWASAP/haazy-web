@@ -359,6 +359,7 @@ a.primary:hover {
   margin-bottom: 13px;
 }
 .railprofile > .avatar {
+  flex: none;
   width: 48px;
   height: 48px;
   border-radius: 50%;
@@ -366,6 +367,13 @@ a.primary:hover {
 }
 .railprofile > div {
   display: grid;
+  min-width: 0;
+}
+.railprofile strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 .railprofile small {
   font-size: 12px;
@@ -1142,13 +1150,19 @@ a.primary:hover {
 }
 .profilecard {
   display: block;
+  container-type: inline-size;
   margin: 0 0 16px;
   padding: 24px;
 }
 .profiletop {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 14px;
+}
+.profiletop p,
+.profiletop .button {
+  grid-column: 1 / -1;
 }
 .profiletop .big {
   height: 62px;
@@ -1163,10 +1177,17 @@ a.primary:hover {
   object-fit: cover;
 }
 .profiletop .button {
-  margin-left: auto;
   font-size: 12px;
   padding: 7px 11px;
   min-height: 34px;
+}
+@container (min-width: 310px) {
+  .profiletop:has(.button) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .profiletop .button {
+    grid-area: 1 / 3;
+  }
 }
 .profilemetrics {
   display: grid;

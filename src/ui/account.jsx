@@ -100,8 +100,8 @@ function ProfileCard({ u, own = false }) {
         <div>
           <h2>{u.nickname}</h2>
           <small>{u.tier}</small>
-          {u.introduction && <p>{u.introduction}</p>}
         </div>
+        {u.introduction && <p>{u.introduction}</p>}
         {own && (
           <Link className="button" to="/me/edit">
             프로필 수정

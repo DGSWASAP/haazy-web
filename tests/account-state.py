@@ -62,8 +62,15 @@ def profile_icon(page, handlers):
 
 def long_nickname(page, handlers):
     nickname = "꿈" * 30
-    handlers["GET", PROFILE] = lambda r: r.fulfill(json={**DEMO[PROFILE]["json"], "nickname": nickname})
+    bio = "점심시간에 도서관에서 함께 책을 읽고 이야기를 나눠요."
+    handlers["GET", PROFILE] = lambda r: r.fulfill(json={
+        **DEMO[PROFILE]["json"], "nickname": nickname, "introduction": bio,
+    })
     login(page, "/login")
+    viewport = page.viewport_size
+    if viewport["width"] > 700:
+        avatar = page.locator(".railprofile .avatar").bounding_box()
+        assert avatar["width"] == avatar["height"]
     for width in [601, 640]:
         page.set_viewport_size({"width": width, "height": 420})
         account = page.get_by_role("link", name=nickname + " 마이페이지")
@@ -72,6 +79,18 @@ def long_nickname(page, handlers):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     account.press("Enter")
     expect(page.get_by_role("heading", name=nickname)).to_be_visible()
+    page.set_viewport_size(viewport)
+    expect(page.get_by_text(bio)).to_be_visible()
+    avatar = page.locator(".profiletop .avatar").bounding_box()
+    assert avatar["width"] == avatar["height"]
+    edit = page.get_by_role("link", name="프로필 수정")
+    assert edit.evaluate("""el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getClientRects().length === 1;
+    }""")
+    edit.press("Enter")
+    expect(field(page, "닉네임")).to_have_value(nickname)
 
 
 def my_posts_profile(page, handlers):

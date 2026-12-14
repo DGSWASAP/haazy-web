@@ -58,8 +58,9 @@ export function normalizeErrand(item) {
 }
 export function getErrandRole(item, currentUserId) {
   if (!Number.isSafeInteger(currentUserId) || currentUserId <= 0) return null;
-  if (item.requesterId === currentUserId) return "requested";
-  if (item.performerId === currentUserId) return "performed";
+  const id = String(currentUserId);
+  if (String(item.requesterId) === id) return "requested";
+  if (String(item.performerId) === id) return "performed";
   return null;
 }
 function matchesRequestedPage(response, page) {

@@ -216,7 +216,7 @@ async function myErrandItems(path, requestedOnly, { page = 0, size = 20 }, token
  */
 export async function getMyPosts(token, signal, currentUserId) {
   const accessToken = token ?? (await getValidAccessToken());
-  const author = currentUserId ?? (await getMyProfile(accessToken, signal)).id;
+  const author = String(currentUserId ?? (await getMyProfile(accessToken, signal)).id);
   const mine = new Map();
   const seen = new Set();
   // shortcut: 작성자 필터 API가 없어 전체 페이지를 조회한다, 게시글 증가 시 서버의 본인 글 조회로 전환한다.
@@ -226,7 +226,7 @@ export async function getMyPosts(token, signal, currentUserId) {
     for (const post of posts) {
       if (!seen.has(post.id)) added += 1;
       seen.add(post.id);
-      if (post.authorId === author) mine.set(post.id, post);
+      if (String(post.authorId) === author) mine.set(post.id, post);
     }
     if (posts.length < 100) break;
     if (!added) throw new Error("게시글 페이지가 진행되지 않습니다. 다시 조회해주세요.");

@@ -28,8 +28,9 @@ const changedWorkflow = new Set([
 export function Workflow({ item, after, updating, setUpdating }) {
   const [conflict, setConflict] = useState("");
   const { user } = useApp(),
-    owner = user.id === item.requesterId,
-    party = owner || user.id === item.performerId,
+    role = E.getErrandRole(item, user.id),
+    owner = role === "requested",
+    party = role !== null,
     id = item.id;
   if (item.status !== "MATCHING" && !party && user.grade !== "ADMIN") return null;
   // Completion, cancellation, selection and review all change the same errand.

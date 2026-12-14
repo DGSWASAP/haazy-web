@@ -1232,7 +1232,14 @@ a.primary:hover {
   border-top: 1px solid #eeeef2;
 }
 .inboxrow .action button {
-  font-weight: 650;
+  font-weight: 500;
+}
+.inboxrow[data-unread="true"] .action button > svg {
+  color: var(--blue);
+}
+.inboxrow[data-unread="false"] .action b {
+  font-weight: 500;
+  color: var(--muted);
 }
 .stats > div strong {
   font-size: 22px;

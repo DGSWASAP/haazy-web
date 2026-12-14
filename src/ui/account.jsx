@@ -1181,6 +1181,10 @@ function InboxPage() {
     </>
   );
 }
+const inboxTime = new Intl.DateTimeFormat("ko-KR", {
+  month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
 function InboxRow({ x, reload }) {
   const { announce } = useApp();
   const navigate = usePageNavigation();
@@ -1224,7 +1228,7 @@ function InboxRow({ x, reload }) {
     });
   }
   return (
-    <div className="inboxrow">
+    <div className="inboxrow" data-unread={!read}>
       <span className="action"><button type="button" data-page-item aria-busy={task.busy || decision.busy}
         aria-disabled={disabled} onClick={() => !disabled && task.run(async () => {
           if (invite && status === "PENDING") {
@@ -1267,15 +1271,19 @@ function InboxRow({ x, reload }) {
               {
                 CHAT_INVITATION: "채팅방 초대",
                 CHAT_MESSAGE: "새 메시지",
+                ERRAND_APPLICATION: "심부름 신청",
                 NOTICE: "공지사항",
               }[x.type] ||
               "심부름 알림"}
           </b>
-          <small>
-            {invite && <>채팅 초대 · {decision.busy ? "처리 중" : stale === x ? "상태 확인 필요" : {
+          {invite && (
+            <small>채팅 초대 · {decision.busy ? "처리 중" : stale === x ? "상태 확인 필요" : {
               PENDING: "응답 대기", ACCEPTED: "수락함", DECLINED: "거절함",
-            }[status]} · </>}
-            {date(x.createdAt)} · {read ? "읽음" : "읽지 않음"}
+            }[status]}</small>
+          )}
+          <small>
+            <time dateTime={x.createdAt}>{inboxTime.format(new Date(x.createdAt))}</time>
+            {" · "}{read ? "읽음" : "읽지 않음"}
           </small>
         </span>
       </button>{!show && <><Feedback task={task} /><Feedback task={decision} /></>}</span>

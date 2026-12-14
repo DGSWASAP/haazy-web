@@ -1,4 +1,5 @@
-"""A room poll may retain the visible page on 503 but must drop it on 403."""
+"""Check chat room refresh, inbox navigation and invitation state with local data."""
+import re
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect
@@ -254,6 +255,22 @@ def changed_invitation(page, handlers):
     assert not pending
 
 
+def same_day_inbox(page, handlers):
+    inbox = "/api/users/me/notifications"
+    items = DEMO[inbox + "?page=0&size=20"]["json"]["content"]
+    login(page, "/")
+    page.get_by_role("link", name="알림함 열기").press("Enter")
+    rows = page.locator(".inboxrow [data-page-item]")
+    expect(rows).to_have_count(len(items))
+    for i in (0, 2):
+        pair = [rows.nth(i), rows.nth(i + 1)]
+        assert pair[0].inner_text() != pair[1].inner_text()
+        for j, row in enumerate(pair):
+            expect(row).to_have_accessible_name(re.compile(r"\d{2}:\d{2}.*읽지 않음"))
+            expect(row.locator("time")).to_have_attribute("datetime", items[i + j]["createdAt"])
+    expect(rows.last).to_contain_text(items[-1]["title"])
+
+
 def return_to_inbox(page, handlers):
     def read(route):
         n = int(parse_qs(urlsplit(route.request.url).query)["page"][0])
@@ -302,4 +319,4 @@ def mark_failure(page, handlers):
 
 
 run(room_prompt, refresh, return_to_room_list, selected_room, invitation, pending_decision,
-    changed_invitation, return_to_inbox, mark_failure)
+    changed_invitation, same_day_inbox, return_to_inbox, mark_failure)

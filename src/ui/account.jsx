@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getErrandStatusLabel } from "../constants/errands";
 import {
   UserRound,
@@ -144,6 +144,19 @@ export function PageList({ load, render, empty, extra, keepOnReload = false }) {
 function PageRows({ s, page, set, render, empty }) {
   const loading = (s.data?.page ?? s.data?.number) !== page;
   const [listRef, turn] = useBoardPaging(page, loading, ({ page }) => set(page));
+  const restore = useRef(null);
+  function reload({ focusRow } = {}) {
+    restore.current = focusRow;
+    s.reload();
+  }
+  useLayoutEffect(() => {
+    if (restore.current == null || s.busy) return;
+    const index = restore.current;
+    restore.current = null;
+    if (!listRef.current || document.activeElement !== document.body) return;
+    const rows = listRef.current.querySelectorAll(":scope > [data-page-item]");
+    rows[Math.min(index, rows.length - 1)]?.focus();
+  }, [s.busy, s.data, listRef]);
   // Resolving a case or unblocking a member can remove the last page.
   const lastPage = !loading && page > 0 && !s.data.content.length && page >= s.data.totalPages
     ? Math.max(0, s.data.totalPages - 1)
@@ -160,7 +173,7 @@ function PageRows({ s, page, set, render, empty }) {
           {r.content.length ? (
             r.content.map((x) => (
               <React.Fragment key={x.source ? x.source + "/" + x.id : x.id ?? x.actionId ?? x.userId}>
-                {render(x, s.reload, r.content)}
+                {render(x, reload, r.content)}
               </React.Fragment>
             ))
           ) : (
@@ -307,7 +320,7 @@ export function Account({ parts: [root, page, id] }) {
                     ask={`${label} 님의 차단을 해제할까요?`}
                     fn={async () => {
                       await Safety.unblockUser(x.userId);
-                      reload();
+                      reload({ focusRow: rows.indexOf(x) });
                     }}
                   >
                     차단 해제

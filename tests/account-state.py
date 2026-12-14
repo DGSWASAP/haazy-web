@@ -248,6 +248,35 @@ def unblock_failure(page, handlers):
     assert name in confirmations[0] and "회원 번호 14" in confirmations[0]
 
 
+def unblock_position(page, handlers):
+    path = "/api/users/me/blocks"
+    rows = [{"userId": i, "nickname": f"합성 회원 {i}"} for i in range(1, 21)]
+
+    def listing(route):
+        route.fulfill(json={"content": rows, "page": 0, "size": 20, "totalPages": 1,
+                            "totalElements": len(rows), "hasNext": False})
+
+    def remove(route):
+        member = int(urlsplit(route.request.url).path.rsplit("/", 1)[-1])
+        rows.remove({"userId": member, "nickname": f"합성 회원 {member}"})
+        route.fulfill(status=204)
+
+    handlers["GET", path] = listing
+    handlers["DELETE", path + "/16"] = remove
+    handlers["DELETE", path + "/20"] = remove
+    page.on("dialog", lambda d: d.accept())
+    login(page, "/me/blocks")
+    for removed, active in [(16, 17), (20, 19)]:
+        item = page.locator("main .row").filter(has=page.get_by_text(f"합성 회원 {removed}", exact=True))
+        button(item, "차단 해제").focus()
+        page.keyboard.press("Enter")
+        target = page.locator("main .row").filter(has=page.get_by_text(f"합성 회원 {active}", exact=True))
+        expect(target).to_be_focused()
+        expect(target).to_be_in_viewport()
+        page.keyboard.press("Tab")
+        expect(button(target, "차단 해제")).to_be_focused()
+
+
 def unblock_last_page(page, handlers):
     path = "/api/users/me/blocks"
     rows = [{"userId": i, "nickname": f"합성 회원 {i}"} for i in range(1, 22)]
@@ -427,4 +456,4 @@ def edit_reply(page, handlers):
 
 
 run(profile, profile_icon, long_nickname, my_posts_profile, my_activity, ticket_receipts, inquiry_retry, points_pages,
-    unblock_failure, unblock_last_page, points_storage_failure, guides, comments, reply_draft, edit_reply)
+    unblock_failure, unblock_position, unblock_last_page, points_storage_failure, guides, comments, reply_draft, edit_reply)

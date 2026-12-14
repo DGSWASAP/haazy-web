@@ -100,7 +100,7 @@ function Apply({ id, update }) {
             onSave={(d) => update(() =>
               E.applyToErrand(id, {
                 message: d.message,
-                requestId: key(d.message),
+                requestId: key(d.message.trim()),
               }),
             )}
           >
@@ -216,7 +216,7 @@ function Actions({ id, party, update }) {
                   onSave={(d) => update(() =>
                     E.requestErrandCancellation(id, {
                       ...d,
-                      requestId: key(d.reason),
+                      requestId: key("cancel/" + d.reason.trim()),
                     }),
                   )}
                 >
@@ -312,7 +312,7 @@ export function Opinions({ id, action, parties, write, children }) {
           onSave={async (d) => {
             await E.submitErrandActionOpinion(id, action, {
               ...d,
-              requestId: key(d.content),
+              requestId: key(d.content.trim()),
             });
             s.reload();
           }}

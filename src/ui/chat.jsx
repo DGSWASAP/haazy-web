@@ -37,7 +37,6 @@ import {
   FilePick,
   asset,
   SecureImage,
-  useRequestKey,
   useRequestScope,
   useMediaQuery,
   uuid,
@@ -447,7 +446,7 @@ function Room({ id }) {
     [connection, setConnection] = useState("연결 중"),
     [ready, setReady] = useState(false),
     task = useTask(),
-    textRequestId = useRef(uuid()),
+    textRequest = useRef(null),
     writes = useRef(0),
     reload = useRef(),
     scroller = useRef(),
@@ -605,12 +604,16 @@ function Room({ id }) {
       });
       setPhoto(null);
     } else {
+      // Only the last unconfirmed draft is a retry. A confirmed send starts
+      // a new intent even when the next message has exactly the same text.
+      const content = Chat.normalizeChatText(draft);
+      if (textRequest.current?.content !== content)
+        textRequest.current = { content, requestId: uuid() };
       message = await Chat.createChatMessage({
         conversationId: id,
-        content: draft,
-        requestId: textRequestId.current,
+        ...textRequest.current,
       });
-      textRequestId.current = uuid();
+      textRequest.current = null;
       write("");
     }
     // A late send must not write into another page or clear a newer search.
@@ -778,10 +781,7 @@ function Room({ id }) {
               if (e.key === "Enter" && (composing.current || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229)) e.preventDefault();
             }}
             value={draft}
-            onChange={(e) => {
-              write(e.target.value);
-              textRequestId.current = uuid();
-            }}
+            onChange={(e) => write(e.target.value)}
           />
           <button
             className="primary"

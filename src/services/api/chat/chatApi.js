@@ -353,6 +353,14 @@ export async function lookupChatMessages(conversationId, messageIds, signal) {
   });
 }
 
+export function normalizeChatText(content) {
+  return stripServerWhitespace(
+    typeof content === "string"
+      ? content.replace(/\p{Cc}/gu, char => ("\n\t".includes(char) ? char : ""))
+      : ""
+  );
+}
+
 export async function createChatMessage({
   conversationId,
   content,
@@ -361,11 +369,7 @@ export async function createChatMessage({
   signal,
 }) {
   const id = roomId(conversationId);
-  const text = stripServerWhitespace(
-    typeof content === "string"
-      ? content.replace(/\p{Cc}/gu, char => ("\n\t".includes(char) ? char : ""))
-      : ""
-  );
+  const text = normalizeChatText(content);
   if (!text || text.length > CHAT_MESSAGE_LIMIT)
     throw new Error("메시지를 1~1000자로 입력해주세요.");
   const key = normalizeChatRequestId(requestId);

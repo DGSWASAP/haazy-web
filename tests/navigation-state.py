@@ -58,6 +58,19 @@ def menu_and_keyboard(page, handlers):
     expect(open_menu).to_be_focused()
     assert not page.locator(".workspace[inert]").count()
     assert page.evaluate("history.length") == depth
+    top_logo = page.locator(".crumbbrand")
+    side_logo = page.locator(".sidebar .brand")
+    page.set_viewport_size({"width": 900, "height": 720})
+    expect(top_logo).to_be_visible()
+    expect(side_logo).to_be_hidden()
+    open_menu.press("Enter")
+    expect(side_logo).to_be_focused()
+    page.set_viewport_size({"width": 901, "height": 720})
+    expect(panel).to_have_count(0)
+    expect(side_logo).to_be_visible()
+    expect(top_logo).to_be_hidden()
+    expect(page.locator(".crumb strong")).to_be_visible()
+    expect(page.locator(".workspace[inert]")).to_have_count(0)
 
 
 def home_controls(page, handlers):

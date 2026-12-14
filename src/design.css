@@ -1599,6 +1599,6 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
   :root[data-compact-chat] .composer > input:disabled { display: none; }
   :root[data-compact-chat] .composer > button[type="button"] { flex: 1; min-width: 0; }
 }
-@media (min-width: 1000px) {
+@media (min-width: 901px) {
   .topbar .crumbbrand, .topbar .crumbbrand + svg { display: none; }
 }

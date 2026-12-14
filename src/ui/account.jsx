@@ -977,6 +977,7 @@ function Preferences() {
 }
 function GoogleLink() {
   const [pwd, set] = useState(""),
+    [linking, setLinking] = useState(false),
     { announce } = useApp();
   return (
     <Simple title="Google 계정 연결" back="/settings">
@@ -986,17 +987,23 @@ function GoogleLink() {
           type="password"
           autoComplete="current-password"
           value={pwd}
+          readOnly={linking}
           onChange={(e) => set(e.target.value)}
         />
       </label>
       {pwd && (
         <Google
           onCredential={async (t, s) => {
-            await Auth.linkGoogleAccount(
-              { currentPassword: pwd, googleIdToken: t },
-              undefined,
-              s,
-            );
+            setLinking(true);
+            try {
+              await Auth.linkGoogleAccount(
+                { currentPassword: pwd, googleIdToken: t },
+                undefined,
+                s,
+              );
+            } finally {
+              setLinking(false);
+            }
             if (s.aborted) return;
             set("");
             announce("Google 계정을 연결했어요.");

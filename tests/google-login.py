@@ -341,6 +341,42 @@ def navigation_and_email(browser):
     print("PASS stale SDK and credential results, email during setup, account linking", flush=True)
 
 
+def pending_credential(browser):
+    context, page = page_context(browser)
+    page.set_viewport_size({"width": 320, "height": 568})
+    logins, links = [], []
+    page.route(GOOGLE_LOGIN, lambda r: logins.append(r))
+    page.route(GOOGLE_LINK, lambda r: links.append(r))
+    page.goto(BASE + "/settings/google")
+    help_link = page.locator(".google-signin-help summary")
+    help_link.click()
+    retry = button(page, "다시 시도")
+    with page.expect_request(GOOGLE_LOGIN):
+        google_button(page).click()
+    expect(retry).to_be_disabled()
+    logins.pop().fulfill(json={"accessToken": "mock-google-session"})
+    password = page.get_by_label("현재 비밀번호")
+    password.fill("synthetic-password")
+    help_link.click()
+    with page.expect_request(GOOGLE_LINK):
+        google_button(page).click()
+    expect(retry).to_be_disabled()
+    expect(password).not_to_be_editable()
+    links.pop().fulfill(status=503, json={})
+    expect(page.locator(".google-signin [role=alert]")).to_be_visible()
+    expect(password).to_be_editable()
+    expect(retry).to_be_enabled()
+    retry.click()
+    with page.expect_request(GOOGLE_LINK):
+        google_button(page).click()
+    links.pop().fulfill(status=204)
+    expect(password).to_have_value("")
+    expect(page.get_by_role("button", name="Google 계정을 연결했어요.")).to_be_visible()
+    assert not logins and not links
+    context.close()
+    print("PASS pending Google login and linking, retry after a failed link", flush=True)
+
+
 def overlapping_login(browser):
     context, page = page_context(browser)
     emails = []
@@ -389,6 +425,7 @@ def leaving_email_login(browser):
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN", "/usr/bin/chromium"))
     overlapping_login(browser)
+    pending_credential(browser)
     leaving_email_login(browser)
     login_once(browser)
     unlinked_account(browser)

@@ -404,6 +404,21 @@ function useVisibleRead(id, messages, query, known) {
   return { latest, receipt };
 }
 const roomUnavailable = (error) => error?.status === 403 || error?.status === 404;
+
+// The snapshot decides membership. For IDs it still includes, an older
+// revision must not restore a photo whose deletion was already confirmed.
+function orderedHistory(snapshot, previous = []) {
+  const known = new Map(previous.map((message) => [message.id, message]));
+  const rows = new Map();
+  for (const message of snapshot) {
+    const current = rows.get(message.id) ?? known.get(message.id);
+    const older = current && (current.revision > message.revision ||
+      (current.revision === message.revision && current.photo?.deletedAt && !message.photo?.deletedAt));
+    rows.set(message.id, older ? current : message);
+  }
+  return [...rows.values()].sort((a, b) => Chat.compareChatIds(a.id, b.id));
+}
+
 function MessageArrival({ messages, ready, userId }) {
   const newest = useRef(null);
   const [arrival, setArrival] = useState(null);
@@ -531,7 +546,7 @@ function Room({ id }) {
           signal: c.signal,
         });
         if (c.signal.aborted || before !== writes.current) return;
-        set(list);
+        set((current) => orderedHistory(list, current));
         setReady(true);
         fail(null);
       } catch (e) {
@@ -584,13 +599,8 @@ function Room({ id }) {
     // must not undo it while the follow-up read is pending or unavailable.
     writes.current++;
     set((list) => {
-      const current = list.find((item) => item.id === message.id);
-      if (current) {
-        if (current.revision > message.revision) return list;
-        return list.map((item) => item.id === message.id ? message : item);
-      }
-      if (message.photo?.deletedAt) return list;
-      return [...list, message].sort((a, b) => Chat.compareChatIds(a.id, b.id));
+      if (message.photo?.deletedAt && !list.some((item) => item.id === message.id)) return list;
+      return orderedHistory([...list, message]);
     });
     reload.current();
   }

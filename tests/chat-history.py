@@ -1,7 +1,7 @@
 """An older room snapshot must not restore a deleted photo or move the read cursor back."""
 from playwright.sync_api import expect
 
-from isolated_web import BASE, DEMO, PROFILE, ROOT, button, login, run
+from isolated_web import BASE, DEMO, PROFILE, ROOT, button, field, login, run
 
 ROOM = "/api/chat/rooms/5"
 MESSAGES = ROOM + "/messages"
@@ -60,4 +60,42 @@ def deleted_photo(page, handlers):
     expect(page.locator(".bubble")).to_have_text(["다음 메시지"])
 
 
-run(order, deleted_photo)
+def manual_retry(page, handlers):
+    reads, pending = [], []
+
+    def history(route):
+        reads.append(1)
+        route.fulfill(json=[{"id": len(reads), "chatRoomId": 5, "content": f"동기화 {len(reads)}"}])
+
+    handlers["GET", MESSAGES] = history
+    handlers["PUT", ROOM + "/read"] = lambda r: r.fulfill(status=204)
+    login(page, "/chats/5")
+    expect(page.locator(".bubble")).to_have_text("동기화 2")
+    draft = field(page, "메시지")
+    draft.fill("초안 유지")
+    handlers["GET", MESSAGES] = lambda r: r.fulfill(status=503, json={})
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    retry = button(page, "다시 확인")
+    expect(retry).to_be_enabled()
+    handlers["GET", MESSAGES] = pending.append
+    with page.expect_request(BASE + MESSAGES):
+        retry.press("Enter")
+    retry.press("Enter")
+    expect(retry).to_be_disabled()
+    pending.pop().fulfill(status=503, json={})
+    expect(retry).to_be_enabled()
+    assert not pending
+    with page.expect_request(BASE + MESSAGES):
+        retry.press("Enter")
+    expect(retry).to_be_disabled()
+    # A real update during the retry still requires a follow-up.
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    handlers["GET", MESSAGES] = history
+    pending.pop().fulfill(json=[])
+    expect(page.locator(".bubble")).to_have_text("동기화 3")
+    expect(retry).to_have_count(0)
+    expect(draft).to_have_value("초안 유지")
+    assert not pending
+
+
+run(order, deleted_photo, manual_retry)

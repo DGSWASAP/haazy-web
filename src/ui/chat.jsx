@@ -496,7 +496,7 @@ function Room({ id }) {
     [messages, set] = useState([]),
     [draft, write] = useState(""),
     [photo, setPhoto] = useState(null),
-    [err, fail] = useState(null),
+    [failure, setFailure] = useState(null),
     [connection, setConnection] = useState("연결 중"),
     [ready, setReady] = useState(false),
     task = useTask(),
@@ -508,6 +508,7 @@ function Room({ id }) {
     follow = useRef(true),
     composing = useRef(false),
     [unseen, setUnseen] = useState(false);
+  const err = failure?.error;
   const unavailable = roomUnavailable(room.error) || roomUnavailable(err);
   const canSend = ready && !unavailable;
   const term = q.trim().toLowerCase();
@@ -578,6 +579,7 @@ function Room({ id }) {
         return;
       }
       reading = true;
+      setFailure((current) => current && { ...current, retrying: true });
       const before = writes.current;
       try {
         const list = await Chat.fetchChatMessages({
@@ -587,10 +589,10 @@ function Room({ id }) {
         if (c.signal.aborted || before !== writes.current) return;
         set((current) => orderedHistory(list, current));
         setReady(true);
-        fail(null);
+        setFailure(null);
       } catch (e) {
         if (roomUnavailable(e)) again = false;
-        if (!c.signal.aborted) fail(e);
+        if (!c.signal.aborted) setFailure({ error: e, retrying: false });
       } finally {
         reading = false;
         if (again) {
@@ -696,11 +698,14 @@ function Room({ id }) {
         {unavailable ? (
           <div className="chatnotice" role="alert">
             대화방을 찾을 수 없거나 참여 중인 대화방이 아니에요.
-            <button onClick={() => { room.reload(); fail(null); }}>다시 확인</button>
+            <button onClick={() => { room.reload(); setFailure(null); }}>다시 확인</button>
           </div>
         ) : err && (
           <div className="chatnotice" role="alert">
-            {err.message} <button onClick={() => reload.current()}>다시 확인</button>
+            {err.message}{" "}
+            <button disabled={failure.retrying} aria-busy={failure.retrying} onClick={() => reload.current()}>
+              다시 확인
+            </button>
           </div>
         )}
         {!unavailable && receipt.error && (

@@ -46,6 +46,41 @@ def send_again(page, handlers):
     expect(page.locator(".bubble").last).to_have_text("다른 일정")
 
 
+def alternate_drafts(page, handlers):
+    attempts, persisted = [], {}
+
+    def post(route):
+        body = route.request.post_data_json
+        attempts.append(body)
+        if len(attempts) == 2:
+            return route.fulfill(status=503, json={"message": "일시적인 오류"})
+        message = persisted.setdefault(body["requestId"], {
+            **body, "id": 60 + len(persisted), "chatRoomId": 5,
+            "senderId": DEMO[PROFILE]["json"]["id"],
+        })
+        if len(attempts) == 1:
+            return route.abort()
+        route.fulfill(json=message)
+
+    handlers["POST", MESSAGES] = post
+    handlers["GET", MESSAGES] = lambda r: r.fulfill(json=list(persisted.values()))
+    handlers["PUT", ROOM + "/read"] = lambda r: r.fulfill(status=204)
+    login(page, "/chats/5")
+    expect(page.get_by_text("첫 메시지를 보내보세요.")).to_be_visible()
+    text = field(page, "메시지")
+    for index, draft in enumerate(["처음 내용", "다른 내용", " 처음 내용 "]):
+        text.fill(draft)
+        with page.expect_request(lambda r: r.method == "POST" and r.url == BASE + MESSAGES):
+            text.press("Enter")
+        if index < 2:
+            expect(page.locator(".composer [role=alert]")).to_be_visible()
+            expect(text).to_be_editable()
+    expect(text).to_have_value("")
+    assert attempts[0] == attempts[2] and attempts[1]["requestId"] != attempts[0]["requestId"]
+    assert len(persisted) == 1
+    expect(page.locator(".bubble")).to_have_text(["처음 내용"])
+
+
 def share_again(page, handlers):
     pending = []
     handlers["GET", "/api/chat/rooms/my"] = lambda r: r.fulfill(json=[DEMO[ROOM]["json"]])
@@ -76,4 +111,4 @@ def share_again(page, handlers):
     expect(page).to_have_url(BASE + "/chats/5")
 
 
-run(send_again, share_again)
+run(send_again, alternate_drafts, share_again)

@@ -38,6 +38,7 @@ import {
   FilePick,
   asset,
   SecureImage,
+  useRequestKey,
   useRequestScope,
   useMediaQuery,
   uuid,
@@ -517,7 +518,7 @@ function Room({ id }) {
     [connection, setConnection] = useState("연결 중"),
     [ready, setReady] = useState(false),
     task = useTask(),
-    textRequest = useRef(null),
+    textRequests = useRequestKey(),
     writes = useRef(0),
     reload = useRef(),
     scroller = useRef(),
@@ -672,16 +673,14 @@ function Room({ id }) {
       });
       setPhoto(null);
     } else {
-      // Only the last unconfirmed draft is a retry. A confirmed send starts
-      // a new intent even when the next message has exactly the same text.
+      // Keep each unconfirmed draft's key in this room until it succeeds.
       const content = Chat.normalizeChatText(draft);
-      if (textRequest.current?.content !== content)
-        textRequest.current = { content, requestId: uuid() };
       message = await Chat.createChatMessage({
         conversationId: id,
-        ...textRequest.current,
+        content,
+        requestId: textRequests.get(content),
       });
-      textRequest.current = null;
+      textRequests.confirm(content);
       write("");
     }
     // A late send must not write into another page or clear a newer search.

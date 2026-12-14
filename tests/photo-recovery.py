@@ -1,7 +1,9 @@
-"""Recover the editor's photo count after a lost delete response without clearing the form."""
+"""Recover the editor's photo count and retry only unconfirmed attachments."""
+import re
+
 from playwright.sync_api import expect
 
-from isolated_web import DEMO, ROOT, button, field, login, run
+from isolated_web import BASE, DEMO, ROOT, button, field, login, run
 
 PHOTO = next((ROOT / "demo/media").glob("*.jpg"))
 
@@ -78,4 +80,54 @@ def still_present(page, handlers):
     expect(page.locator(".editor [role=alert]")).to_have_count(0)
 
 
-run(lost_delete, errand_delete, still_present)
+def upload(page, handlers, *, mismatch):
+    path = "/api/errands/5"
+    saves, uploads = [], []
+
+    def create(route):
+        saves.append(route.request.post_data_json)
+        route.fulfill(json={"id": 5})
+
+    def attach(route):
+        match = re.search(rb'name="requestId"\r\n\r\n([a-f0-9-]+)', route.request.post_data_buffer)
+        uploads.append(match.group(1).decode())
+        number = 9007199254740993 if not mismatch else min(2, len(uploads))
+        receipt = {"id": number, "url": f"{path}/photos/{number}"}
+        if mismatch:
+            # The second response repeats the preceding attachment's request ID.
+            receipt["requestId"] = uploads[0] if len(uploads) == 2 else uploads[-1]
+        route.fulfill(json=receipt)
+
+    handlers["POST", "/api/errands"] = create
+    handlers["POST", path + "/photos"] = attach
+    handlers["GET", path] = lambda r: r.fulfill(json={**DEMO[path]["json"], "title": "심부름 사진"})
+    login(page, "/write")
+    page.get_by_role("link", name="심부름 요청").click()
+    field(page, "제목").fill("심부름 사진")
+    page.get_by_role("textbox", name="내용", exact=True).fill("합성 내용")
+    page.locator("input[type=file]").set_input_files([PHOTO, PHOTO] if mismatch else [PHOTO])
+    expect(page.locator(".previews img")).to_have_count(2 if mismatch else 1)
+    button(page, "게시글 등록").click()
+    if mismatch:
+        retry = button(page, "남은 사진 1장 다시 첨부")
+        expect(retry).to_be_enabled()
+        expect(field(page, "제목")).to_have_value("심부름 사진")
+        expect(button(page, "게시글 등록")).to_be_disabled()
+        assert len(uploads) == 2 and uploads[0] != uploads[1]
+        retry.click()
+    expect(page).to_have_url(BASE + "/errands/5")
+    expect(page.get_by_role("heading", name="심부름 사진")).to_be_visible()
+    assert len(saves) == 1 and len(uploads) == (3 if mismatch else 1)
+    if mismatch:
+        assert uploads[1] == uploads[2]
+
+
+def different_receipt(page, handlers):
+    upload(page, handlers, mismatch=True)
+
+
+def large_photo(page, handlers):
+    upload(page, handlers, mismatch=False)
+
+
+run(lost_delete, errand_delete, still_present, different_receipt, large_photo)

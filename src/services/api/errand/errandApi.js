@@ -439,14 +439,18 @@ export async function uploadErrandPhoto(errandId, image, { requestId } = {}, tok
   const body = new FormData();
   body.append("requestId", requestKey(requestId));
   appendPhoto(body, image);
-  return normalizePhoto(
+  const photo = normalizePhoto(
     await request(`/api/errands/${id}/photos`, token, {
       method: "POST",
       body,
+      json: integerJson,
       timeoutMs: 60000,
     }),
     id
   );
+  if (photo.requestId != null && photo.requestId !== requestId)
+    throw new Error("사진 첨부 결과를 확인하지 못했습니다. 같은 사진으로 재시도해주세요.");
+  return photo;
 }
 export function deleteErrandPhoto(errandId, photoId, token) {
   return request(`/api/errands/${pathId(errandId)}/photos/${pathId(photoId)}`, token, {

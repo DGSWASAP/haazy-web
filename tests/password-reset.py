@@ -158,6 +158,10 @@ def scenario(browser, width):
     page.clock.fast_forward(1000)
     expect(resend).to_be_enabled()
     code.fill(CODE)
+    # A failed resend must not discard an unsubmitted code.
+    post(resend, "send", {"email": EMAIL}).fulfill(status=429, json={})
+    expect(alert).to_contain_text("다시 시도")
+    assert code.input_value() == CODE, "code cleared after rejected resend"
     post(resend, "send", {"email": EMAIL}).fulfill(status=202, body="")
     expect(status).to_contain_text("재전송을 요청했습니다.")
     expect(code).to_have_value("")
@@ -198,6 +202,11 @@ def scenario(browser, width):
 
     verified()
     page.clock.fast_forward(60000)
+    post(resend, "send", {"email": EMAIL}).fulfill(status=503, json={})
+    expect(alert).to_contain_text("다시 시도")
+    expect(change).to_be_enabled()
+    assert password.input_value() == repeat.input_value() == PASSWORD, "password form cleared on failure"
+    check_secrets()
     post(resend, "send", {"email": EMAIL}).fulfill(status=202, body="")
     expect(code).to_have_value("")
     expect(password).to_have_count(0)

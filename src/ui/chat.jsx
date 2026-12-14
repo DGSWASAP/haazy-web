@@ -44,7 +44,8 @@ import {
 } from "./common";
 export function ChatPages({ parts: [_, id, mode] }) {
   const wide = useMediaQuery("(min-width: 1000px)");
-  const [view, update] = useBoardView({ page: 0, q: "" });
+  const entry = mode || id === "new" ? null : id ?? "rooms";
+  const [view, update] = useBoardView({ page: 0, q: "" }, "listView", entry);
   if (id === "new") return <NewRoom />;
   if (mode === "members") return <Members id={id} />;
   if (!wide && !id) return <Rooms view={view} update={update} />;

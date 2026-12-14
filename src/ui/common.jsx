@@ -143,9 +143,18 @@ export function useData(load, deps = [], { keepOnReload = false, keepOnError = k
 }
 // History carries only an opaque id. Search text and pagination stay in this login's memory.
 const viewsByLogin = new WeakMap();
-export function useBoardView(defaults, slot = "listView") {
+export function useBoardView(defaults, slot = "listView", entry = null) {
   const cache = useSyncExternalStore(watchListSession, currentListCache);
-  const [view, setView] = useState(() => viewsByLogin.get(cache)?.get(history.state?.[slot]) ?? defaults);
+  const restore = () => viewsByLogin.get(cache)?.get(history.state?.[slot]) ?? defaults;
+  const [local, setView] = useState(restore);
+  // The chat rail stays mounted across several history entries. New entries
+  // inherit its current view, while back/forward restores each entry's own view.
+  const view = entry !== null && history.state?.[slot] ? restore() : local;
+  useLayoutEffect(() => {
+    if (entry === null) return;
+    if (history.state?.[slot]) setView(view);
+    else update({});
+  }, [cache, slot, entry]);
   function update(patch) {
     const next = { ...view, ...patch };
     const id = history.state?.[slot] ?? crypto.randomUUID();

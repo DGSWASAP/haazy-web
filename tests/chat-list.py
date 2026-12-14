@@ -100,4 +100,38 @@ def updates_while_loading(page, handlers):
     assert len(pending) == 2
 
 
-run(last_room_left, updates_while_loading)
+def return_from_shared_post(page, handlers):
+    rooms = [{**LIST["content"][0], "id": i, "name": name}
+             for i, name in [(5, "자료 모임"), (6, "수학 모임")]]
+    handlers["GET", ROOMS] = lambda r: r.fulfill(json={**LIST, "totalElements": 2, "content": rooms})
+    handlers["GET", "/api/chat/rooms/5/messages"] = lambda r: r.fulfill(json=[
+        {"id": 1, "chatRoomId": 5, "content": "공유 글\nhaazyrn:///features/home/Home?postId=6"},
+    ])
+    handlers["PUT", "/api/chat/rooms/5/read"] = lambda r: r.fulfill(status=204)
+    login(page, "/chats")
+    search = field(page, "검색")
+    search.fill("자료")
+    page.locator(".roomrow").press("Enter")
+    shared = page.locator(".bubble a")
+    expect(shared).to_be_visible()
+    shared.press("Enter")
+    expect(page).to_have_url(BASE + "/community/6")
+    page.go_back()
+    expect(shared).to_be_visible()
+    if page.viewport_size["width"] >= 1000:
+        expect(search).to_have_value("자료")
+        search.fill("수학")
+        expect(page.locator(".roomrow strong")).to_have_text("수학 모임")
+    page.go_back()
+    expect(page).to_have_url(BASE + "/chats")
+    expect(search).to_have_value("자료")
+    expect(page.locator(".roomrow strong")).to_have_text("자료 모임")
+    assert "자료" not in page.evaluate("JSON.stringify(history.state)")
+    if page.viewport_size["width"] >= 1000:
+        page.go_forward()
+        expect(shared).to_be_visible()
+        expect(search).to_have_value("수학")
+        assert "수학" not in page.evaluate("JSON.stringify(history.state)")
+
+
+run(last_room_left, updates_while_loading, return_from_shared_post)

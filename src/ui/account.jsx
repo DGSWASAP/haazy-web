@@ -606,6 +606,17 @@ function Tickets({ kind, id, admin = false }) {
   if (id) return <TicketDetail {...{ report, admin, id, base }} />;
   return <TicketList {...{ report, admin, title, base }} />;
 }
+function TicketReceipt({ item, report }) {
+  const time = Date.parse(item.createdAt);
+  return (
+    <>
+      {report ? "신고" : "문의"} #{item.id}
+      {Number.isFinite(time) && (
+        <> · <time dateTime={item.createdAt}>{activityTime.format(time)}</time></>
+      )}
+    </>
+  );
+}
 function TicketList({ report, admin, title, base }) {
   const [{ page, filter }, update] = useBoardView({ page: 0, filter: "" });
   const fetcher = admin
@@ -658,7 +669,12 @@ function TicketList({ report, admin, title, base }) {
             to={base + "/" + x.id}
             title={x.title || x.reason}
             meta={
-              report && admin ? (
+              !admin ? (
+                <>
+                  {report && Safety.REPORT_TARGETS[x.targetType] + " "}
+                  <TicketReceipt item={x} report={report} />
+                </>
+              ) : report ? (
                 <span className="admin-report-identities">
                   <span>신고자: {reportPartyLabel(x.reporterId, x.reporterNickname)}</span>
                   <span>신고 대상: {reportPartyLabel(x.targetAuthorId, x.targetAuthorNickname)}</span>
@@ -712,6 +728,7 @@ function TicketDetail({ id, report, admin, base }) {
                 ]
               }
             </span>
+            {!admin && <small> <TicketReceipt item={x} report={report} /></small>}
             <h2>{x.title || Safety.REPORT_TARGETS[x.targetType]}</h2>
             {admin && report && <AdminReportParties key={x.id} item={x} />}
             <p className="prose">{x.content || x.reason}</p>
@@ -1193,7 +1210,7 @@ function InboxPage() {
     </>
   );
 }
-const inboxTime = new Intl.DateTimeFormat("ko-KR", {
+const activityTime = new Intl.DateTimeFormat("ko-KR", {
   month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
 
@@ -1294,7 +1311,7 @@ function InboxRow({ x, reload }) {
             }[status]}</small>
           )}
           <small>
-            <time dateTime={x.createdAt}>{inboxTime.format(new Date(x.createdAt))}</time>
+            <time dateTime={x.createdAt}>{activityTime.format(new Date(x.createdAt))}</time>
             {" · "}{read ? "읽음" : "읽지 않음"}
           </small>
         </span>

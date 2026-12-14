@@ -147,6 +147,37 @@ def my_activity(page, handlers):
     expect(page).to_have_url(BASE + "/me/posts")
 
 
+def ticket_receipts(page, handlers):
+    for kind, name, first, details in [
+        ("reports", "내 신고", 9223372036854775805,
+         dict(targetType="COMMUNITY_POST", reason="반복해서 올라온 홍보", status="PENDING")),
+        ("inquiries", "내 문의", 7,
+         dict(title="기능 문의", content="신청 건 확인", status="OPEN")),
+    ]:
+        path = "/api/users/me/" + kind
+        items = [dict(details, id=first + i, targetId=241 + i, createdAt="2026-12-13T02:30:00Z")
+                 for i in range(2)]
+        handlers["GET", path] = lambda r: r.fulfill(json={
+            "content": items, "page": 0, "size": 20, "totalPages": 1, "totalElements": 2, "hasNext": False,
+        })
+        handlers["GET", path + "/" + str(first + 1)] = lambda r: r.fulfill(json=items[1])
+        if kind == "reports":
+            login(page, "/me")
+        page.get_by_role("link", name=name).click()
+        rows = page.locator("main a.row")
+        expect(rows).to_have_count(2)
+        expect(rows.first).to_contain_text(f"#{first}")
+        expect(rows.last).to_contain_text(f"#{first + 1}")
+        if kind == "reports":
+            expect(rows.first).to_contain_text("게시글")
+        rows.last.press("Enter")
+        expect(page.locator("main .editor")).to_contain_text(f"#{first + 1}")
+        expect(page.locator("main time")).to_have_attribute("datetime", items[1]["createdAt"])
+        page.locator("main a.back").click()
+        expect(rows.last).to_be_visible()
+        page.locator("main a.back").click()
+
+
 def points_pages(page, handlers):
     def transactions(route):
         number = int(parse_qs(urlsplit(route.request.url).query)["page"][0])
@@ -342,5 +373,5 @@ def edit_reply(page, handlers):
     expect(item.get_by_role("alert")).to_have_count(0)
 
 
-run(profile, profile_icon, long_nickname, my_posts_profile, my_activity, points_pages,
+run(profile, profile_icon, long_nickname, my_posts_profile, my_activity, ticket_receipts, points_pages,
     unblock_last_page, points_storage_failure, guides, comments, reply_draft, edit_reply)

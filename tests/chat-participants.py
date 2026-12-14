@@ -173,6 +173,37 @@ def invitation_without_list(page, handlers):
     expect(actions.nth(2)).to_be_enabled()
 
 
+def share_long_names(page, handlers):
+    prefix = "도서부 겨울방학 오프라인 독서 프로젝트 회의 · "
+    rooms = [{**DEMO[ROOMS + "/" + i]["json"], "name": prefix + grade}
+             for i, grade in (("1", "1학년"), ("5", "2학년"))]
+    handlers["GET", ROOMS + "/my"] = lambda r: r.fulfill(json=rooms)
+    login(page, "/community/1")
+    button(page, "공유").click()
+    target = page.get_by_role("combobox", name="공유할 대화방")
+    for room in rooms:
+        target.press("ArrowDown")
+        expect(target).to_have_value(str(room["id"]))
+        preview = page.locator(".share strong").filter(has_text=room["name"])
+        expect(preview).to_be_visible()
+        assert preview.evaluate("""el => {
+            const box = el.getBoundingClientRect();
+            return box.left >= 0 && box.right <= innerWidth;
+        }""")
+    target.press("Home")
+    expect(target).to_have_value("")
+    expect(page.locator(".share strong")).to_have_count(0)
+    target.select_option(value="5")
+    # A room that leaves the list must not be previewed if it later returns.
+    for current in (rooms[:1], rooms):
+        button(page, "공유").click()
+        handlers["GET", ROOMS + "/my"] = lambda r: r.fulfill(json=current)
+        button(page, "공유").click()
+        expect(target.locator("option")).to_have_count(len(current) + 1)
+        expect(target).to_have_value("")
+        expect(page.locator(".share strong")).to_have_count(0)
+
+
 def share_target(page, handlers):
     rooms = [{**DEMO[ROOMS + "/" + i]["json"], "name": "같은 이름"} for i in ("1", "5")]
     handlers["GET", ROOMS + "/my"] = lambda r: r.fulfill(json=rooms)
@@ -186,6 +217,8 @@ def share_target(page, handlers):
     pending = []
     handlers["POST", ROOM + "/messages"] = pending.append
     target.select_option(value="5")
+    selected = target.locator("option:checked").inner_text()
+    expect(page.locator(".share strong")).to_have_text(selected)
     with page.expect_request(BASE + ROOM + "/messages"):
         button(page, "채팅으로 공유").click()
     first = pending.pop()
@@ -195,6 +228,7 @@ def share_target(page, handlers):
     first.fulfill(status=503, json={})
     expect(page.locator(".share [role=alert]")).to_be_visible()
     expect(target).to_have_value("5")
+    expect(page.locator(".share strong")).to_have_text(selected)
     with page.expect_request(BASE + ROOM + "/messages"):
         button(page, "채팅으로 공유").click()
     retry = pending.pop()
@@ -221,4 +255,4 @@ def manual_link(page, handlers):
     expect(page.locator(".share [role=status]")).to_contain_text("직접 복사")
 
 
-run(group, selected_candidate, direct, invitation, invitation_without_list, share_target, manual_link)
+run(group, selected_candidate, direct, invitation, invitation_without_list, share_long_names, share_target, manual_link)

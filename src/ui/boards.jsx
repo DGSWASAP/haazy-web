@@ -431,12 +431,7 @@ function SharePicker({ kind, item, open }) {
                 else go("/chats/" + d.room);
               }}
             >
-              <Field
-                name="room"
-                label="공유할 대화방"
-                value=""
-                options={[["", "대화방 선택"], ...roomOptions(list)]}
-              />
+              <ShareDestination rooms={list} />
             </Form>
           ) : (
             <Empty>공유할 대화방이 없어요.</Empty>
@@ -444,6 +439,31 @@ function SharePicker({ kind, item, open }) {
         }
       </Result>
     </div>
+  );
+}
+function ShareDestination({ rooms }) {
+  const [room, setRoom] = useState("");
+  const options = roomOptions(rooms);
+  const destination = options.find(([id]) => String(id) === room)?.[1];
+  // The native selector resets when a refresh removes the chosen option.
+  useLayoutEffect(() => {
+    if (room && !destination) setRoom("");
+  }, [room, destination]);
+  return (
+    <>
+      <Field
+        name="room"
+        label="공유할 대화방"
+        value=""
+        options={[["", "대화방 선택"], ...options]}
+        onChange={(event) => setRoom(event.target.value)}
+      />
+      {destination && (
+        <small>
+          <strong>{destination}</strong> 대화방에 이 글의 링크를 보냅니다.
+        </small>
+      )}
+    </>
   );
 }
 function commentText(value) {

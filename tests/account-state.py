@@ -351,6 +351,12 @@ def guides(page, handlers):
     expect(page).to_have_title("이용 안내 · Haazy")
     expect(page.locator("main")).to_be_focused()
     expect(page.get_by_text("문서 준비 중")).to_have_count(2)
+    back = page.locator('main a[href="/login"]')
+    expect(back).to_have_count(1)
+    page.keyboard.press("Tab")
+    expect(back).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(button(page, "로그인")).to_be_visible()
     login(page, "/")
     expect(page.locator(".homeview")).to_be_visible()
     page.goto(BASE + "/guides")
@@ -359,6 +365,15 @@ def guides(page, handlers):
     button(page, "다시 시도").click()
     expect(page.get_by_text("문서 준비 중")).to_have_count(3)
     assert len(reads) == 2
+    page.locator("main a.back").click()
+    expect(page).to_have_url(BASE + "/me")
+    page.get_by_role("link", name="계정 설정").click()
+    page.locator('main a[href="/guides"]').click()
+    expect(page.get_by_text("문서 준비 중")).to_have_count(3)
+    page.locator("main a.back").press("Enter")
+    expect(page).to_have_url(BASE + "/settings")
+    page.go_forward()
+    expect(page).to_have_url(BASE + "/guides")
 
 
 def comments(page, handlers):

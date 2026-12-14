@@ -941,7 +941,8 @@ a.primary:hover {
 .extra summary {
   color: #535761;
 }
-.pagehead .back {
+.pagehead .back,
+.publicpage > .back {
   background: #fff;
   border-radius: 999px;
   padding: 5px 10px;

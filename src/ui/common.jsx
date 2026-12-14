@@ -46,6 +46,9 @@ export function go(path, replace = false, fromLink = false) {
     detailList === location.pathname
   );
   const origin = fromInbox ? { fromInbox: true } : fromList ? { fromList: true } : {};
+  if (fromLink && !replace && path === "/guides" && location.pathname === "/settings") {
+    origin.fromSettings = true;
+  }
   history[replace ? "replaceState" : "pushState"](origin, "", path);
   window.dispatchEvent(new CustomEvent("popstate", { detail: { fromLink } }));
 }
@@ -79,6 +82,7 @@ export function Link({ to, children, onNavigate, returnToList, ...other }) {
           e.preventDefault();
           onNavigate?.();
           const returning = (history.state?.fromInbox && to === "/inbox") ||
+            (history.state?.fromSettings && to === "/settings") ||
             ((history.state?.fromList || history.state?.fromBoard) && location.pathname.startsWith(to + "/"));
           if (returnToList && returning && history.length > 1) {
             history.back();

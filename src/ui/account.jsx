@@ -1079,7 +1079,7 @@ export function GuidesPage({ member = false }) {
     document.querySelector(".publicpage")?.focus({ preventScroll: true });
   }, [member]);
   return (
-    <Simple title="이용 안내" back={member ? "/me" : "/login"}>
+    <Simple title="이용 안내" back={member ? (history.state?.fromSettings ? "/settings" : "/me") : undefined}>
       <GuideRows />
       {member && <GuideRows member />}
     </Simple>

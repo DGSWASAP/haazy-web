@@ -9,6 +9,7 @@ import {
   Bell,
   UserRound,
   Settings,
+  ChevronLeft,
   ChevronRight,
   PanelLeftClose,
   Menu,
@@ -375,7 +376,7 @@ function Main() {
   if (!token)
     return route.split("?")[0] === "/guides" ? (
       <main className="publicpage" tabIndex="-1">
-        <Link to="/login">로그인</Link>
+        <Link to="/login" className="back"><ChevronLeft size={16} /> 로그인으로 돌아가기</Link>
         <RouteContent><GuidesPage /></RouteContent>
       </main>
     ) : (

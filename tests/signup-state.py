@@ -90,7 +90,7 @@ def signup_verification_recovery(page, handlers):
 def guides_during_auth(page, handlers):
     for entry, action, endpoint, code in [
         ("회원가입", "인증번호 보내기", SEND, "인증번호"),
-        ("비밀번호 찾기", "재설정 코드 요청", "/auth/user/password-reset/send", "재설정 코드"),
+        ("비밀번호 찾기", "재설정 코드 요청", "/auth/user/password-reset/otp/send", "재설정 코드"),
     ]:
         sends = []
         def send(route):

@@ -321,19 +321,21 @@ export function Feedback({ task }) {
 }
 export function Action({ children, fn, ask, kind = "", disabled = false, pendingText, ...attrs }) {
   const t = useTask();
+  const { feedback, ...buttonProps } = attrs;
   return (
     <span className="action">
       <button
         type="button"
         className={kind}
         disabled={disabled || t.busy}
-        {...attrs}
+        {...buttonProps}
         onClick={() => {
           if (!ask || window.confirm(ask)) t.run(fn);
         }}
       >
         {children}
       </button>
+      {feedback}
       {pendingText && t.busy && <small role="status">{pendingText}</small>}
       <Feedback task={t} />
     </span>

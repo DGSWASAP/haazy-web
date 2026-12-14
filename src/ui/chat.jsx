@@ -44,6 +44,9 @@ import {
   uuid,
   date,
 } from "./common";
+// Invitation outcomes outlive individual search results.
+const InviteFailures = React.createContext([]);
+
 export function ChatPages({ parts: [_, id, mode] }) {
   const wide = useMediaQuery("(min-width: 1000px)");
   const entry = mode || id === "new" ? null : id ?? "rooms";
@@ -205,6 +208,7 @@ function Candidates({ pick, disabledFor, statusFor, action = "선택" }) {
       (s) => (term ? Chat.searchChatCandidates(term, undefined, s) : []),
       [term],
     );
+  const failures = React.useContext(InviteFailures);
   return (
     <>
       <form
@@ -225,6 +229,7 @@ function Candidates({ pick, disabledFor, statusFor, action = "선택" }) {
           list.length
             ? list.map((m) => {
               const status = statusFor?.(m);
+              const failure = failures.find((item) => item.id === m.id);
               return (
                 <div className="row" key={m.id}>
                   <b id={"candidate-" + m.id}>
@@ -233,6 +238,7 @@ function Candidates({ pick, disabledFor, statusFor, action = "선택" }) {
                   </b>
                   <Action
                     aria-describedby={"candidate-" + m.id}
+                    feedback={failure && <Feedback task={failure} reveal />}
                     disabled={!!status || disabledFor?.(m)}
                     fn={() => pick(m, memberLabel(m, list))}
                   >
@@ -244,6 +250,9 @@ function Candidates({ pick, disabledFor, statusFor, action = "선택" }) {
             : <Empty>일치하는 회원이 없어요.</Empty>
         }
       </Result>}
+      {failures.map((item) =>
+        term && state.data?.some((m) => m.id === item.id) ? null : <Feedback key={item.id} task={item} />
+      )}
     </>
   );
 }
@@ -384,43 +393,48 @@ function Invite({ id, members, leaving, sending, setSending }) {
     }
   });
   useEffect(() => {
-    if (!pending.data?.length) return;
-    setFailures((items) => items.filter((item) => !pending.data.some((m) => m.id === item.id)));
-  }, [pending.data]);
+    if (pending.busy) return;
+    setFailures((items) => items
+      .filter((item) => !pending.data?.some((m) => m.id === item.id))
+      .map((item) => item.checking ? { ...item, checking: false } : item));
+  }, [pending.busy, pending.data, pending.error]);
+  const visibleFailures = pending.busy ? [] : failures.filter((item) => !item.checking);
   return (
     <Section title="멤버 초대">
-      <Candidates
-        action="초대 보내기"
-        disabledFor={() => leaving || pending.busy || !!pending.error}
-        statusFor={(m) => {
-          if (members.some((member) => member.id === m.id)) return "참여 중";
-          if (sending.includes(m.id)) return "전송 중";
-          if (pending.data?.some((x) => x.id === m.id)) return "초대 대기";
-          if (!pending.data && confirmed.includes(m.id)) return "초대 보냄";
-        }}
-        pick={async (m, label) => {
-          setSending((ids) => [...ids, m.id]);
-          setFailures((items) => items.filter((item) => item.id !== m.id));
-          setSent("");
-          try {
-            await Chat.inviteChatParticipant(id, m.id);
-            setConfirmed((ids) => [...ids, m.id]);
-            setSent(label + "님에게 초대를 보냈어요.");
-            pending.reload();
-          } catch (error) {
-            // Search results may have unmounted while the invite was in flight.
-            const issue = { id: m.id, error: label + "님 초대 · " + (error.message || "다시 시도해주세요.") };
-            setFailures((items) => [...items, issue]);
-            const uncertain = error.status == null || error.status < 400 ||
-              error.status === 409 || isTemporaryReadError(error);
-            if (uncertain && pending.data !== null) pending.reload();
-          } finally {
-            setSending((ids) => ids.filter((value) => value !== m.id));
-          }
-        }}
-      />
+      <InviteFailures.Provider value={visibleFailures}>
+        <Candidates
+          action="초대 보내기"
+          disabledFor={() => leaving || pending.busy || !!pending.error}
+          statusFor={(m) => {
+            if (members.some((member) => member.id === m.id)) return "참여 중";
+            if (sending.includes(m.id)) return "전송 중";
+            if (pending.data?.some((x) => x.id === m.id)) return "초대 대기";
+            if (!pending.data && confirmed.includes(m.id)) return "초대 보냄";
+          }}
+          pick={async (m, label) => {
+            setSending((ids) => [...ids, m.id]);
+            setFailures((items) => items.filter((item) => item.id !== m.id));
+            setSent("");
+            try {
+              await Chat.inviteChatParticipant(id, m.id);
+              setConfirmed((ids) => [...ids, m.id]);
+              setSent(label + "님에게 초대를 보냈어요.");
+              pending.reload();
+            } catch (error) {
+              // Search results may have unmounted while the invite was in flight.
+              const uncertain = error.status == null || error.status < 400 ||
+                error.status === 409 || isTemporaryReadError(error);
+              const checking = uncertain && pending.data !== null;
+              const issue = { id: m.id, checking, error: label + "님 초대 · " + (error.message || "다시 시도해주세요.") };
+              setFailures((items) => [...items, issue]);
+              if (checking) pending.reload();
+            } finally {
+              setSending((ids) => ids.filter((value) => value !== m.id));
+            }
+          }}
+        />
+      </InviteFailures.Provider>
       {sent && <p role="status">{sent}</p>}
-      {!pending.busy && failures.map((item) => <Feedback key={item.id} task={item} />)}
       <Result state={pending}>
         {(list) =>
           list === null ? (

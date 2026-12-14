@@ -40,6 +40,10 @@ def inviting(page, handlers):
     expect(actions.first).to_be_enabled()
     expect(leave).to_be_enabled()
     expect(actions.last).to_be_disabled()
+    error = page.locator("main [role=alert]")
+    expect(error).to_have_count(1)
+    expect(page.locator(".row").filter(has=page.locator("#candidate-71")).get_by_role("alert")).to_contain_text("합성 가")
+    expect(page.locator(".row").filter(has=page.locator("#candidate-72")).get_by_role("alert")).to_have_count(0)
 
 
 def leaving(page, handlers):
@@ -105,6 +109,8 @@ def changed_search(page, handlers):
     expect(alert).to_contain_text("초대를 처리하지 못했어요.")
     field(page, "회원 이름").fill("합성")
     button(page, "회원 검색").press("Enter")
+    expect(page.locator(".row").filter(has=page.locator("#candidate-71")).get_by_role("alert")).to_contain_text("합성 가")
+    expect(alert).to_have_count(1)
     with page.expect_request(lambda r: r.method == "POST" and r.url == BASE + INVITES):
         actions.first.click()
     expect(alert).to_have_count(0)

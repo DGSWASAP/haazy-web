@@ -86,6 +86,17 @@ function Rooms({ active, view: { page, q }, update }) {
     { keepOnReload: true },
   );
   const [list, turn] = useBoardPaging(page, state.data?.page !== page, update);
+  // A membership change can remove this page between polls. A search that
+  // merely hides the rows on a valid page must leave the page alone.
+  const lastPage = state.data?.page === page && page > 0 &&
+    !state.data.content.length && page >= state.data.totalPages
+    ? Math.max(0, state.data.totalPages - 1)
+    : null;
+  useEffect(() => {
+    if (lastPage === null) return;
+    if (document.activeElement === document.body) turn(lastPage);
+    else update({ page: lastPage });
+  }, [lastPage, turn, update]);
   const term = q.trim().toLowerCase();
   const rooms = state.data?.content.filter((x) => x.name.toLowerCase().includes(term)) ?? [];
   const reload = useRef(state.reload);
@@ -128,7 +139,7 @@ function Rooms({ active, view: { page, q }, update }) {
         placeholder="현재 페이지 대화방 검색"
       />
       <div className="panel roomlist" ref={list}>
-        <Result state={state}>
+        <Result state={lastPage === null ? state : { busy: true }}>
           {(r) => (
             <>
               {rooms.map((x) => (

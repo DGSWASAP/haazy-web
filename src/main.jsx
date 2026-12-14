@@ -413,8 +413,19 @@ function Main() {
   return <SignedIn key={token} token={token} route={route} logout={logout} />;
 }
 function SignedIn({ token, route, logout }) {
+  // This component is remounted for each login. A profile refresh in the
+  // same login must not switch the owner of the existing forms and lists.
+  const memberId = useRef(null);
   const profile = useData(
-    (s) => Me.getMyProfile(token, s),
+    async (signal) => {
+      const member = await Me.getMyProfile(token, signal);
+      if (!signal.aborted) {
+        if (memberId.current !== null && memberId.current !== member.id)
+          throw Error("회원 정보를 다시 확인해주세요.");
+        memberId.current = member.id;
+      }
+      return member;
+    },
     [token],
     { keepOnReload: true },
   );

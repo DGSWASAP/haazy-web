@@ -40,4 +40,27 @@ def performing(page, handlers):
     expect(page.get_by_role("link", name="수정", exact=True)).to_have_count(0)
 
 
-run(my_posts, requested, performing)
+def large_requester(page, handlers):
+    number = 9007199254740993
+    path = "/api/errands/5"
+    handlers["GET", PROFILE] = lambda r: r.fulfill(json={**DEMO[PROFILE]["json"], "id": number})
+    handlers["GET", path] = lambda r: r.fulfill(json={**DEMO[path]["json"], "requesterId": number})
+    login(page, "/errands/5")
+    expect(page.get_by_role("heading", name="신청자")).to_be_visible()
+    expect(button(page, "도움 신청")).to_have_count(0)
+
+
+def lost_author(page, handlers):
+    path = "/lost/items/3"
+    item = {**DEMO[path]["json"], "authorId": str(ME), "title": "작성한 분실물"}
+    handlers["GET", "/lost/items"] = lambda r: r.fulfill(json=[item])
+    handlers["GET", path] = lambda r: r.fulfill(json=item)
+    login(page, "/lost")
+    link = page.locator(".foundcard")
+    expect(link).to_have_attribute("href", "/lost/3")
+    link.click()
+    expect(page.get_by_role("link", name="수정", exact=True)).to_be_visible()
+    expect(button(page, "완료 처리")).to_be_enabled()
+
+
+run(my_posts, requested, performing, large_requester, lost_author)

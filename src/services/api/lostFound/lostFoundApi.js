@@ -1,4 +1,5 @@
 import { request } from "../api";
+import { positiveId } from "../id";
 import { integerJson } from "../integerJson";
 import { appendPhoto } from "../photoFormData";
 import { requestPhoto } from "../photoResponse";
@@ -58,8 +59,7 @@ function normalizeItem(raw, expectedId) {
     !["LOST", "FOUND"].includes(raw.type) ||
     typeof raw.title !== "string" ||
     !Number.isSafeInteger(raw.categoryId) ||
-    raw.categoryId < 0 ||
-    (raw.authorId != null && (!Number.isSafeInteger(raw.authorId) || raw.authorId <= 0))
+    raw.categoryId < 0
   )
     throw new Error("분실물 정보가 올바르지 않습니다.");
   const id = itemId(raw.id);
@@ -72,7 +72,7 @@ function normalizeItem(raw, expectedId) {
   return {
     id,
     type: raw.type,
-    authorId: raw.authorId ?? null,
+    authorId: raw.authorId == null ? null : positiveId(raw.authorId),
     categoryId: raw.categoryId,
     title: raw.title,
     content: raw.content ?? null,

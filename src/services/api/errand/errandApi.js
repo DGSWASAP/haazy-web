@@ -1,6 +1,7 @@
 import { validateDraftImage } from "../ai/postDraftApi";
 import { request } from "../api";
 import { appendPhoto } from "../photoFormData";
+import { positiveId } from "../id";
 import { integerJson } from "../integerJson";
 
 const LOCATION_MARKER = "\u2063";
@@ -57,8 +58,12 @@ export function normalizeErrand(item) {
   return normalized;
 }
 export function getErrandRole(item, currentUserId) {
-  if (!Number.isSafeInteger(currentUserId) || currentUserId <= 0) return null;
-  const id = String(currentUserId);
+  let id;
+  try {
+    id = positiveId(currentUserId);
+  } catch {
+    return null;
+  }
   if (String(item.requesterId) === id) return "requested";
   if (String(item.performerId) === id) return "performed";
   return null;

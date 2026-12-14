@@ -70,6 +70,37 @@ def different_profile(page, handlers):
     expect(page.locator(".accountlink")).not_to_have_attribute("aria-label", "다른 합성 회원 마이페이지")
 
 
+def different_refresh(page, handlers):
+    saves = start_edit(page, handlers)
+    saved = member(nickname="변경한 별명")
+    other = member(id=saved["id"] + 5, nickname="다른 합성 회원")
+    handlers["GET", PROFILE] = lambda r: r.fulfill(json=other)
+    saves.pop().fulfill(json=saved)
+    expect(page.get_by_role("alert")).to_contain_text("회원 정보")
+    expect(page.locator(".shell")).to_have_count(0)
+    expect(button(page, "로그아웃")).to_be_enabled()
+    handlers["GET", PROFILE] = lambda r: r.fulfill(json=saved)
+    button(page, "다시 시도").click()
+    expect(page.get_by_role("heading", name=saved["nickname"])).to_be_visible()
+
+
+def large_profile(page, handlers):
+    number = 9007199254740993
+    handlers["GET", PROFILE] = lambda r: r.fulfill(json=member(id=number))
+    saves = start_edit(page, handlers)
+    refreshed = member(id=number, nickname="변경한 별명")
+    handlers["GET", PROFILE] = lambda r: r.fulfill(json=refreshed)
+    with page.expect_response(lambda r: r.url == BASE + PROFILE and r.request.method == "GET"):
+        saves.pop().fulfill(json={**refreshed, "id": str(number)})
+    expect(page.get_by_role("heading", name=refreshed["nickname"])).to_be_visible()
+    handlers["GET", "/community/posts"] = lambda r: r.fulfill(json=[
+        dict(id=i, title=f"글 {i}", content="본문", authorId=author)
+        for i, author in enumerate((number - 1, number), 1)
+    ])
+    page.get_by_role("link", name="내 게시글").click()
+    expect(page.locator(".postrow h3")).to_have_text(["글 2"])
+
+
 def reopen_edit(page, handlers):
     original = member(name="처음 이름", nickname="처음 별명", avatarId="default", introduction="처음 소개")
     saved = member(name="새 이름", nickname="새 별명", avatarId="heart", introduction="새 소개")
@@ -133,4 +164,5 @@ def clear_introduction(page, handlers):
     assert writes == [{"introduction": ""}] * 2
 
 
-run(refresh_while_writing, rejected_refresh, different_profile, reopen_edit, clear_introduction)
+run(refresh_while_writing, rejected_refresh, different_profile, different_refresh, large_profile,
+    reopen_edit, clear_introduction)

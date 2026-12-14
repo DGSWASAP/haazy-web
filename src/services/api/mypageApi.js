@@ -11,7 +11,7 @@ import { integerJson } from "./integerJson";
  * 1. 마이페이지 내 정보 조회 (GET /api/users/me)
  */
 export async function getMyProfile(token, signal) {
-  return normalizeProfile(await request("/api/users/me", token, { signal }));
+  return normalizeProfile(await request("/api/users/me", token, { signal, json: integerJson }));
 }
 const PROFILE_TIERS = new Map([
   ["BRONZE", "브론즈"],
@@ -26,20 +26,17 @@ const activityCount = value => (Number.isSafeInteger(value) && value >= 0 ? valu
 function normalizeProfile(res, publicProfile = false) {
   if (
     (!publicProfile &&
-      (!Number.isSafeInteger(res?.id) ||
-        res.id <= 0 ||
-        typeof res.email !== "string" ||
+      (typeof res?.email !== "string" ||
         !res.email.trim())) ||
     typeof res?.nickname !== "string" ||
     !res.nickname.trim()
   ) {
     throw new Error("사용자 정보를 확인하지 못했습니다. 다시 시도해주세요.");
   }
-  if (publicProfile) positiveId(res.id);
   if (res.pointBalance != null && !Number.isSafeInteger(res.pointBalance))
     throw new Error("포인트 잔액 응답이 올바르지 않습니다. 다시 확인해주세요.");
   return {
-    id: res.id,
+    id: positiveId(res.id),
     ...(!publicProfile && { name: res.name, email: res.email, createdAt: res.createdAt }),
     nickname: res.nickname,
     grade: res.grade || "미등급",
@@ -77,7 +74,9 @@ export async function updateProfile({ name, nickname, avatarId, introduction } =
     body.avatarId = avatarId;
   }
   if (!Object.keys(body).length) throw new Error("수정할 값을 입력해주세요.");
-  return normalizeProfile(await request("/api/users/me", token, { method: "PATCH", body }));
+  return normalizeProfile(await request("/api/users/me", token, {
+    method: "PATCH", body, json: integerJson,
+  }));
 }
 
 export async function getPublicProfile(userId, { page = 0, size = 20 } = {}, token, signal) {

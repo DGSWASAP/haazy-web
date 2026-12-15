@@ -6,7 +6,7 @@ import { AVATAR_PRESETS } from "../../constants/profile";
 import { isPageRequest, matchesPage } from "./pagination";
 import { positiveId } from "./id";
 import { integerJson } from "./integerJson";
-import { confirmPatch } from "./patchResult";
+import { confirmPatch, unconfirmedPatch } from "./patchResult";
 
 /**
  * 1. 마이페이지 내 정보 조회 (GET /api/users/me)
@@ -75,9 +75,20 @@ export async function updateProfile({ name, nickname, avatarId, introduction } =
     body.avatarId = avatarId;
   }
   if (!Object.keys(body).length) throw new Error("수정할 값을 입력해주세요.");
-  const saved = normalizeProfile(await request("/api/users/me", token, {
-    method: "PATCH", body, json: integerJson,
-  }));
+  let received = false;
+  let saved;
+  try {
+    const response = await request("/api/users/me", token, {
+      method: "PATCH", body, json: integerJson,
+    });
+    received = true;
+    saved = normalizeProfile(response);
+  } catch (error) {
+    // Invalid JSON rejects with a 2xx status. An empty or invalid profile
+    // fails normalization after the request has already succeeded.
+    if (received || (error.status >= 200 && error.status < 300)) throw unconfirmedPatch(error);
+    throw error;
+  }
   return confirmPatch(body, saved);
 }
 

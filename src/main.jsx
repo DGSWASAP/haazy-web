@@ -25,6 +25,7 @@ import {
   Send,
 } from "lucide-react";
 import { Auth, Me, Inbox } from "./data";
+import { unconfirmedPatch } from "./services/api/patchResult";
 import { getSession, getSessionRevision, sessionCleanupFailed, subscribeSession } from "./services/session";
 import { prepareCommunityBoard } from "./services/communityBoard";
 import { prepareChatPage } from "./services/initialChatPage";
@@ -93,7 +94,7 @@ function Layout({ user, route, onProfile, onLogout }) {
     savingProfile.current = true;
     try {
       const updated = await Me.updateProfile(changes);
-      if (updated.id !== user.id) throw Error("프로필 저장 결과를 확인해주세요.");
+      if (updated.id !== user.id) throw unconfirmedPatch(Error("프로필 저장 결과를 확인해주세요."));
       onProfile(updated);
     } finally {
       savingProfile.current = false;

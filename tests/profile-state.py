@@ -16,6 +16,9 @@ def start_edit(page, handlers):
     field(page, "닉네임").fill("변경한 별명")
     with page.expect_request(lambda r: r.method == "PATCH" and r.url == BASE + PROFILE):
         button(page, "저장").click()
+    # The request event can precede delivery to the mock route handler.
+    expect(button(page, "처리 중…")).to_be_disabled()
+    assert len(saves) == 1
     return saves
 
 
@@ -164,5 +167,59 @@ def clear_introduction(page, handlers):
     assert writes == [{"introduction": ""}] * 2
 
 
+def restore_nickname(page, handlers, reply, *, applied=True):
+    saved = member(nickname="처음 별명")
+    writes = []
+
+    def patch(route):
+        writes.append(route.request.post_data_json)
+        if applied or len(writes) > 1:
+            saved.update(writes[-1])
+        if len(writes) == 1:
+            return route.fulfill(**reply)
+        route.fulfill(json=saved)
+
+    handlers["GET", PROFILE] = lambda r: r.fulfill(json=saved)
+    handlers["PATCH", PROFILE] = patch
+    login(page, "/me")
+    page.get_by_role("link", name="프로필 수정").click()
+    nickname = field(page, "닉네임")
+    nickname.fill("변경한 별명")
+    button(page, "저장").click()
+    expect(page.get_by_role("alert")).to_be_visible()
+    if not applied:
+        expect(page.get_by_role("alert")).to_have_text(reply["json"]["message"])
+    expect(nickname).to_have_value("변경한 별명")
+    assert writes == [{"nickname": "변경한 별명"}]
+
+    nickname.fill("처음 별명")
+    button(page, "저장").click()
+    expect(page).to_have_url(BASE + "/me")
+    assert writes[1:] == ([{"nickname": "처음 별명"}] if applied else [])
+    assert saved["nickname"] == "처음 별명"
+
+
+def empty_reply(page, handlers):
+    restore_nickname(page, handlers, {"status": 204})
+
+
+def malformed_reply(page, handlers):
+    restore_nickname(page, handlers, {"status": 200, "body": "{", "content_type": "application/json"})
+
+
+def invalid_profile(page, handlers):
+    restore_nickname(page, handlers, {"status": 200, "json": {"nickname": "변경한 별명"}})
+
+
+def wrong_member(page, handlers):
+    other = member(id=DEMO[PROFILE]["json"]["id"] + 5, nickname="변경한 별명")
+    restore_nickname(page, handlers, {"status": 200, "json": other})
+
+
+def rejected_patch(page, handlers):
+    reply = {"status": 409, "json": {"message": "이미 사용 중인 별명입니다."}}
+    restore_nickname(page, handlers, reply, applied=False)
+
+
 run(refresh_while_writing, rejected_refresh, different_profile, different_refresh, large_profile,
-    reopen_edit, clear_introduction)
+    reopen_edit, clear_introduction, empty_reply, malformed_reply, invalid_profile, wrong_member, rejected_patch)

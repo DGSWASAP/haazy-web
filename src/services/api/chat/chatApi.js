@@ -34,6 +34,10 @@ export function compareChatIds(left, right) {
   return left === right ? 0 : left < right ? -1 : 1;
 }
 
+function readPosition(value) {
+  return value == null || String(value) === "0" ? "0" : roomId(value);
+}
+
 function timestamp(value) {
   if (value == null) return null;
   if (typeof value !== "string" || !Number.isFinite(Date.parse(value)))
@@ -70,7 +74,7 @@ function toConversation(raw) {
       : null,
     unread: Number.isSafeInteger(raw.unreadCount) ? raw.unreadCount > 0 : null,
     updatedAt: timestamp(raw.lastMessage?.createdAt),
-    lastReadMessageId: raw.lastReadMessageId ? roomId(raw.lastReadMessageId) : "0",
+    lastReadMessageId: readPosition(raw.lastReadMessageId),
     members: (raw.members ?? []).map(member => ({
       id: roomId(member?.id),
       nickname:
@@ -81,10 +85,7 @@ function toConversation(raw) {
             : "참가자 정보 미제공",
       avatarId: typeof member.avatarId === "string" ? member.avatarId : "default",
       available: typeof member.available === "boolean" ? member.available : null,
-      lastReadMessageId:
-        member.lastReadMessageId == null || String(member.lastReadMessageId) === "0"
-          ? "0"
-          : roomId(member.lastReadMessageId),
+      lastReadMessageId: readPosition(member.lastReadMessageId),
     })),
   };
 }
@@ -256,13 +257,16 @@ export async function createChatRoomByIds({ name, participantIds }, token, signa
     throw new Error("채팅방 이름과 참가자 정보를 확인해주세요.");
   const ids = participantIds.map(positiveId);
   if (new Set(ids).size !== ids.length) throw new Error("중복된 참여자가 있습니다.");
-  return toConversation(
+  const room = toConversation(
     await requestChat("/api/chat/rooms/by-members", token, {
       method: "POST",
       body: { name, participantIds: ids.map(id => new LosslessNumber(id)) },
       signal,
     })
   );
+  if (room.kind != null && room.kind !== "GROUP")
+    throw new Error("그룹 채팅방의 응답을 확인하지 못했습니다.");
+  return room;
 }
 
 function invitationReceipt(value) {
@@ -353,6 +357,14 @@ export async function lookupChatMessages(conversationId, messageIds, signal) {
   });
 }
 
+export function normalizeChatText(content) {
+  return stripServerWhitespace(
+    typeof content === "string"
+      ? content.replace(/\p{Cc}/gu, char => ("\n\t".includes(char) ? char : ""))
+      : ""
+  );
+}
+
 export async function createChatMessage({
   conversationId,
   content,
@@ -361,11 +373,7 @@ export async function createChatMessage({
   signal,
 }) {
   const id = roomId(conversationId);
-  const text = stripServerWhitespace(
-    typeof content === "string"
-      ? content.replace(/\p{Cc}/gu, char => ("\n\t".includes(char) ? char : ""))
-      : ""
-  );
+  const text = normalizeChatText(content);
   if (!text || text.length > CHAT_MESSAGE_LIMIT)
     throw new Error("메시지를 1~1000자로 입력해주세요.");
   const key = normalizeChatRequestId(requestId);

@@ -184,9 +184,40 @@ function Simple({ title, back, children }) {
     </>
   );
 }
+// A lost response can mean the write succeeded. Include those fields on the
+// next explicit save, even if the user has changed them back to the old values.
+function useSaveChanges(values, save) {
+  const uncertain = useRef(new Set());
+  return async (fields) => {
+    const changes = Object.fromEntries(
+      Object.entries(fields).filter(([key, value]) =>
+        uncertain.current.has(key) || value !== (values[key] ?? "")),
+    );
+    if (!Object.keys(changes).length) return false;
+    try {
+      await save(changes);
+      uncertain.current.clear();
+      return true;
+    } catch (error) {
+      if (isTemporaryReadError(error) || error.code === "UNCONFIRMED_PATCH")
+        for (const key of Object.keys(changes)) uncertain.current.add(key);
+      throw error;
+    }
+  };
+}
+function ProfileField({ name, ...props }) {
+  const { user } = useApp();
+  const [edit, setEdit] = useState(null);
+  const saved = user[name] ?? "";
+  return (
+    <Field {...props} name={name} controlled value={edit ?? saved}
+      onChange={(e) => setEdit(e.target.value === saved ? null : e.target.value)} />
+  );
+}
 export function Account({ parts: [root, page, id] }) {
-  const { user, refreshUser } = useApp();
-  const profileSave = useRequestScope();
+  const { user, saveProfile } = useApp();
+  const saveChanges = useSaveChanges(user, saveProfile);
+  const navigate = usePageNavigation();
   if (root === "members") return <PublicProfile id={page} />;
   if (root === "inbox") return <InboxPage />;
   if (root === "notices") return <NoticePage id={page} op={id} />;
@@ -249,23 +280,19 @@ export function Account({ parts: [root, page, id] }) {
         <Simple title="프로필 수정" back="/me">
           <Form
             onSave={async (d) => {
-              const signal = profileSave.start();
-              await Me.updateProfile(d);
-              if (!signal.aborted) go("/me");
-              refreshUser();
+              await saveChanges(d);
+              navigate("/me");
             }}
           >
-            <Field name="name" label="이름" value={user.name} maxLength={30} />
-            <Field
+            <ProfileField name="name" label="이름" maxLength={30} />
+            <ProfileField
               name="nickname"
               label="닉네임"
-              value={user.nickname}
               maxLength={30}
             />
-            <Field
+            <ProfileField
               name="avatarId"
               label="프로필 아이콘"
-              value={user.avatarId}
               options={[
                 ["default", "기본"],
                 ["star", "별"],
@@ -273,12 +300,11 @@ export function Account({ parts: [root, page, id] }) {
                 ["clover", "클로버"],
               ]}
             />
-            <Field
+            <ProfileField
               name="introduction"
               type="textarea"
               label="자기소개"
               optional
-              value={user.introduction}
               maxLength={500}
             />
           </Form>
@@ -430,27 +456,42 @@ function MyErrands() {
 }
 function PointPreview({ user }) {
   const key = "haazy.point-preview." + BASE_URL + "." + user.id;
-  const stored = useData(() => {
+  const writes = useRequestScope();
+  function read() {
     try {
       return Number(localStorage.getItem(key)) || 0;
     } catch {
       throw Error("이 브라우저에서 체험 포인트를 불러올 수 없어요.");
     }
-  }, [key], { keepOnReload: true });
+  }
+  const stored = useData(read, [key], { keepOnReload: true });
+  useEffect(() => {
+    const changed = (event) => {
+      if (event.key === key || event.key === null) stored.reload();
+    };
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
+  }, [key, stored.reload]);
+  function add({ amount }) {
+    const n = Number(amount);
+    function commit() {
+      // Another tab may have changed the total since this form was rendered.
+      const next = read() + n;
+      if (n <= 0 || !Number.isSafeInteger(next)) throw Error("금액을 확인해주세요.");
+      try {
+        localStorage.setItem(key, String(next));
+      } catch {
+        throw Error("체험 포인트를 저장하지 못했어요. 브라우저 저장 공간을 확인해주세요.");
+      }
+      stored.reload();
+    }
+    return navigator.locks ? navigator.locks.request(key, { signal: writes.start() }, commit) : commit();
+  }
   return (
     <Extras title="포인트 충전 체험">
       <Result state={stored}>{amount => <>
         <p>체험 포인트 {fmt(amount)} P · 실제 사용 가능한 잔액과 별도로 보관합니다.</p>
-        <Form label="체험 포인트 추가" onSave={(d) => {
-          const n = Number(d.amount), next = n + amount;
-          if (n <= 0 || !Number.isSafeInteger(next)) throw Error("금액을 확인해주세요.");
-          try {
-            localStorage.setItem(key, String(next));
-          } catch {
-            throw Error("체험 포인트를 저장하지 못했어요. 브라우저 저장 공간을 확인해주세요.");
-          }
-          stored.reload();
-        }}>
+        <Form label="체험 포인트 추가" onSave={add}>
           <Field name="amount" type="number" min="1" label="체험 포인트" />
         </Form>
       </>}</Result>
@@ -514,7 +555,7 @@ function ReportForm() {
         onSave={async (d) => {
           await Safety.createReport({
             ...d,
-            requestId: key(JSON.stringify(d)),
+            requestId: key.get(JSON.stringify([d.targetType, d.targetId, d.reason.trim()])),
           });
           navigate("/me/reports");
         }}
@@ -588,7 +629,7 @@ function Tickets({ kind, id, admin = false }) {
           onSave={async (d) => {
             await Member.createInquiry({
               ...d,
-              requestId: key(JSON.stringify(d)),
+              requestId: key.get(JSON.stringify([d.title.trim(), d.content.trim()])),
             });
             navigate(base);
           }}
@@ -692,7 +733,7 @@ function TicketDetail({ id, report, admin, base }) {
       : report
         ? Safety.getMyReport
         : Member.getMyInquiry)(
-      admin || !report ? Number(id) : id,
+      id,
       undefined,
       sig,
     ),
@@ -738,12 +779,16 @@ function TicketDetail({ id, report, admin, base }) {
                 onSave={async (d) => {
                   clearReceipt();
                   try {
-                    const updated = await (report ? Support.processReport : Support.processInquiry)(Number(id), d);
+                    const updated = await (report ? Support.processReport : Support.processInquiry)(id, d);
+                    const field = report ? "resolutionNote" : "answer";
+                    const stored = (updated[field] ?? "").trim().replace(/\r\n/g, "\n");
+                    const matches = stored === d[field].trim().replace(/\r\n/g, "\n");
                     // The PATCH returns the saved record. Only the target preview is GET-only.
                     setSaved({
                       data: report ? { ...updated, target: x.target } : updated,
                       revision: (saved?.revision ?? 0) + 1,
-                      showReceipt: true,
+                      showReceipt: matches,
+                      unconfirmed: matches ? null : d[field],
                     });
                     setSelectedStatus(null);
                   } catch (error) {
@@ -779,12 +824,19 @@ function TicketDetail({ id, report, admin, base }) {
                   maxLength={report ? 1000 : 5000}
                   optional={report || (selectedStatus ?? x.status) !== "ANSWERED"}
                   onChange={clearReceipt}
-                  value={report ? x.resolutionNote : x.answer}
+                  value={report ? x.resolutionNote : saved?.unconfirmed ?? x.answer}
                 />
                 <small>
                   {report ? "처리 메모는 선택 사항이에요." : "답변 완료로 처리할 때만 답변이 필요해요."}
                 </small>
               </Form>
+            )}
+            {saved?.unconfirmed != null && (
+              <p role="alert" className="error prose">
+                {report
+                  ? "처리 상태는 반영됐지만 저장된 메모가 입력과 달라요. 입력한 메모 · " + (saved.unconfirmed.trim() || "없음")
+                  : "저장된 답변이 입력과 달라요. 작성한 답변을 입력란에 남겨 두었어요."}
+              </p>
             )}
             {admin && <div role="status">{saved?.showReceipt && "처리 결과를 저장했어요."}</div>}
           </>
@@ -803,22 +855,19 @@ const notificationLabels = {
 function NotificationSwitches({ values, names, label, save }) {
   const [edits, edit] = useState({});
   const [result, setResult] = useState("");
+  const saveChanges = useSaveChanges(values, save);
   function change(name, checked) {
     setResult("");
-    const next = { ...edits };
-    if (checked === values[name]) delete next[name];
-    else next[name] = checked;
-    edit(next);
+    edit({ ...edits, [name]: checked });
   }
   return (
     <Form
       label={label}
       onSave={async () => {
-        if (!Object.keys(edits).length) {
+        if (!(await saveChanges(edits))) {
           setResult("변경된 설정이 없어요.");
           return;
         }
-        await save(edits);
         edit({});
         setResult("알림 설정을 저장했어요.");
       }}
@@ -955,6 +1004,7 @@ function Preferences() {
 }
 function GoogleLink() {
   const [pwd, set] = useState(""),
+    [linking, setLinking] = useState(false),
     { announce } = useApp();
   return (
     <Simple title="Google 계정 연결" back="/settings">
@@ -964,17 +1014,23 @@ function GoogleLink() {
           type="password"
           autoComplete="current-password"
           value={pwd}
+          readOnly={linking}
           onChange={(e) => set(e.target.value)}
         />
       </label>
       {pwd && (
         <Google
           onCredential={async (t, s) => {
-            await Auth.linkGoogleAccount(
-              { currentPassword: pwd, googleIdToken: t },
-              undefined,
-              s,
-            );
+            setLinking(true);
+            try {
+              await Auth.linkGoogleAccount(
+                { currentPassword: pwd, googleIdToken: t },
+                undefined,
+                s,
+              );
+            } finally {
+              setLinking(false);
+            }
             if (s.aborted) return;
             set("");
             announce("Google 계정을 연결했어요.");
@@ -1156,8 +1212,10 @@ function NoticeDetail({ id, edit, admin }) {
     </Simple>
   );
 }
+const InboxSelection = React.createContext(null);
 function InboxPage() {
   const { setInboxUntil } = useApp();
+  const selection = useRef(null);
   const [{ page }, update] = useBoardView({ page: 0 });
   const s = useData(
     (signal) => Inbox.listNotifications({ page, size: 20 }, undefined, signal),
@@ -1170,7 +1228,7 @@ function InboxPage() {
     return () => setInboxUntil(null);
   }, [s.data?.newUntil, setInboxUntil]);
   return (
-    <>
+    <InboxSelection.Provider value={{ selection, refreshError: s.refreshError && !s.refreshing }}>
       <Title title="알림함" />
       <PageRows
         s={s}
@@ -1178,10 +1236,11 @@ function InboxPage() {
         set={(page) => update({ page })}
         render={(x, reload) => <InboxRow x={x} reload={reload} />}
       />
-    </>
+    </InboxSelection.Provider>
   );
 }
 function InboxRow({ x, reload }) {
+  const { selection, refreshError } = React.useContext(InboxSelection);
   const { announce } = useApp();
   const navigate = usePageNavigation();
   const [show, set] = useState(false),
@@ -1192,6 +1251,8 @@ function InboxRow({ x, reload }) {
   const task = useTask();
   const decision = useTask();
   const open = useRef(false);
+  const latest = useRef(x);
+  latest.current = x;
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const invite = x.type === "CHAT_INVITATION";
@@ -1201,17 +1262,32 @@ function InboxRow({ x, reload }) {
     open.current = false;
     set(false);
   }
+  // Marking the invitation read refreshes the inbox. The new list can
+  // already include a decision made on another device.
+  useEffect(() => {
+    if (!invite || decision.busy) return;
+    if (status !== "PENDING") {
+      decision.setError("");
+      if (show) close();
+    } else if (show && stale === x && refreshError) {
+      // The retry action for a failed inbox refresh is outside the dialog.
+      close();
+    }
+  }, [invite, show, status, decision.busy, stale, x, refreshError]);
   function decide(choice) {
+    if (status !== "PENDING" || stale === x) return;
     decision.run(async () => {
       let result;
       try {
         result = await Chat.decideChatInvitation(x.id, choice);
       } catch (error) {
         if (!live.current) return;
-        if (error.status === 409 || error.data?.code === "CHAT_INVITATION_NOT_FOUND") {
-          // A different device may already have decided. Wait for a fresh list entry.
-          setStale(x);
-          close();
+        const conflict = error.status === 409 || error.data?.code === "CHAT_INVITATION_NOT_FOUND";
+        if (conflict || isTemporaryReadError(error)) {
+          // A receipt refresh may have replaced the row since the click.
+          // Only a new inbox response can confirm the outcome of the decision.
+          setStale(latest.current);
+          if (conflict) close();
           reload();
         }
         throw error;
@@ -1223,43 +1299,54 @@ function InboxRow({ x, reload }) {
       else { close(); reload(); }
     });
   }
+  function select() {
+    if (disabled) return;
+    // Reselecting a pending row changes the destination without sending another receipt.
+    const key = x.source + "/" + x.id;
+    selection.current = key;
+    const isSelected = () => live.current && selection.current === key;
+    if (invite && status === "PENDING") {
+      open.current = true;
+      set(true);
+      if (!read) {
+        task.run(async () => {
+          await Inbox.markNotificationRead(x);
+          if (!live.current) return;
+          setMarked(true);
+          reload();
+        });
+      }
+      return;
+    }
+    task.run(async () => {
+      const url =
+        x.type === "NOTICE"
+          ? "/notices/"
+          : x.type === "CHAT_MESSAGE" ||
+              (invite && status === "ACCEPTED")
+            ? "/chats/"
+            : x.type.startsWith("ERRAND_")
+              ? "/errands/"
+              : null;
+      if (!read) {
+        try {
+          await Inbox.markNotificationRead(x);
+          if (live.current) setMarked(true);
+        } catch (error) {
+          if (!isSelected()) return;
+          if (!url || !isTemporaryReadError(error)) throw error;
+          announce("알림 읽음 표시를 저장하지 못했어요.", url + x.targetId);
+        }
+      }
+      if (!isSelected()) return;
+      if (url) navigate(url + x.targetId);
+      else reload();
+    });
+  }
   return (
     <div className="inboxrow">
       <span className="action"><button type="button" data-page-item aria-busy={task.busy || decision.busy}
-        aria-disabled={disabled} onClick={() => !disabled && task.run(async () => {
-          if (invite && status === "PENDING") {
-            open.current = true;
-            set(true);
-            if (!read) {
-              await Inbox.markNotificationRead(x);
-              if (!live.current) return;
-              setMarked(true);
-              reload();
-            }
-            return;
-          }
-          const url =
-            x.type === "NOTICE"
-              ? "/notices/"
-              : x.type === "CHAT_MESSAGE" ||
-                  (invite && status === "ACCEPTED")
-                ? "/chats/"
-                : x.type.startsWith("ERRAND_")
-                  ? "/errands/"
-                  : null;
-          if (!read) {
-            try {
-              await Inbox.markNotificationRead(x);
-            } catch (error) {
-              if (!url || !isTemporaryReadError(error)) throw error;
-              if (!live.current) return;
-              announce("알림 읽음 표시를 저장하지 못했어요.", url + x.targetId);
-            }
-          }
-          if (!live.current) return;
-          if (url) navigate(url + x.targetId);
-          else reload();
-        })}>
+        aria-disabled={disabled} onClick={select}>
         <Bell size={18} />
         <span>
           <b>
@@ -1279,7 +1366,8 @@ function InboxRow({ x, reload }) {
           </small>
         </span>
       </button>{!show && <><Feedback task={task} /><Feedback task={decision} /></>}</span>
-      {show && <Invitation item={x} readError={task.error} decision={decision} decide={decide} close={close} />}
+      {show && <Invitation item={x} readError={task.error}
+        decision={stale === x ? { ...decision, busy: true } : decision} decide={decide} close={close} />}
     </div>
   );
 }

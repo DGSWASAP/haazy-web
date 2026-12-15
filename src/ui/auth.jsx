@@ -62,6 +62,7 @@ export function Google({ onCredential, emailAlternative = false }) {
   const node = useRef(null),
     cb = useRef(onCredential),
     [phase, setPhase] = useState("loading"),
+    [pending, setPending] = useState(false),
     [message, setMessage] = useState(""),
     [attempt, setAttempt] = useState(0);
   cb.current = onCredential;
@@ -133,6 +134,7 @@ export function Google({ onCredential, emailAlternative = false }) {
       googleCredentials.set(state, async (credential) => {
         if (signal.aborted || !container.isConnected || submitting) return;
         submitting = true;
+        setPending(true);
         setMessage("");
         try {
           await cb.current(credential, signal);
@@ -140,6 +142,7 @@ export function Google({ onCredential, emailAlternative = false }) {
           if (!signal.aborted) setMessage(error.message || "Google 인증을 다시 진행해주세요.");
         } finally {
           submitting = false;
+          setPending(false);
         }
       });
 
@@ -192,23 +195,23 @@ export function Google({ onCredential, emailAlternative = false }) {
   }
 
   return (
-    <div className="google-signin">
+    <div className="google-signin" aria-busy={pending}>
       <div className="google-signin-slot" hidden={phase === "error"}>
-        <div className="google-signin-mount" inert={phase !== "ready"} ref={node} />
+        <div className="google-signin-mount" inert={phase !== "ready" || pending} ref={node} />
         {phase === "loading" && <p role="status">Google 로그인 준비 중…</p>}
       </div>
       {message && <p className="error" role="alert">{message}</p>}
       {phase === "error" && (
         <>
           {emailAlternative && <p>위의 이메일과 비밀번호로 로그인할 수 있습니다.</p>}
-          <button type="button" onClick={retry}>다시 시도</button>
+          <button type="button" disabled={pending} onClick={retry}>다시 시도</button>
         </>
       )}
       {phase === "ready" && (
         <details className="google-signin-help">
           <summary>Google 버튼이 보이지 않거나 작동하지 않나요?</summary>
           {emailAlternative && <p>위의 이메일과 비밀번호로 로그인할 수 있습니다.</p>}
-          <button type="button" onClick={retry}>다시 시도</button>
+          <button type="button" disabled={pending} onClick={retry}>다시 시도</button>
         </details>
       )}
     </div>

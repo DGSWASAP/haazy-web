@@ -11,6 +11,7 @@ import { Chat, Media } from "../data";
 import { watchChatRooms } from "../services/api/chat/chatRealtime";
 import { chatPageSize, takeChatPage } from "../services/initialChatPage";
 import { memberLabel, roomInitial } from "../services/chatLabels";
+import { isTemporaryReadError } from "../services/listCache";
 import { readSharedPost } from "../routes/sharedPost";
 import { ROUTES } from "../routes/routes";
 import {
@@ -43,9 +44,13 @@ import {
   uuid,
   date,
 } from "./common";
+// Invitation outcomes outlive individual search results.
+const InviteFailures = React.createContext([]);
+
 export function ChatPages({ parts: [_, id, mode] }) {
   const wide = useMediaQuery("(min-width: 1000px)");
-  const [view, update] = useBoardView({ page: 0, q: "" });
+  const entry = mode || id === "new" ? null : id ?? "rooms";
+  const [view, update] = useBoardView({ page: 0, q: "" }, "listView", entry);
   if (id === "new") return <NewRoom />;
   if (mode === "members") return <Members id={id} />;
   if (!wide && !id) return <Rooms view={view} update={update} />;
@@ -80,23 +85,52 @@ function roomPreview(text) {
 
 function Rooms({ active, view: { page, q }, update }) {
   const state = useData(
-    (s) =>
-      (!active && page === 0 ? takeChatPage(s) : undefined) ??
-      Chat.fetchConversationPage({ page, size: chatPageSize, signal: s }),
+    loadRooms,
     [page],
     { keepOnReload: true },
   );
+  const reading = useRef(null);
+  function loadRooms(signal) {
+    const request = (!active && page === 0 ? takeChatPage(signal) : undefined) ??
+      Chat.fetchConversationPage({ page, size: chatPageSize, signal });
+    reading.current = request;
+    return request.finally(() => {
+      if (reading.current === request) reading.current = null;
+    });
+  }
   const [list, turn] = useBoardPaging(page, state.data?.page !== page, update);
+  // A membership change can remove this page between polls. A search that
+  // merely hides the rows on a valid page must leave the page alone.
+  const lastPage = state.data?.page === page && page > 0 &&
+    !state.data.content.length && page >= state.data.totalPages
+    ? Math.max(0, state.data.totalPages - 1)
+    : null;
+  useEffect(() => {
+    if (lastPage === null) return;
+    if (document.activeElement === document.body) turn(lastPage);
+    else update({ page: lastPage });
+  }, [lastPage, turn, update]);
   const term = q.trim().toLowerCase();
   const rooms = state.data?.content.filter((x) => x.name.toLowerCase().includes(term)) ?? [];
   const reload = useRef(state.reload);
   reload.current = state.reload;
-  const ids = state.data?.content?.map((r) => r.id).sort().join(",") || "";
+  const ids = state.data?.page === page ? state.data.content.map((r) => r.id).sort().join(",") : "";
   useEffect(() => {
-    let timer;
+    let timer, closed = false;
     const tick = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => reload.current(), 250);
+      // Do not restart a slow request for every event. Collect updates into
+      // one follow-up, even when messages arrive faster than the request.
+      if (timer !== undefined) return;
+      timer = setTimeout(async () => {
+        try {
+          await reading.current;
+          if (!closed) reload.current();
+        } catch {
+          // useData reports this failure. Leave recovery to retry or polling.
+        } finally {
+          timer = undefined;
+        }
+      }, 250);
     };
     const live = ids && watchChatRooms({
       onUpdate: tick,
@@ -108,6 +142,7 @@ function Rooms({ active, view: { page, q }, update }) {
       if (!document.hidden) tick();
     }, 10000);
     return () => {
+      closed = true;
       if (live) live.close();
       clearTimeout(timer);
       clearInterval(poll);
@@ -129,7 +164,7 @@ function Rooms({ active, view: { page, q }, update }) {
         placeholder="현재 페이지 대화방 검색"
       />
       <div className="panel roomlist" ref={list}>
-        <Result state={state}>
+        <Result state={lastPage === null ? state : { busy: true }}>
           {(r) => (
             <>
               {rooms.map((x) => (
@@ -173,6 +208,7 @@ function Candidates({ pick, disabledFor, statusFor, action = "선택" }) {
       (s) => (term ? Chat.searchChatCandidates(term, undefined, s) : []),
       [term],
     );
+  const failures = React.useContext(InviteFailures);
   return (
     <>
       <form
@@ -193,6 +229,7 @@ function Candidates({ pick, disabledFor, statusFor, action = "선택" }) {
           list.length
             ? list.map((m) => {
               const status = statusFor?.(m);
+              const failure = failures.find((item) => item.id === m.id);
               return (
                 <div className="row" key={m.id}>
                   <b id={"candidate-" + m.id}>
@@ -201,6 +238,7 @@ function Candidates({ pick, disabledFor, statusFor, action = "선택" }) {
                   </b>
                   <Action
                     aria-describedby={"candidate-" + m.id}
+                    feedback={failure && <Feedback task={failure} reveal />}
                     disabled={!!status || disabledFor?.(m)}
                     fn={() => pick(m, memberLabel(m, list))}
                   >
@@ -212,6 +250,9 @@ function Candidates({ pick, disabledFor, statusFor, action = "선택" }) {
             : <Empty>일치하는 회원이 없어요.</Empty>
         }
       </Result>}
+      {failures.map((item) =>
+        term && state.data?.some((m) => m.id === item.id) ? null : <Feedback key={item.id} task={item} />
+      )}
     </>
   );
 }
@@ -294,6 +335,8 @@ function NewRoom() {
 function Members({ id }) {
   const navigate = usePageNavigation();
   const state = useData((s) => Chat.getChatRoom(id, undefined, s));
+  const [sending, setSending] = useState([]);
+  const [leaving, setLeaving] = useState(false);
   return (
     <>
       <Title title="대화방 정보" back={"/chats/" + id} />
@@ -312,13 +355,21 @@ function Members({ id }) {
             {!room.members.length && room.participantCount > 0 && (
               <p>참여자 {room.participantCount}명 · 닉네임 정보 없음</p>
             )}
-            {room.canInvite && <Invite id={id} members={room.members} />}
+            {room.canInvite && (
+              <Invite id={id} members={room.members} leaving={leaving} sending={sending} setSending={setSending} />
+            )}
             <Action
               ask="채팅방에서 나갈까요?"
               kind="danger"
+              disabled={sending.length > 0}
               fn={async () => {
-                await Chat.leaveChatRoom(id);
-                navigate("/chats");
+                setLeaving(true);
+                try {
+                  await Chat.leaveChatRoom(id);
+                  navigate("/chats");
+                } finally {
+                  setLeaving(false);
+                }
               }}
             >
               채팅방 나가기
@@ -329,10 +380,10 @@ function Members({ id }) {
     </>
   );
 }
-function Invite({ id, members }) {
+function Invite({ id, members, leaving, sending, setSending }) {
   const [sent, setSent] = useState("");
-  const [sending, setSending] = useState([]);
   const [confirmed, setConfirmed] = useState([]);
+  const [failures, setFailures] = useState([]);
   const pending = useData(async (signal) => {
     try {
       return await Chat.listPendingChatInvites(id, undefined, signal);
@@ -341,29 +392,48 @@ function Invite({ id, members }) {
       throw error;
     }
   });
+  useEffect(() => {
+    if (pending.busy) return;
+    setFailures((items) => items
+      .filter((item) => !pending.data?.some((m) => m.id === item.id))
+      .map((item) => item.checking ? { ...item, checking: false } : item));
+  }, [pending.busy, pending.data, pending.error]);
+  const visibleFailures = pending.busy ? [] : failures.filter((item) => !item.checking);
   return (
     <Section title="멤버 초대">
-      <Candidates
-        action="초대 보내기"
-        disabledFor={() => pending.busy}
-        statusFor={(m) => {
-          if (members.some((member) => member.id === m.id)) return "참여 중";
-          if (sending.includes(m.id)) return "전송 중";
-          if (pending.data?.some((x) => x.id === m.id)) return "초대 대기";
-          if (!pending.data && confirmed.includes(m.id)) return "초대 보냄";
-        }}
-        pick={async (m, label) => {
-          setSending((ids) => [...ids, m.id]);
-          try {
-            await Chat.inviteChatParticipant(id, m.id);
-            setConfirmed((ids) => [...ids, m.id]);
-            setSent(label + "님에게 초대를 보냈어요.");
-            pending.reload();
-          } finally {
-            setSending((ids) => ids.filter((value) => value !== m.id));
-          }
-        }}
-      />
+      <InviteFailures.Provider value={visibleFailures}>
+        <Candidates
+          action="초대 보내기"
+          disabledFor={() => leaving || pending.busy || !!pending.error}
+          statusFor={(m) => {
+            if (members.some((member) => member.id === m.id)) return "참여 중";
+            if (sending.includes(m.id)) return "전송 중";
+            if (pending.data?.some((x) => x.id === m.id)) return "초대 대기";
+            if (!pending.data && confirmed.includes(m.id)) return "초대 보냄";
+          }}
+          pick={async (m, label) => {
+            setSending((ids) => [...ids, m.id]);
+            setFailures((items) => items.filter((item) => item.id !== m.id));
+            setSent("");
+            try {
+              await Chat.inviteChatParticipant(id, m.id);
+              setConfirmed((ids) => [...ids, m.id]);
+              setSent(label + "님에게 초대를 보냈어요.");
+              pending.reload();
+            } catch (error) {
+              // Search results may have unmounted while the invite was in flight.
+              const uncertain = error.status == null || error.status < 400 ||
+                error.status === 409 || isTemporaryReadError(error);
+              const checking = uncertain && pending.data !== null;
+              const issue = { id: m.id, checking, error: label + "님 초대 · " + (error.message || "다시 시도해주세요.") };
+              setFailures((items) => [...items, issue]);
+              if (checking) pending.reload();
+            } finally {
+              setSending((ids) => ids.filter((value) => value !== m.id));
+            }
+          }}
+        />
+      </InviteFailures.Provider>
       {sent && <p role="status">{sent}</p>}
       <Result state={pending}>
         {(list) =>
@@ -405,6 +475,21 @@ function useVisibleRead(id, messages, query, known) {
   return { latest, receipt };
 }
 const roomUnavailable = (error) => error?.status === 403 || error?.status === 404;
+
+// The snapshot decides membership. For IDs it still includes, an older
+// revision must not restore a photo whose deletion was already confirmed.
+function orderedHistory(snapshot, previous = []) {
+  const known = new Map(previous.map((message) => [message.id, message]));
+  const rows = new Map();
+  for (const message of snapshot) {
+    const current = rows.get(message.id) ?? known.get(message.id);
+    const older = current && (current.revision > message.revision ||
+      (current.revision === message.revision && current.photo?.deletedAt && !message.photo?.deletedAt));
+    rows.set(message.id, older ? current : message);
+  }
+  return [...rows.values()].sort((a, b) => Chat.compareChatIds(a.id, b.id));
+}
+
 function MessageArrival({ messages, ready, userId }) {
   const newest = useRef(null);
   const [arrival, setArrival] = useState(null);
@@ -443,11 +528,11 @@ function Room({ id }) {
     [messages, set] = useState([]),
     [draft, write] = useState(""),
     [photo, setPhoto] = useState(null),
-    [err, fail] = useState(null),
+    [failure, setFailure] = useState(null),
     [connection, setConnection] = useState("연결 중"),
     [ready, setReady] = useState(false),
     task = useTask(),
-    textRequestId = useRef(uuid()),
+    textRequests = useRequestKey(),
     writes = useRef(0),
     reload = useRef(),
     scroller = useRef(),
@@ -455,6 +540,7 @@ function Room({ id }) {
     follow = useRef(true),
     composing = useRef(false),
     [unseen, setUnseen] = useState(false);
+  const err = failure?.error;
   const unavailable = roomUnavailable(room.error) || roomUnavailable(err);
   const canSend = ready && !unavailable;
   const term = q.trim().toLowerCase();
@@ -525,6 +611,7 @@ function Room({ id }) {
         return;
       }
       reading = true;
+      setFailure((current) => current && { ...current, retrying: true });
       const before = writes.current;
       try {
         const list = await Chat.fetchChatMessages({
@@ -532,12 +619,12 @@ function Room({ id }) {
           signal: c.signal,
         });
         if (c.signal.aborted || before !== writes.current) return;
-        set(list);
+        set((current) => orderedHistory(list, current));
         setReady(true);
-        fail(null);
+        setFailure(null);
       } catch (e) {
         if (roomUnavailable(e)) again = false;
-        if (!c.signal.aborted) fail(e);
+        if (!c.signal.aborted) setFailure({ error: e, retrying: false });
       } finally {
         reading = false;
         if (again) {
@@ -585,13 +672,8 @@ function Room({ id }) {
     // must not undo it while the follow-up read is pending or unavailable.
     writes.current++;
     set((list) => {
-      const current = list.find((item) => item.id === message.id);
-      if (current) {
-        if (current.revision > message.revision) return list;
-        return list.map((item) => item.id === message.id ? message : item);
-      }
-      if (message.photo?.deletedAt) return list;
-      return [...list, message].sort((a, b) => Chat.compareChatIds(a.id, b.id));
+      if (message.photo?.deletedAt && !list.some((item) => item.id === message.id)) return list;
+      return orderedHistory([...list, message]);
     });
     reload.current();
   }
@@ -605,12 +687,14 @@ function Room({ id }) {
       });
       setPhoto(null);
     } else {
+      // Keep each unconfirmed draft's key in this room until it succeeds.
+      const content = Chat.normalizeChatText(draft);
       message = await Chat.createChatMessage({
         conversationId: id,
-        content: draft,
-        requestId: textRequestId.current,
+        content,
+        requestId: textRequests.get(content),
       });
-      textRequestId.current = uuid();
+      textRequests.confirm(content);
       write("");
     }
     // A late send must not write into another page or clear a newer search.
@@ -644,11 +728,14 @@ function Room({ id }) {
         {unavailable ? (
           <div className="chatnotice" role="alert">
             대화방을 찾을 수 없거나 참여 중인 대화방이 아니에요.
-            <button onClick={() => { room.reload(); fail(null); }}>다시 확인</button>
+            <button onClick={() => { room.reload(); setFailure(null); }}>다시 확인</button>
           </div>
         ) : err && (
           <div className="chatnotice" role="alert">
-            {err.message} <button onClick={() => reload.current()}>다시 확인</button>
+            {err.message}{" "}
+            <button disabled={failure.retrying} aria-busy={failure.retrying} onClick={() => reload.current()}>
+              다시 확인
+            </button>
           </div>
         )}
         {!unavailable && receipt.error && (
@@ -778,10 +865,7 @@ function Room({ id }) {
               if (e.key === "Enter" && (composing.current || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229)) e.preventDefault();
             }}
             value={draft}
-            onChange={(e) => {
-              write(e.target.value);
-              textRequestId.current = uuid();
-            }}
+            onChange={(e) => write(e.target.value)}
           />
           <button
             className="primary"

@@ -1,4 +1,5 @@
 import { request } from "../api";
+import { confirmPatch } from "../patchResult";
 
 const member = "/api/users/me";
 const INSTALLATION_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -42,10 +43,12 @@ function preferences(value) {
 export const getNotificationPreferences = async (token, signal) =>
   preferences(await request(`${member}/notification-settings`, token, { signal }));
 
-export const updateNotificationPreferences = async (body, token, signal) =>
-  preferences(
+export const updateNotificationPreferences = async (body, token, signal) => {
+  const saved = preferences(
     await request(`${member}/notification-settings`, token, { method: "PATCH", body, signal })
   );
+  return confirmPatch(body, saved);
+};
 
 function checkedDevice(device) {
   validateInstallationId(device?.installationId);
@@ -89,7 +92,7 @@ export const updatePushDevice = async (installationId, body, token, signal) => {
   }));
   if (updated.installationId !== installationId)
     throw new Error("기기 설정 저장 결과를 확인하지 못했어요. 목록을 다시 확인해 주세요.");
-  return updated;
+  return confirmPatch(body, updated);
 };
 
 export const deletePushDevice = (installationId, token, signal) =>

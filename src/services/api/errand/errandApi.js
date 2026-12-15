@@ -1,10 +1,16 @@
 import { validateDraftImage } from "../ai/postDraftApi";
 import { request } from "../api";
 import { appendPhoto } from "../photoFormData";
+import { positiveId } from "../id";
 import { integerJson } from "../integerJson";
 
 const LOCATION_MARKER = "\u2063";
 const LOCATION_HEADER = /^\u2063장소: ([^\r\n]{1,255})\n\n/;
+
+// These reads feed links and follow-up actions. Keep large numeric IDs exact.
+function readErrands(path, token, signal, query) {
+  return request(path, token, { query, signal, json: integerJson });
+}
 
 export async function listErrands(
   { keyword, categoryId, page = 0, size = 20 } = {},
@@ -12,23 +18,24 @@ export async function listErrands(
   signal
 ) {
   return readPage(
-    await request("/api/errands", token, { query: { keyword, categoryId, page, size }, signal }),
+    await readErrands("/api/errands", token, signal, { keyword, categoryId, page, size }),
     page
   );
 }
 export async function listMyErrands({ page = 0, size = 20 } = {}, token, signal) {
-  return readPage(await request("/api/errands/me", token, { query: { page, size }, signal }), page);
+  return readPage(await readErrands("/api/errands/me", token, signal, { page, size }), page);
 }
 export async function listMyErrandsHistory({ page = 0, size = 20 } = {}, token, signal) {
   return readPage(
-    await request("/api/errands/me/history", token, { query: { page, size }, signal }),
+    await readErrands("/api/errands/me/history", token, signal, { page, size }),
     page
   );
 }
 export async function getErrand(errandId, token, signal) {
-  return normalizeErrand(
-    await request(`/api/errands/${encodeURIComponent(errandId)}`, token, { signal })
-  );
+  const id = pathId(errandId);
+  const item = normalizeErrand(await readErrands(`/api/errands/${id}`, token, signal));
+  if (item.id !== id) throw new Error("요청한 심부름을 확인하지 못했습니다. 다시 조회해주세요.");
+  return item;
 }
 export function normalizeErrand(item) {
   if (
@@ -51,10 +58,21 @@ export function normalizeErrand(item) {
   return normalized;
 }
 export function getErrandRole(item, currentUserId) {
-  if (!Number.isSafeInteger(currentUserId) || currentUserId <= 0) return null;
-  if (item.requesterId === currentUserId) return "requested";
-  if (item.performerId === currentUserId) return "performed";
+  let id;
+  try {
+    id = positiveId(currentUserId);
+  } catch {
+    return null;
+  }
+  if (String(item.requesterId) === id) return "requested";
+  if (String(item.performerId) === id) return "performed";
   return null;
+}
+function matchesRequestedPage(response, page) {
+  return Array.isArray(response?.content) &&
+    Number.isSafeInteger(response.totalPages) && response.totalPages >= 0 &&
+    (response.number === undefined || response.number === page) &&
+    (response.page === undefined || response.page === page);
 }
 function readPage(response, requestedPage) {
   if (Array.isArray(response))
@@ -64,12 +82,7 @@ function readPage(response, requestedPage) {
       totalPages: 1,
       totalElements: response.length,
     };
-  if (
-    !Array.isArray(response?.content) ||
-    !Number.isInteger(response.totalPages) ||
-    response.totalPages < 0 ||
-    (response.number !== undefined && (!Number.isInteger(response.number) || response.number < 0))
-  )
+  if (!matchesRequestedPage(response, requestedPage))
     throw new Error("심부름 목록 응답이 올바르지 않습니다.");
   return {
     ...response,
@@ -112,6 +125,7 @@ export function updateErrand(errandId, body, token) {
   return request(`/api/errands/${encodeURIComponent(errandId)}`, token, {
     method: "PATCH",
     body: fields(body),
+    json: integerJson,
   });
 }
 export function deleteErrand(errandId, token) {
@@ -183,13 +197,16 @@ function normalizeApplication(application) {
     throw new Error("심부름 신청 정보가 올바르지 않습니다.");
   return { ...application, id: String(application.id), errandId: String(application.errandId) };
 }
-function readApplicationPage(response, requestedPage) {
-  if (!Array.isArray(response?.content) || !Number.isInteger(response.totalPages))
+function readApplicationPage(response, requestedPage, errandId) {
+  if (!matchesRequestedPage(response, requestedPage))
     throw new Error("심부름 신청 목록 응답이 올바르지 않습니다.");
+  const content = response.content.map(normalizeApplication);
+  if (errandId && content.some(item => item.errandId !== errandId))
+    throw new Error("요청한 심부름의 신청 목록을 확인하지 못했습니다. 다시 조회해주세요.");
   return {
     ...response,
-    content: response.content.map(normalizeApplication),
-    page: Number.isInteger(response.page) ? response.page : requestedPage,
+    content,
+    page: requestedPage,
   };
 }
 
@@ -219,9 +236,11 @@ export async function randomMatchErrand(errandId, token, signal) {
 }
 
 export async function getErrandWorkflow(errandId, token, signal) {
-  return normalizeWorkflow(
-    await request(`/api/errands/${pathId(errandId)}/workflow`, token, { signal, json: integerJson })
-  );
+  const id = pathId(errandId);
+  const workflow = normalizeWorkflow(await readErrands(`/api/errands/${id}/workflow`, token, signal));
+  if (workflow.errandId !== id)
+    throw new Error("요청한 심부름의 진행 정보를 확인하지 못했습니다. 다시 조회해주세요.");
+  return workflow;
 }
 export async function listErrandApplications(
   errandId,
@@ -229,17 +248,16 @@ export async function listErrandApplications(
   token,
   signal
 ) {
+  const id = pathId(errandId);
   return readApplicationPage(
-    await request(`/api/errands/${pathId(errandId)}/applications`, token, {
-      query: { page, size },
-      signal,
-    }),
-    page
+    await readErrands(`/api/errands/${id}/applications`, token, signal, { page, size }),
+    page,
+    id
   );
 }
 export async function listMyErrandApplications({ page = 0, size = 20 } = {}, token, signal) {
   return readApplicationPage(
-    await request("/api/errands/me/applications", token, { query: { page, size }, signal }),
+    await readErrands("/api/errands/me/applications", token, signal, { page, size }),
     page
   );
 }
@@ -349,12 +367,12 @@ export async function listErrandActionOpinions(
     token,
     { query: { page, size }, signal, json: integerJson }
   );
-  if (!Array.isArray(response?.content) || !Number.isInteger(response.totalPages))
+  if (!matchesRequestedPage(response, page))
     throw new Error("검토 의견 목록 응답이 올바르지 않습니다.");
   return {
     ...response,
     content: response.content.map(normalizeOpinion),
-    page: Number.isInteger(response.page) ? response.page : page,
+    page,
   };
 }
 export async function submitErrandActionOpinion(
@@ -367,12 +385,16 @@ export async function submitErrandActionOpinion(
     requestId: requestKey(requestId),
     content: text(content, { max: 2000, required: true, label: "검토 의견" }),
   };
-  return normalizeOpinion(
+  const opinion = normalizeOpinion(
     await request(`/api/errands/${pathId(errandId)}/actions/${pathId(actionId)}/opinions`, token, {
       method: "POST",
       body,
+      json: integerJson,
     })
   );
+  if (opinion.content !== body.content)
+    throw new Error("검토 의견의 저장 결과를 확인하지 못했습니다. 작성 내용을 확인해주세요.");
+  return opinion;
 }
 
 // 심부름 사진: 모집 중인 글의 작성자만 첨부·삭제하고, 로그인한 사용자는 Bearer 헤더로 조회한다.
@@ -418,14 +440,18 @@ export async function uploadErrandPhoto(errandId, image, { requestId } = {}, tok
   const body = new FormData();
   body.append("requestId", requestKey(requestId));
   appendPhoto(body, image);
-  return normalizePhoto(
+  const photo = normalizePhoto(
     await request(`/api/errands/${id}/photos`, token, {
       method: "POST",
       body,
+      json: integerJson,
       timeoutMs: 60000,
     }),
     id
   );
+  if (photo.requestId != null && photo.requestId !== requestId)
+    throw new Error("사진 첨부 결과를 확인하지 못했습니다. 같은 사진으로 재시도해주세요.");
+  return photo;
 }
 export function deleteErrandPhoto(errandId, photoId, token) {
   return request(`/api/errands/${pathId(errandId)}/photos/${pathId(photoId)}`, token, {

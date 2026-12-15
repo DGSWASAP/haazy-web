@@ -1,4 +1,5 @@
-import React, { lazy, useEffect, useState } from "react";
+import React, { lazy, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import {
   House,
@@ -83,6 +84,20 @@ function Layout({ user, route, onProfile, onLogout }) {
   const [open, setOpen] = useState(false),
     [message, setMessage] = useState(null),
     [inboxUntil, setInboxUntil] = useState(null);
+  // The editor can be reopened while a previous save is still on the wire.
+  const savingProfile = useRef(false);
+  async function saveProfile(changes) {
+    if (savingProfile.current)
+      throw Error("앞선 변경을 저장 중이어서 이번 수정은 보내지 않았어요. 잠시 후 다시 저장해주세요.");
+    savingProfile.current = true;
+    try {
+      const updated = await Me.updateProfile(changes);
+      if (updated.id !== user.id) throw Error("프로필 저장 결과를 확인해주세요.");
+      onProfile(updated);
+    } finally {
+      savingProfile.current = false;
+    }
+  }
   const notice = message?.route === route ? message.text : "";
   function announce(text, destination) {
     setMessage(text ? { text, route: destination ?? route, inline: !!destination } : null);
@@ -195,7 +210,7 @@ function Layout({ user, route, onProfile, onLogout }) {
     <Context.Provider
       value={{
         user,
-        refreshUser: onProfile,
+        saveProfile,
         announce,
         setInboxUntil,
         route,
@@ -326,6 +341,16 @@ function Main() {
   useEffect(() => {
     let currentRoute = location.pathname + location.search;
     let cancelEntry;
+    const root = document.getElementById("root");
+    const suspend = (event) => {
+      if (event.persisted) root.hidden = true;
+    };
+    const resume = (event) => {
+      if (!event.persisted) return;
+      // Reconcile the tab before showing a restored account or its drafts.
+      flushSync(() => setToken(getSession()?.accessToken));
+      root.hidden = false;
+    };
     const changed = (event) => {
       const next = location.pathname + location.search;
       if (next === currentRoute) return;
@@ -345,6 +370,8 @@ function Main() {
       setRoute(next);
     };
     window.addEventListener("popstate", changed);
+    window.addEventListener("pagehide", suspend);
+    window.addEventListener("pageshow", resume);
     const unsub = subscribeSession((t) => {
       cancelEntry?.();
       cancelEntry = undefined;
@@ -353,6 +380,8 @@ function Main() {
     });
     return () => {
       window.removeEventListener("popstate", changed);
+      window.removeEventListener("pagehide", suspend);
+      window.removeEventListener("pageshow", resume);
       cancelEntry?.();
       unsub();
     };
@@ -360,11 +389,6 @@ function Main() {
   useEffect(() => {
     if (token && ["/login", "/signup", "/login/reset-password"].includes(route.split("?")[0])) go("/", true);
   }, [token, route]);
-  const profile = useData(
-    (s) => (token ? Me.getMyProfile(token, s) : null),
-    [token],
-    { keepOnReload: true, keepOnError: false },
-  );
   const logout = async () => {
     const pending = Auth.logoutCurrentSession(token);
     if (!pending) return;
@@ -386,6 +410,25 @@ function Main() {
         storageWarning={sessionCleanupFailed()}
       />
     );
+  return <SignedIn key={token} token={token} route={route} logout={logout} />;
+}
+function SignedIn({ token, route, logout }) {
+  // This component is remounted for each login. A profile refresh in the
+  // same login must not switch the owner of the existing forms and lists.
+  const memberId = useRef(null);
+  const profile = useData(
+    async (signal) => {
+      const member = await Me.getMyProfile(token, signal);
+      if (!signal.aborted) {
+        if (memberId.current !== null && memberId.current !== member.id)
+          throw Error("회원 정보를 다시 확인해주세요.");
+        memberId.current = member.id;
+      }
+      return member;
+    },
+    [token],
+    { keepOnReload: true },
+  );
   if (profile.error)
     return (
       <main className="state">
@@ -395,15 +438,14 @@ function Main() {
       </main>
     );
   return (
-    <Result state={profile}>
+    <Result state={profile} refreshMessage="프로필을 저장했지만 최신 회원 정보를 다시 불러오지 못했어요.">
       {(user) =>
         user ? (
           <Layout
-            key={token}
             route={route}
             user={user}
             onLogout={logout}
-            onProfile={profile.reload}
+            onProfile={profile.refreshWith}
           />
         ) : null
       }

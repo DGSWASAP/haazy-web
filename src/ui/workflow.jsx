@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { E } from "../data";
 import { getErrandStatusLabel } from "../constants/errands";
+import { isTemporaryReadError } from "../services/listCache";
 import {
   Section,
   Result,
@@ -28,22 +29,28 @@ const changedWorkflow = new Set([
 export function Workflow({ item, after, updating, setUpdating }) {
   const [conflict, setConflict] = useState("");
   const { user } = useApp(),
-    owner = user.id === item.requesterId,
-    party = owner || user.id === item.performerId,
+    role = E.getErrandRole(item, user.id),
+    owner = role === "requested",
+    party = role !== null,
     id = item.id;
   if (item.status !== "MATCHING" && !party && user.grade !== "ADMIN") return null;
   // Completion, cancellation, selection and review all change the same errand.
-  async function update(request) {
+  async function update(request, selecting = false) {
     if (updating || conflict) return;
-    setUpdating(true);
+    setUpdating("pending");
     try {
       await request();
       after();
     } catch (error) {
-      if (!changedWorkflow.has(error.data?.code)) throw error;
-      setConflict(error.message || "심부름의 최신 상태를 확인해주세요.");
-    } finally {
-      setUpdating(false);
+      if (changedWorkflow.has(error.data?.code)) {
+        setConflict(error.message || "심부름의 최신 상태를 확인해주세요.");
+      } else if (selecting && (error.status == null || error.status < 400 || isTemporaryReadError(error))) {
+        setConflict("선정 결과를 확인하지 못했어요.");
+      } else {
+        setUpdating(null);
+        throw error;
+      }
+      setUpdating("stale");
     }
   }
   return (
@@ -99,7 +106,7 @@ function Apply({ id, update }) {
             onSave={(d) => update(() =>
               E.applyToErrand(id, {
                 message: d.message,
-                requestId: key(d.message),
+                requestId: key.get(d.message.trim()),
               }),
             )}
           >
@@ -124,7 +131,7 @@ function Applicants({ id, update, after }) {
     );
   const select = (question, request) => {
     if (!window.confirm(question)) return;
-    selection.run(() => update(request));
+    selection.run(() => update(request, true));
   };
   return (
     <Result state={s}>
@@ -201,7 +208,7 @@ function Actions({ id, party, update }) {
                 ask="완료를 요청할까요?"
                 fn={() => update(() =>
                   E.requestErrandCompletion(id, {
-                    requestId: key("complete"),
+                    requestId: key.get("complete"),
                   }),
                 )}
               >
@@ -215,7 +222,7 @@ function Actions({ id, party, update }) {
                   onSave={(d) => update(() =>
                     E.requestErrandCancellation(id, {
                       ...d,
-                      requestId: key(d.reason),
+                      requestId: key.get("cancel/" + d.reason.trim()),
                     }),
                   )}
                 >
@@ -311,8 +318,9 @@ export function Opinions({ id, action, parties, write, children }) {
           onSave={async (d) => {
             await E.submitErrandActionOpinion(id, action, {
               ...d,
-              requestId: key(d.content),
+              requestId: key.get(d.content.trim()),
             });
+            key.confirm(d.content.trim());
             s.reload();
           }}
         >

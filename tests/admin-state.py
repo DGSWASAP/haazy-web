@@ -231,4 +231,50 @@ def charge_recipient(page, handlers):
     assert len(submitted) == 2 and submitted[0] == submitted[1] and submitted[0]["amount"] == 120
 
 
-run(ticket_status, processed_elsewhere, report_queue, member_selection, charge_recipient, admin=True)
+def answer_confirmation(page, handlers):
+    path = "/api/admin/inquiries/2"
+    record = {"id": 2, "title": "합성 문의", "content": "내용", "status": "OPEN"}
+    handlers["GET", path] = lambda r: r.fulfill(json=record)
+    handlers["PATCH", path] = lambda r: r.fulfill(json={
+        **record, "status": "ANSWERED", "answer": "이전 답변",
+    })
+    login(page, "/admin/inquiries/2")
+    page.get_by_role("combobox", name="처리 상태").select_option("ANSWERED")
+    draft = page.locator("main textarea")
+    draft.fill("새 답변")
+    save = button(page, "처리 결과 저장")
+    save.click()
+    expect(page.get_by_text("답변 · 이전 답변", exact=True)).to_be_visible()
+    expect(page.get_by_text("처리 결과를 저장했어요.")).to_have_count(0)
+    expect(page.locator("main [role=alert]")).to_contain_text("답변")
+    expect(draft).to_have_value("새 답변")
+    handlers["PATCH", path] = lambda r: r.fulfill(json={**record, **r.request.post_data_json})
+    save.click()
+    expect(page.get_by_text("처리 결과를 저장했어요.")).to_be_visible()
+    expect(page.get_by_text("답변 · 새 답변", exact=True)).to_be_visible()
+    expect(page.locator("main [role=alert]")).to_have_count(0)
+
+
+def note_confirmation(page, handlers):
+    path = "/api/admin/reports/7"
+    record = {"id": 7, "reason": "합성 신고", "status": "PENDING",
+              "targetType": "COMMUNITY_POST", "targetId": 3}
+    handlers["GET", path] = lambda r: r.fulfill(json={
+        "summary": {"report": record}, "target": {"available": False},
+    })
+    handlers["PATCH", path] = lambda r: r.fulfill(json={
+        "report": {**record, "status": "RESOLVED"}, "resolutionNote": None,
+    })
+    login(page, "/admin/reports/7")
+    page.get_by_role("combobox", name="처리 상태").select_option("RESOLVED")
+    page.locator("main textarea").fill("입력해 둔 메모")
+    save = button(page, "처리 결과 저장")
+    save.click()
+    expect(page.locator("main .tag")).to_have_text("해결")
+    expect(page.get_by_text("처리 결과를 저장했어요.")).to_have_count(0)
+    expect(page.locator("main [role=alert]")).to_contain_text("입력해 둔 메모")
+    expect(save).to_have_count(0)
+
+
+run(ticket_status, processed_elsewhere, report_queue, member_selection, charge_recipient,
+    answer_confirmation, note_confirmation, admin=True)

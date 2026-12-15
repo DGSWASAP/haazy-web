@@ -16,7 +16,7 @@ import { getLostStatusLabel } from "../constants/lostFound";
 import { ROUTES } from "../routes/routes";
 import { sharedPostMessage } from "../routes/sharedPost";
 import { requestPhoto } from "../services/api/photoResponse";
-import { currentListCache } from "../services/listCache";
+import { currentListCache, isTemporaryReadError } from "../services/listCache";
 import { roomOptions } from "../services/chatLabels";
 import { communityBoardQuery, communityPageSize, readCommunityBoard } from "../services/communityBoard";
 import {
@@ -179,12 +179,17 @@ function BoardList({ kind }) {
 function Existing({ kind, id, edit }) {
   const navigate = usePageNavigation();
   const change = useTask();
-  const [updating, setUpdating] = useState(false);
+  const [write, setWrite] = useState(null);
   const { user } = useApp(),
     state = useData((s) => detail[kind](id, undefined, s), [kind, id]);
   return (
     <Result state={state}>
       {(x) => {
+        // A stale version cannot be edited or deleted. A fresh read supplies
+        // a new object and releases the lock even if its ID hasn't changed.
+        const status = write?.item === x ? write.status : null;
+        const updating = status === "pending";
+        const setUpdating = (status) => setWrite(status ? { item: x, status } : null);
         const owner = String(x.authorId ?? x.requesterId) === String(user.id);
         const editable =
           owner &&
@@ -242,7 +247,7 @@ function Existing({ kind, id, edit }) {
                 {editable && (
                   <RecordActions
                     task={change}
-                    disabled={updating}
+                    disabled={!!status}
                     editTo={"/" + kind + "/" + id + "/edit"}
                     remove={async () => {
                       await {
@@ -314,25 +319,39 @@ function Gallery({ kind, item, remove, disabled }) {
   );
 }
 function Likes({ id }) {
+  const [unconfirmed, setUnconfirmed] = useState(null);
   const s = useData(async (signal) =>
     Promise.all([
       C.getMyLike(id, undefined, signal),
       C.getLikeCount(id, undefined, signal),
     ]),
   );
+  async function toggle(liked) {
+    const cache = currentListCache();
+    setUnconfirmed(null);
+    try {
+      await (liked ? C.unlikePost : C.likePost)(id);
+    } catch (error) {
+      if (!isTemporaryReadError(error) || error.status === 429) throw error;
+      // The write may have succeeded. Check the current state before
+      // offering the same action again, without repeating the write.
+      cache.invalidate("community");
+      setUnconfirmed({ previous: s.data, expected: !liked });
+    }
+    s.reload();
+  }
   return (
     <Result state={s}>
       {([liked, n]) => (
-        <Action
-          aria-pressed={liked}
-          fn={async () => {
-            await (liked ? C.unlikePost : C.likePost)(id);
-            s.reload();
-          }}
-        >
-          <Heart size={16} fill={liked ? "currentColor" : "none"} /> 좋아요{" "}
-          {n.count}
-        </Action>
+        <>
+          <Action aria-pressed={liked} disabled={unconfirmed?.previous === s.data} fn={() => toggle(liked)}>
+            <Heart size={16} fill={liked ? "currentColor" : "none"} /> 좋아요{" "}
+            {n.count}
+          </Action>
+          {unconfirmed && unconfirmed.previous !== s.data && unconfirmed.expected !== liked && (
+            <small className="error" role="alert">좋아요 변경이 확인되지 않았어요. 다시 시도해주세요.</small>
+          )}
+        </>
       )}
     </Result>
   );
@@ -422,8 +441,9 @@ function SharePicker({ kind, item, open }) {
                     path,
                     params: { id: item.id, postId: item.id },
                   }),
-                  requestId: key(d.room),
+                  requestId: key.get(d.room),
                 });
+                key.confirm(d.room);
                 if (view.aborted) setShared(d.room);
                 else go("/chats/" + d.room);
               }}
@@ -478,8 +498,15 @@ function Comments({ id }) {
 }
 function Comment({ x, post, parent, after }) {
   const { user } = useApp(),
+    change = useTask(),
     [expanded, setExpanded] = useState(null);
   const mine = String(x.authorId) === String(user.id);
+  function update(write) {
+    return change.run(async () => {
+      await write();
+      after();
+    });
+  }
   return (
     <div className="comment">
       <strong>
@@ -502,10 +529,8 @@ function Comment({ x, post, parent, after }) {
           <>
             <Extras title="내용 수정">
               <Form
-                onSave={async (d) => {
-                  await C.updateComment(post, x.id, commentText(d.content));
-                  after();
-                }}
+                disabled={change.busy}
+                onSave={(d) => update(() => C.updateComment(post, x.id, commentText(d.content)))}
               >
                 <Field
                   name="content"
@@ -516,16 +541,15 @@ function Comment({ x, post, parent, after }) {
               </Form>
             </Extras>
             <Action
+              disabled={change.busy}
               ask="댓글을 삭제할까요?"
-              fn={async () => {
-                await (parent
-                  ? C.deleteReply(post, parent, x.id)
-                  : C.deleteComment(post, x.id));
-                after();
-              }}
+              fn={() => update(() => parent
+                ? C.deleteReply(post, parent, x.id)
+                : C.deleteComment(post, x.id))}
             >
               삭제
             </Action>
+            <Feedback task={change} />
           </>
         ) : (
           <Link to={"/me/report?type=COMMUNITY_COMMENT&id=" + x.id}>신고</Link>
@@ -538,9 +562,9 @@ function Comment({ x, post, parent, after }) {
 }
 function Replies({ id, parent, expanded }) {
   const s = useData(
-    (signal) => expanded ? C.listReplies(id, parent, undefined, signal) : [],
-    [id, parent, expanded],
-    { keepOnReload: true },
+    (signal) => C.listReplies(id, parent, undefined, signal),
+    [id, parent],
+    { keepOnReload: true, enabled: expanded },
   );
   return (
     <div className="inset" hidden={!expanded}>
@@ -569,6 +593,22 @@ function Replies({ id, parent, expanded }) {
       </Form>
     </div>
   );
+}
+async function removePhoto(kind, item, photo, signal) {
+  const cache = currentListCache();
+  const same = (entry) => String(entry.id) === String(photo);
+  try {
+    await (kind === "lost" ? L.deleteLostPhoto : E.deleteErrandPhoto)(item.id, photo);
+    return item.photos.filter((entry) => !same(entry));
+  } catch (error) {
+    // A previous DELETE may have succeeded without a response. A 404 alone
+    // doesn't tell us whether the photo, or the whole record, is missing.
+    if (error.status !== 404 || signal.aborted || currentListCache() !== cache) throw error;
+    const fresh = await detail[kind](item.id, undefined, signal);
+    if (!Array.isArray(fresh.photos) || fresh.photos.some(same)) throw error;
+    cache.invalidate(kind);
+    return fresh.photos;
+  }
 }
 function Preview({ file }) {
   const [url, set] = useState("");
@@ -610,8 +650,15 @@ function Editor({ kind, item }) {
   const editingPost = kind === "community" && !!item;
   const category = useData(
     async (s) => {
-      if (kind === "lost") return L.getLostCategories(undefined, s);
-      if (kind === "errands") return [{ id: item?.categoryId || 1, name: "심부름" }];
+      if (kind === "lost") {
+        const categories = await L.getLostCategories(undefined, s);
+        // A retired category must not silently fall through to the first option.
+        if (item && !categories.some((c) => c.id === item.categoryId))
+          return [{ id: item.categoryId, name: "기존 분류 " + item.categoryId }, ...categories];
+        if (!categories.length) throw Error("등록할 분류가 없어요. 잠시 후 다시 시도해주세요.");
+        return categories;
+      }
+      if (kind === "errands") return [{ id: item?.categoryId ?? 1, name: "심부름" }];
       if (editingPost) return [{ id: item.categoryId, name: item.category }];
       const posts = await C.listPosts(undefined, s, { page: 0, size: 50 });
       return Array.from(
@@ -690,6 +737,10 @@ function Editor({ kind, item }) {
       }
       throw e;
     }
+    // A patch can return no body. When a record is returned, confirm it
+    // before starting any photo uploads or leaving the editor.
+    if (item && r?.id != null && String(r.id) !== String(item.id))
+      throw Error("수정한 글의 번호가 일치하지 않아요. 최신 내용을 확인해주세요.");
     const id =
       item?.id ||
       r?.id ||
@@ -718,13 +769,8 @@ function Editor({ kind, item }) {
                 ? undefined
                 : (photo, button) => t.run(async () => {
                     if (button === document.activeElement) deleting.current = button;
-                    await (
-                      kind === "lost" ? L.deleteLostPhoto : E.deleteErrandPhoto
-                    )(item.id, photo);
-                    setOld((current) => ({
-                      ...current,
-                      photos: current.photos.filter((p) => String(p.id) !== String(photo)),
-                    }));
+                    const photos = await removePhoto(kind, old, photo, submission.start());
+                    setOld((current) => ({ ...current, photos }));
                   })
             }
           />

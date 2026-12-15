@@ -78,6 +78,7 @@ export class ListCache {
     const controller = new AbortController();
     entry.controller = controller;
     if (!("data" in entry.state)) this.publish(entry, loading);
+    else if (entry.state.refreshError) this.publish(entry, { ...entry.state, refreshing: true });
     try {
       const load = entry.subscribers.values().next().value;
       // A page assembled from a cached prefix expires with its oldest source.

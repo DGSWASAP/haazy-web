@@ -1,7 +1,7 @@
 import React from "react";
 import { MapPin, Plus } from "lucide-react";
 import { mergedBoardPage } from "../services/boardOrder";
-import { matchesBoardText, readErrandPage } from "../services/boardSearch";
+import { matchesBoardText, readErrandPrefix } from "../services/boardSearch";
 import { L } from "../data";
 import {
   Link,
@@ -53,14 +53,7 @@ export function Explore() {
       if (filter === "lost") return { content: [], more: false };
       // The merged order needs every preceding errand, including on a direct return.
       const previous = page > 0 ? reuse(errandQuery(page - 1)) : undefined;
-      if (previous && !previous.more) return previous;
-      const content = previous ? [...previous.content] : [];
-      for (let n = previous ? page : 0; n <= page; n++) {
-        const data = await readErrandPage(n, size, keyword, signal);
-        content.push(...data.content);
-        if (n + 1 >= data.totalPages) return { content, more: false };
-      }
-      return { content, more: true };
+      return readErrandPrefix(page, size, keyword, signal, previous);
     },
   );
   const lost = useListData("lost", filter === "errands" ? ["explore-skipped"] : ["items"],

@@ -46,6 +46,14 @@ export function go(path, replace = false, fromLink = false) {
     detailList === location.pathname
   );
   const origin = fromInbox ? { fromInbox: true } : fromList ? { fromList: true } : {};
+  if (fromLink && !replace && path === "/guides" && location.pathname === "/settings") {
+    origin.fromSettings = true;
+  }
+  const nestedDetail = path.startsWith("/me/report?") || /^\/members\/\d+$/.test(path);
+  if (fromLink && !replace && nestedDetail &&
+      /^\/(?:(?:community|errands|lost|members)\/\d+|chats\/\d+(?:\/members)?)$/.test(location.pathname)) {
+    origin.fromDetail = location.pathname;
+  }
   history[replace ? "replaceState" : "pushState"](origin, "", path);
   window.dispatchEvent(new CustomEvent("popstate", { detail: { fromLink } }));
 }
@@ -79,6 +87,8 @@ export function Link({ to, children, onNavigate, returnToList, ...other }) {
           e.preventDefault();
           onNavigate?.();
           const returning = (history.state?.fromInbox && to === "/inbox") ||
+            (history.state?.fromSettings && to === "/settings") ||
+            history.state?.fromDetail === to ||
             ((history.state?.fromList || history.state?.fromBoard) && location.pathname.startsWith(to + "/"));
           if (returnToList && returning && history.length > 1) {
             history.back();
@@ -305,21 +315,31 @@ export function Form({
       <fieldset disabled={t.busy || disabled}>
         {children}
         <Feedback task={t} />
-        <button className={danger ? "danger" : "primary"} type="submit">
+        <button
+          className={danger ? "danger" : "primary"}
+          type="submit"
+          ref={t.error ? revealFeedback : undefined}
+        >
           {t.busy ? "처리 중…" : label}
         </button>
       </fieldset>
     </form>
   );
 }
-export function Feedback({ task }) {
+function revealFeedback(node) {
+  if (!node) return;
+  if (document.activeElement === document.body || node.parentElement.contains(document.activeElement)) {
+    node.scrollIntoView({ block: "nearest" });
+  }
+}
+export function Feedback({ task, reveal = false }) {
   return task.error ? (
-    <p role="alert" className="error">
+    <p role="alert" className="error" ref={reveal ? revealFeedback : undefined}>
       {task.error}
     </p>
   ) : null;
 }
-export function Action({ children, fn, ask, kind = "", disabled = false, pendingText, ...attrs }) {
+export function Action({ children, fn, ask, kind = "", disabled = false, pendingText, revealError, ...attrs }) {
   const t = useTask();
   const { feedback, ...buttonProps } = attrs;
   return (
@@ -337,7 +357,7 @@ export function Action({ children, fn, ask, kind = "", disabled = false, pending
       </button>
       {feedback}
       {pendingText && t.busy && <small role="status">{pendingText}</small>}
-      <Feedback task={t} />
+      <Feedback task={t} reveal={revealError} />
     </span>
   );
 }
@@ -411,11 +431,11 @@ export function Title({ title, back, action, sub }) {
     </header>
   );
 }
-export function Section({ title, to, moreLabel, children }) {
+export function Section({ title, to, moreLabel, children, headingRef }) {
   return (
     <section className="section">
       <header>
-        <h2>{title}</h2>
+        <h2 ref={headingRef} tabIndex={headingRef ? -1 : undefined}>{title}</h2>
         {to && (
           <Link className="more" to={to} aria-label={moreLabel}>
             전체보기 <ChevronRight size={15} />

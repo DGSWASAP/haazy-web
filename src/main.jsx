@@ -10,6 +10,7 @@ import {
   Bell,
   UserRound,
   Settings,
+  ChevronLeft,
   ChevronRight,
   PanelLeftClose,
   Menu,
@@ -74,8 +75,8 @@ function NewNotification({ until }) {
   );
 }
 function revealTextarea({ target }) {
-  // Native focus scrolling can reveal just the caret behind the bottom menu.
-  if (!target.matches("textarea") || !matchMedia("(max-width: 900px)").matches) return;
+  // Native focus scrolling can reveal only the caret, including on a zoomed desktop.
+  if (!target.matches("textarea")) return;
   requestAnimationFrame(() => {
     if (document.activeElement === target) target.scrollIntoView({ block: "nearest" });
   });
@@ -399,7 +400,7 @@ function Main() {
   if (!token)
     return route.split("?")[0] === "/guides" ? (
       <main className="publicpage" tabIndex="-1">
-        <Link to="/login">로그인</Link>
+        <Link to="/login" className="back"><ChevronLeft size={16} /> 로그인으로 돌아가기</Link>
         <RouteContent><GuidesPage /></RouteContent>
       </main>
     ) : (

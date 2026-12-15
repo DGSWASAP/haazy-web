@@ -111,9 +111,132 @@ def local_filters(page, handlers):
     field(page, "홈에서 검색").fill("abc")
     expect(page.locator(".homeview a[href^='/lost/']")).to_have_count(1)
     page.locator(".homeview a[href='/lost']").click()
-    field(page, "검색").fill(" abc ")
+    search = field(page, "검색")
+    expect(search).to_be_visible()
+    page.evaluate("document.fonts.ready")
+    assert search.evaluate("""el => {
+        const ctx = document.createElement("canvas").getContext("2d");
+        ctx.font = getComputedStyle(el, "::placeholder").font;
+        return ctx.measureText(el.placeholder).width <= el.clientWidth;
+    }""")
+    search.fill(" abc ")
+    expect(page.locator(".foundcard")).to_have_count(1)
+    field(page, "분실·습득 유형").select_option("FOUND" if ITEM["type"] == "LOST" else "LOST")
+    expect(page.get_by_text("검색 결과가 없어요.")).to_be_visible()
+    field(page, "분실·습득 유형").select_option("")
     expect(page.locator(".foundcard")).to_have_count(1)
     assert len(reads) == 1
+
+
+def photo_keyboard(page, handlers):
+    width = page.viewport_size["width"]
+    if width != 320:
+        page.set_viewport_size({"width": 768 if width == 390 else 1024, "height": 390})
+    login(page, "/community")
+    page.locator('main a[href="/community/6"]').click()
+    links = page.locator(".gallery figure a")
+    expect(links).to_have_count(2)
+    page.wait_for_function("() => [...document.querySelectorAll('.gallery img')].every(x => x.naturalWidth)")
+    links.last.focus()
+    for key, link in [("Shift+Tab", links.first), ("Tab", links.last)]:
+        page.keyboard.press(key)
+        expect(link).to_be_focused()
+        assert link.evaluate("""el => {
+            const r = el.getBoundingClientRect();
+            const dock = document.querySelector('.dock').getBoundingClientRect();
+            const bottom = dock.height ? dock.top : innerHeight;
+            return el.matches(':focus-visible') && el.getClientRects().length === 1 &&
+                r.top >= 6 && r.bottom <= bottom - 6;
+        }""")
+    with page.expect_popup() as opened:
+        page.keyboard.press("Enter")
+    expect(opened.value.locator("img")).to_be_visible()
+    opened.value.close()
+    expect(links.last).to_be_focused()
+
+
+def photo_space(page, handlers):
+    photo = "/api/errands/6/photos/1"
+    pending = []
+    handlers["GET", photo] = pending.append
+    with page.expect_request(BASE + photo):
+        login(page, "/explore")
+    card = page.locator('.boardtiles a[href="/errands/6"]')
+    expect(card.locator(".photohint")).to_be_visible()
+    image = card.locator(".offerimg")
+    badge = card.locator(".availability")
+    title = card.locator("h3")
+    before = [el.bounding_box() for el in (image, badge, title)]
+    record = DEMO[photo]
+    pending.pop().fulfill(path=ROOT / "demo/media" / record["media"], content_type=record["type"])
+    expect(card.locator("img")).to_be_visible()
+    assert [el.bounding_box() for el in (image, badge, title)] == before
+    no_photo = page.locator(".boardtiles .foundcard .offerimg").first
+    assert no_photo.bounding_box()["height"] < image.bounding_box()["height"]
+
+
+def long_cards(page, handlers):
+    title = "체육대회 준비물 미술실로 옮기기 " * 5 + "마지막 조"
+    location = "신관 도서관 2층 북쪽 계단 앞 사물함 " * 10 + "오른쪽"
+    errand = {**ERRAND, "title": title, "price": 2147483647, "content": f"\u2063장소: {location}\n\n준비 물품"}
+    found = {**ITEM, "title": title, "location": location}
+    handlers["GET", ERRANDS] = lambda r: r.fulfill(json={"content": [errand], "number": 0, "totalPages": 1})
+    handlers["GET", LOST] = lambda r: r.fulfill(json=[found])
+    handlers["GET", f"{LOST}/{found['id']}"] = lambda r: r.fulfill(json=found)
+    login(page, "/login")
+    for selector in (".showcase .offer", ".offerlist .offer", ".boardtiles .foundcard"):
+        if selector.startswith(".boardtiles"):
+            page.goto(BASE + "/lost")
+        card = page.locator(selector)
+        expect(card.get_by_role("heading", name=title, exact=True)).to_be_visible()
+        if card.locator(".amount").count():
+            assert card.locator(".amount").evaluate("""el => {
+                const r = document.createRange();
+                r.selectNodeContents(el);
+                return r.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(el).fontSize)
+                    && el.scrollWidth <= el.clientWidth;
+            }""")
+        assert card.locator("h3").evaluate(
+            "el => el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) * 3 + 1"
+        )
+        if card.locator(".offerloc").is_visible():
+            expect(card).to_have_accessible_name(re.compile("사물함 오른쪽"))
+            assert card.locator(".offerloc").evaluate(
+                "el => el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) * 2 + 1"
+            )
+    card.press("Enter")
+    expect(page.locator("main h1")).to_have_text(title)
+    expect(page.locator("article")).to_contain_text(location)
+    assert page.locator("main h1").evaluate("el => getComputedStyle(el).overflowY === 'visible'")
+
+
+def explore_progress(page, handlers):
+    pending = {ERRANDS: [], LOST: []}
+    for path in pending:
+        handlers["GET", path] = pending[path].append
+    with page.expect_request(BASE + ERRANDS + "?*"), page.expect_request(BASE + LOST + "?*"):
+        login(page, "/explore")
+    status = page.locator("main .state[role=status]")
+    expect(status).to_have_count(1)
+    expect(status).to_contain_text("심부름과 분실물")
+    pending[ERRANDS].pop().fulfill(status=503, json={})
+    expect(status).to_contain_text("분실물")
+    expect(status).not_to_contain_text("심부름")
+    pending[LOST].pop().fulfill(status=503, json={})
+    expect(status).to_have_count(0)
+    retries = button(page, "다시 시도")
+    expect(retries).to_have_count(2)
+    expect(retries.first).to_have_accessible_description(re.compile("심부름"))
+    expect(retries.last).to_have_accessible_description(re.compile("분실물"))
+    del handlers["GET", ERRANDS]
+    retries.first.press("Enter")
+    expect(page.locator(".boardtiles .offer").first).to_be_visible()
+    expect(retries).to_have_count(1)
+    expect(retries).to_have_accessible_description(re.compile("분실물"))
+    del handlers["GET", LOST]
+    retries.click()
+    expect(page.locator(".foundcard").first).to_be_visible()
+    expect(retries).to_have_count(0)
 
 
 def partial_failure(page, handlers):
@@ -174,4 +297,4 @@ def lost_actions(page, handlers):
     expect(remove).to_have_count(0)
 
 
-run(pages, local_filters, partial_failure, repeated_lost_page, lost_actions)
+run(pages, local_filters, photo_keyboard, photo_space, long_cards, explore_progress, partial_failure, repeated_lost_page, lost_actions)

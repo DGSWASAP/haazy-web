@@ -85,11 +85,19 @@ def device_drafts(page, handlers):
     expect(field(second, "심부름 알림")).not_to_be_checked()
     other = DEVICES + "/" + devices[1]["installationId"]
     handlers["DELETE", other] = held.append
+    button(second, "등록 해제").evaluate("el => el.scrollIntoView({block: 'end'})")
     with page.expect_request(lambda r: r.method == "DELETE"):
         button(second, "등록 해제").click()
     expect(button(second, "기기 설정 저장")).to_be_disabled()
     expect(field(second, "심부름 알림")).to_be_disabled()
     held.pop().fulfill(status=503, json={})
+    error = second.get_by_role("alert")
+    expect(error).to_be_in_viewport()
+    assert error.evaluate("""el => {
+        const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0;
+        const bounds = el.getBoundingClientRect();
+        return bounds.top >= -1 && bounds.bottom <= innerHeight - pad + 1;
+    }""")
     expect(button(second, "기기 설정 저장")).to_be_enabled()
     expect(field(second, "심부름 알림")).not_to_be_checked()
     handlers["PATCH", other] = lambda r: r.fulfill(status=404, json={"code": "PUSH_DEVICE_NOT_FOUND"})
@@ -99,4 +107,25 @@ def device_drafts(page, handlers):
     expect(page.get_by_text("등록된 모바일 기기가 없어요.")).to_be_visible()
 
 
-run(device_names, account_preferences, device_drafts)
+def removal_notice(page, handlers):
+    devices = [device(i) for i in range(1, 6)]
+    handlers["GET", DEVICES] = lambda r: r.fulfill(json=devices)
+    path = DEVICES + "/" + devices[3]["installationId"]
+    handlers["DELETE", path] = lambda r: r.fulfill(status=204)
+    page.on("dialog", lambda d: d.accept())
+    login(page, "/me")
+    page.get_by_role("link", name="계정 설정").click()
+    page.get_by_role("link", name="알림 설정").click()
+    fourth = page.get_by_role("group", name="Android · 0004")
+    fifth = page.get_by_role("group", name="Android · 0005")
+    field(fifth, "심부름 알림").uncheck()
+    button(fourth, "등록 해제").click()
+    result = page.get_by_text("Android · 0004 기기 등록을 해제했어요.")
+    expect(result).to_be_in_viewport(ratio=1)
+    expect(result).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(field(fifth, "이 기기에서 받기")).to_be_focused()
+    expect(field(fifth, "심부름 알림")).not_to_be_checked()
+
+
+run(device_names, account_preferences, device_drafts, removal_notice)

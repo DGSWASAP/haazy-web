@@ -56,24 +56,12 @@ export function ChatPages({ parts: [_, id, mode] }) {
   if (!wide && !id) return <Rooms view={view} update={update} />;
   return (
     <div className={wide ? "chatdesk" : "chatmobile"}>
-      {wide && (
-        <aside className="roomrail" aria-label="대화방 목록">
-          <Rooms active={id} view={view} update={update} />
-        </aside>
-      )}
-      <div key="conversation" className={wide ? "roomdetail" : undefined}>
-        {id ? (
+      {wide && <Rooms wide active={id} view={view} update={update} />}
+      {id && (
+        <div key="conversation" className={wide ? "roomdetail" : undefined}>
           <Room key={id} id={id} />
-        ) : (
-          <div className="pickroom">
-            <img src="/brand/logo-char.svg" alt="" />
-            <h2>대화방을 선택해주세요.</h2>
-            <Link to="/chats/new" className="button">
-              새 대화 시작
-            </Link>
-          </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -83,7 +71,16 @@ function roomPreview(text) {
   return text || "대화를 시작해 보세요.";
 }
 
-function Rooms({ active, view: { page, q }, update }) {
+function roomPrompt(state, hasRooms, term, page) {
+  if (state.busy) return "대화방을 불러오고 있어요.";
+  if (state.error) return "목록에서 다시 시도해 주세요.";
+  if (hasRooms) return "대화방을 선택해 주세요.";
+  if (term) return "다른 검색어로 찾아보세요.";
+  if (page > 0) return "이전 페이지에서 대화방을 찾아보세요.";
+  return "친구와 대화를 시작해 보세요.";
+}
+
+function Rooms({ wide, active, view: { page, q }, update }) {
   const state = useData(
     loadRooms,
     [page],
@@ -148,7 +145,7 @@ function Rooms({ active, view: { page, q }, update }) {
       clearInterval(poll);
     };
   }, [ids]);
-  return (
+  const content = (
     <>
       <Title
         title="채팅"
@@ -180,7 +177,7 @@ function Rooms({ active, view: { page, q }, update }) {
                       {roomInitial(x.name)}
                     </span>
                     <span className="rowbody">
-                      <strong>{x.name}</strong>
+                      <strong title={x.name}>{x.name}</strong>
                       <small>{roomPreview(x.lastMessage)}</small>
                     </span>
                     {x.unread ? (
@@ -191,7 +188,9 @@ function Rooms({ active, view: { page, q }, update }) {
                   </Link>
                 ))}
               {!rooms.length && (
-                <Empty>{term ? "검색 결과가 없어요." : "참여 중인 대화방이 없어요."}</Empty>
+                <Empty>
+                  {term ? "검색 결과가 없어요." : page > 0 ? "이 페이지에 대화방이 없어요." : "참여 중인 대화방이 없어요."}
+                </Empty>
               )}
               <Pager page={page} set={turn} more={r.hasNext} />
             </>
@@ -200,10 +199,28 @@ function Rooms({ active, view: { page, q }, update }) {
       </div>
     </>
   );
+  if (!wide) return content;
+  return (
+    <>
+      <aside className="roomrail" aria-label="대화방 목록">
+        {content}
+      </aside>
+      {!active && (
+        <div className="pickroom">
+          <img src="/brand/logo-char.svg" alt="" />
+          <h2>{roomPrompt(state, rooms.length > 0, term, page)}</h2>
+          <Link to="/chats/new" className="button">
+            새 대화 시작
+          </Link>
+        </div>
+      )}
+    </>
+  );
 }
-function Candidates({ pick, disabledFor, statusFor, action = "선택" }) {
+function Candidates({ pick, disabledFor, statusFor, action = "선택", directTask }) {
   const [q, set] = useState(""),
     [term, find] = useState(""),
+    [recipient, select] = useState(null),
     state = useData(
       (s) => (term ? Chat.searchChatCandidates(term, undefined, s) : []),
       [term],
@@ -220,7 +237,10 @@ function Candidates({ pick, disabledFor, statusFor, action = "선택" }) {
       >
         <SearchBox label="회원 이름" value={q} onChange={(value) => {
           set(value);
-          if (value.trim() !== term) find("");
+          if (value.trim() !== term) {
+            find("");
+            select(null);
+          }
         }} />
         <button disabled={!q.trim()}>회원 검색</button>
       </form>
@@ -231,19 +251,24 @@ function Candidates({ pick, disabledFor, statusFor, action = "선택" }) {
               const status = statusFor?.(m);
               const failure = failures.find((item) => item.id === m.id);
               return (
-                <div className="row" key={m.id}>
+                <div className="row candidate" key={m.id}>
                   <b id={"candidate-" + m.id}>
                     {memberLabel(m, list)}
                     {status && <small> · {status}</small>}
                   </b>
                   <Action
+                    revealError
                     aria-describedby={"candidate-" + m.id}
                     feedback={failure && <Feedback task={failure} reveal />}
                     disabled={!!status || disabledFor?.(m)}
-                    fn={() => pick(m, memberLabel(m, list))}
+                    fn={() => {
+                      if (directTask) select(m.id);
+                      return pick(m, memberLabel(m, list));
+                    }}
                   >
                     {action}
                   </Action>
+                  {directTask && recipient === m.id && <Feedback task={directTask} reveal />}
                 </div>
               );
             })
@@ -288,7 +313,9 @@ function NewRoom() {
           ))}
         </div>
         <Candidates
-          disabledFor={(m) => group && (full || members.some((x) => x.id === m.id))}
+          directTask={group ? null : creation}
+          disabledFor={() => group && full}
+          statusFor={(m) => group && members.some((x) => x.id === m.id) ? "선택됨" : ""}
           pick={(m, label) => {
             if (!group) return openRoom((signal) => Chat.openDirectChat(m.id, undefined, signal));
             set((prev) =>
@@ -300,19 +327,23 @@ function NewRoom() {
         />
         <div hidden={!group}>
           <div className="actions">
-            {members.map((m) => (
-              <button
-                key={m.id}
-                onClick={() => set(members.filter((x) => x.id !== m.id))}
-              >
-                {m.label === m.nickname ? memberLabel(m, members) : m.label} ×
-              </button>
-            ))}
+            {members.map((m) => {
+              const label = m.label === m.nickname ? memberLabel(m, members) : m.label;
+              return (
+                <button
+                  key={m.id}
+                  aria-label={label + " 선택 취소"}
+                  onClick={() => set(members.filter((x) => x.id !== m.id))}
+                >
+                  {label} ×
+                </button>
+              );
+            })}
           </div>
           <small role="status">
             {members.length}명 선택 · {full
               ? "선택할 수 있는 최대 인원이에요."
-              : `그룹 대화에 2~${Chat.MAX_GROUP_PARTICIPANTS}명을 선택해주세요.`}
+              : `그룹 대화에 2~${Chat.MAX_GROUP_PARTICIPANTS}명을 선택해 주세요.`}
           </small>
           <Form
             disabled={!group || members.length < 2}
@@ -327,7 +358,7 @@ function NewRoom() {
             <Field name="name" label="채팅방 이름" maxLength={100} />
           </Form>
         </div>
-        <Feedback task={creation} />
+        {group && <Feedback task={creation} reveal />}
       </fieldset>
     </>
   );
@@ -771,7 +802,7 @@ function Room({ id }) {
                   <small>
                     {m.senderNickname || "발신자 정보 없음"}
                   </small>
-                  <div className="bubble" ref={m.id === lastId ? latest : null}>
+                  <div className="bubble" id={"message-" + m.id} ref={m.id === lastId ? latest : null}>
                     {m.photo && !m.photo.deletedAt ? (
                       <SecureImage
                         key={m.id + ":" + m.revision}
@@ -794,7 +825,11 @@ function Room({ id }) {
                         minute: "2-digit",
                       })}
                     {!own && (
-                      <Link to={"/me/report?type=CHAT_MESSAGE&id=" + m.id}>
+                      <Link
+                        to={"/me/report?type=CHAT_MESSAGE&id=" + m.id}
+                        aria-label={m.senderNickname ? m.senderNickname + "님의 메시지 신고" : "메시지 신고"}
+                        aria-describedby={"message-" + m.id}
+                      >
                         신고
                       </Link>
                     )}

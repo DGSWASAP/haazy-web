@@ -62,6 +62,102 @@ def selection(page, handlers):
     expect(page.get_by_role("heading", name="진행중", exact=True)).to_be_visible()
 
 
+def selection_recovery(page, handlers):
+    rows = [{"id": i, "errandId": 5, "status": "APPLIED", "applicantNickname": f"지원자 {i}"}
+            for i in range(1, 21)]
+    handlers["GET", APPLICATIONS] = lambda r: r.fulfill(json=page_data(rows))
+    handlers["POST", APPLICATIONS + "/1/select"] = lambda r: r.fulfill(status=503, json={})
+    login(page, "/errands/5")
+    page.once("dialog", lambda d: d.accept())
+    choose = button(page, "선정")
+    choose.first.press("Enter")
+    refresh = button(page, "최신 상태 확인")
+    expect(refresh).to_be_visible()
+    expect(refresh).to_be_in_viewport(ratio=1)
+    expect(refresh).to_be_focused()
+    expect(choose.first).to_be_disabled()
+    rows[0]["status"] = "WITHDRAWN"
+    refresh.press("Enter")
+    expect(choose).to_have_count(19)
+    progress = page.get_by_role("heading", name="심부름 진행")
+    expect(progress).to_be_focused()
+    expect(progress).to_be_in_viewport(ratio=1)
+    page.keyboard.press("Tab")
+    expect(choose.first).to_be_focused()
+    pending = []
+    handlers["POST", APPLICATIONS + "/2/select"] = pending.append
+    page.once("dialog", lambda d: d.accept())
+    with page.expect_request(BASE + APPLICATIONS + "/2/select"):
+        choose.first.press("Enter")
+    share = button(page, "공유")
+    share.focus()
+    pending.pop().fulfill(status=503, json={})
+    expect(refresh).to_be_visible()
+    expect(share).to_be_focused()
+
+
+def applicant_names(page, handlers):
+    name = "도서부에서 책 읽는 다온"
+    rows = [{"id": i, "errandId": 5, "status": "APPLIED", "applicantNickname": name,
+             "message": "수업이 끝나면 연락드릴게요. " * 6 if i == 1 else ""} for i in [1, 2]]
+    handlers["GET", APPLICATIONS] = lambda r: r.fulfill(json=page_data(rows))
+    login(page, "/errands/5")
+    choices = button(page, "선정")
+    expect(choices).to_have_count(2)
+    row = page.locator("main fieldset .row").first
+    message = row.locator("span").last.bounding_box()
+    control = choices.first.bounding_box()
+    assert message["y"] >= control["y"] + control["height"]
+    assert message["width"] > row.bounding_box()["width"] * 0.75
+    labels = [name + " · 신청 번호 " + str(i) for i in (1, 2)]
+    for choice, label in zip(choices.all(), labels):
+        expect(choice).to_have_accessible_description(label)
+        confirmations = []
+        page.once("dialog", lambda dialog: (confirmations.append(dialog.message), dialog.dismiss()))
+        choice.press("Enter")
+        assert label in confirmations[0]
+    expect(choices.first).to_be_enabled()
+
+
+def workflow_page(route):
+    url = urlsplit(route.request.url)
+    params = parse_qs(url.query)
+    n, size = int(params["page"][0]), int(params["size"][0])
+    rows = []
+    for i in range(n * size + 1, (n + 1) * size + 1):
+        if url.path == APPLICATIONS:
+            rows.append({"id": i, "errandId": 5, "status": "APPLIED", "applicantNickname": f"지원자 {i}"})
+        else:
+            rows.append({"id": i, "content": f"검토 의견 {i}"})
+    route.fulfill(json={"content": rows, "page": n, "size": size,
+                        "totalPages": 2, "totalElements": 2 * size, "hasNext": n == 0})
+
+
+def applicant_pages(page, handlers):
+    handlers["GET", APPLICATIONS] = workflow_page
+    login(page, "/errands/5")
+    button(page, "다음").click()
+    expect(page.get_by_text("지원자 21", exact=True)).to_be_in_viewport(ratio=1)
+    expect(page.get_by_role("heading", name="신청자", exact=True)).to_be_focused()
+    button(page, "이전").press("Enter")
+    expect(page.get_by_text("지원자 1", exact=True)).to_be_in_viewport(ratio=1)
+
+
+def opinion_pages(page, handlers):
+    path = "/api/errands/4"
+    handlers["GET", path + "/workflow"] = lambda r: r.fulfill(json={
+        "errandId": 4, "workflowStatus": "UNDER_REVIEW", "permissions": {"canSubmitOpinion": True},
+        "currentAction": {"id": 21, "kind": "COMPLETION", "status": "ESCALATED"},
+    })
+    handlers["GET", path + "/actions/21/opinions"] = workflow_page
+    login(page, "/errands/4")
+    draft = field(page, "검토 의견")
+    draft.fill("작성 중인 의견")
+    button(page, "다음").click()
+    expect(page.get_by_text("검토 의견 51", exact=True)).to_be_in_viewport(ratio=1)
+    expect(draft).to_have_value("작성 중인 의견")
+
+
 def respond(page, handlers):
     path = "/api/errands/4"
     action = {
@@ -140,6 +236,7 @@ def changed_while_responding(page, handlers):
     button(page, "응답 보내기").click()
     expect(page.get_by_role("alert")).to_contain_text("검토 중입니다.")
     expect(button(page, "응답 보내기")).to_be_disabled()
+    expect(button(page, "최신 상태 확인")).to_be_focused()
     button(page, "최신 상태 확인").press("Enter")
     expect(button(page, "의견 제출")).to_be_enabled()
     expect(button(page, "응답 보내기")).to_have_count(0)
@@ -297,5 +394,5 @@ def last_review_page(page, handlers):
     assert reads == [0, 1, 1, 0, 0] and writes == [121]
 
 
-run(selection, respond, changed_while_responding)
+run(selection, selection_recovery, applicant_names, applicant_pages, opinion_pages, respond, changed_while_responding)
 run(observer, reviews, review_queue, last_review_page, admin=True)

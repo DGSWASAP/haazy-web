@@ -1,4 +1,5 @@
-"""A room poll may retain the visible page on 503 but must drop it on 403."""
+"""Check chat room refresh, inbox navigation and invitation state with local data."""
+import re
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect
@@ -7,6 +8,38 @@ from isolated_web import BASE, DEMO, button, field, login, run
 
 ROOMS = "/api/chat/rooms/my/page"
 LIST = DEMO[ROOMS + "?page=0&size=20"]["json"]
+
+
+def room_prompt(page, handlers):
+    if page.viewport_size["width"] == 320:
+        page.set_viewport_size({"width": 1000, "height": 768})
+    pending = []
+    handlers["GET", ROOMS] = pending.append
+    login(page, "/chats")
+    prompt = page.locator(".pickroom h2")
+    expect(page.locator(".roomlist [role=status]")).to_be_visible()
+    empty = {**LIST, "content": [], "totalElements": 0, "totalPages": 0}
+    if page.viewport_size["width"] < 1000:
+        pending.pop().fulfill(json=empty)
+        expect(page.locator(".roomlist")).to_contain_text("참여 중인 대화방이 없어요.")
+        expect(prompt).to_have_count(0)
+        return
+    expect(prompt).to_have_text("대화방을 불러오고 있어요.")
+    pending.pop().fulfill(status=503, json={})
+    expect(prompt).to_have_text("목록에서 다시 시도해 주세요.")
+    handlers["GET", ROOMS] = lambda r: r.fulfill(json=LIST)
+    button(page, "다시 시도").press("Enter")
+    expect(prompt).to_have_text("대화방을 선택해 주세요.")
+    field(page, "검색").fill("없는 대화방")
+    expect(prompt).to_have_text("다른 검색어로 찾아보세요.")
+    field(page, "검색").fill("")
+    expect(prompt).to_have_text("대화방을 선택해 주세요.")
+    handlers["GET", ROOMS] = lambda r: r.fulfill(json=empty)
+    page.get_by_role("link", name="새 대화 시작").press("Enter")
+    expect(page).to_have_url(BASE + "/chats/new")
+    page.go_back()
+    expect(prompt).to_have_text("친구와 대화를 시작해 보세요.")
+    expect(page.locator(".roomrow")).to_have_count(0)
 
 
 def refresh(page, handlers):
@@ -140,7 +173,8 @@ def invitation(page, handlers):
         route.fulfill(json={"id": 33, "roomId": 5, "status": "DECLINED"})
 
     handlers["GET", inbox] = fetch
-    handlers["GET", invitation] = lambda r: r.fulfill(json={"roomName": "합성 모임", "members": []})
+    members = [{"id": 10, "nickname": "해"}, {"id": 11, "nickname": "해"}, {"id": 12, "nickname": "달"}]
+    handlers["GET", invitation] = lambda r: r.fulfill(json={"roomName": "합성 모임", "members": members})
     handlers["PUT", inbox + "/EVENT/33/read"] = mark
     handlers["PUT", invitation + "/decision"] = decline
     login(page, "/inbox")
@@ -158,6 +192,9 @@ def invitation(page, handlers):
     expect(bell).to_be_focused()
     row.press("Enter")
     expect(button(page, "초대 수락")).to_be_visible()
+    dialog = page.get_by_role("dialog", name="채팅 초대")
+    names = dialog.get_by_role("list", name="채팅방 참여자").get_by_role("listitem")
+    expect(names).to_have_text(["해 · 회원 번호 10", "해 · 회원 번호 11", "달"])
     expect(row).to_contain_text("읽음")
     page.keyboard.press("Escape")
     expect(row).to_be_focused()
@@ -170,14 +207,14 @@ def invitation(page, handlers):
     assert 1 not in sizes
 
 
-def start_decision(page, handlers):
+def start_decision(page, handlers, members=None):
     inbox = "/api/users/me/notifications"
     invitation = "/api/chat/invitations/11"
     item = {"id": 11, "source": "EVENT", "type": "CHAT_INVITATION", "targetId": 5,
             "invitationStatus": "PENDING", "createdAt": "2026-12-12T07:00:00Z", "readAt": "2026-12-12T07:00:10Z"}
     pending = []
     handlers["GET", inbox] = lambda r: r.fulfill(json={"content": [item], "page": 0, "hasNext": False})
-    handlers["GET", invitation] = lambda r: r.fulfill(json={"roomName": "합성 모임", "members": []})
+    handlers["GET", invitation] = lambda r: r.fulfill(json={"roomName": "합성 모임", "members": members or []})
     handlers["PUT", invitation + "/decision"] = pending.append
     login(page, "/inbox")
     row = page.locator(".inboxrow > .action button")
@@ -200,6 +237,38 @@ def pending_decision(page, handlers):
     expect(page).to_have_url(BASE + "/inbox")
 
 
+def failed_invitation(page, handlers):
+    members = [{"id": i, "nickname": f"독서 동아리 행사 진행 {i}조"} for i in range(1, 20)]
+    row, pending, item = start_decision(page, handlers, members)
+    accept = button(page, "초대 수락")
+    expect(accept).to_be_disabled()
+    expect(accept).to_be_focused()
+    page.keyboard.press("Enter")
+    pending.pop().fulfill(status=503, json={})
+    expect(accept).to_be_enabled()
+    expect(accept).to_be_focused()
+    dialog = page.get_by_role("dialog", name="채팅 초대")
+    expect(dialog.get_by_role("alert")).to_be_in_viewport(ratio=1)
+    expect(accept).to_be_in_viewport(ratio=1)
+    assert not pending
+    decisions = []
+
+    def decide(route):
+        status = route.request.post_data_json["status"]
+        decisions.append(status)
+        item["invitationStatus"] = status
+        route.fulfill(json={"id": 11, "roomId": 5, "status": status})
+
+    handlers["PUT", "/api/chat/invitations/11/decision"] = decide
+    page.keyboard.press("Tab")
+    expect(button(page, "초대 거절")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(dialog).to_have_count(0)
+    expect(row).to_be_focused()
+    expect(row).to_contain_text("거절함")
+    assert decisions == ["DECLINED"]
+
+
 def changed_invitation(page, handlers):
     row, pending, item = start_decision(page, handlers)
     pending.pop().fulfill(status=503, json={})
@@ -220,6 +289,22 @@ def changed_invitation(page, handlers):
     button(page, "다시 시도").click()
     expect(row).to_contain_text("거절함")
     assert not pending
+
+
+def same_day_inbox(page, handlers):
+    inbox = "/api/users/me/notifications"
+    items = DEMO[inbox + "?page=0&size=20"]["json"]["content"]
+    login(page, "/")
+    page.get_by_role("link", name="알림함 열기").press("Enter")
+    rows = page.locator(".inboxrow [data-page-item]")
+    expect(rows).to_have_count(len(items))
+    for i in (0, 2):
+        pair = [rows.nth(i), rows.nth(i + 1)]
+        assert pair[0].inner_text() != pair[1].inner_text()
+        for j, row in enumerate(pair):
+            expect(row).to_have_accessible_name(re.compile(r"\d{2}:\d{2}.*읽지 않음"))
+            expect(row.locator("time")).to_have_attribute("datetime", items[i + j]["createdAt"])
+    expect(rows.last).to_contain_text(items[-1]["title"])
 
 
 def return_to_inbox(page, handlers):
@@ -269,5 +354,5 @@ def mark_failure(page, handlers):
     expect(page).to_have_url(BASE + "/inbox")
 
 
-run(refresh, return_to_room_list, selected_room, invitation, pending_decision,
-    changed_invitation, return_to_inbox, mark_failure)
+run(room_prompt, refresh, return_to_room_list, selected_room, invitation, pending_decision,
+    failed_invitation, changed_invitation, same_day_inbox, return_to_inbox, mark_failure)

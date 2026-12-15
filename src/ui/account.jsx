@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getErrandStatusLabel } from "../constants/errands";
 import {
   UserRound,
@@ -60,6 +60,7 @@ import {
   date,
 } from "./common";
 import { BASE_URL } from "../constants/api";
+import { memberLabel } from "../services/chatLabels";
 import { isTemporaryReadError } from "../services/listCache";
 import { Google } from "./auth";
 import { PostRow } from "./home";
@@ -100,8 +101,8 @@ function ProfileCard({ u, own = false }) {
         <div>
           <h2>{u.nickname}</h2>
           <small>{u.tier}</small>
-          {u.introduction && <p>{u.introduction}</p>}
         </div>
+        {u.introduction && <p>{u.introduction}</p>}
         {own && (
           <Link className="button" to="/me/edit">
             프로필 수정
@@ -144,6 +145,19 @@ export function PageList({ load, render, empty, extra, keepOnReload = false }) {
 function PageRows({ s, page, set, render, empty }) {
   const loading = (s.data?.page ?? s.data?.number) !== page;
   const [listRef, turn] = useBoardPaging(page, loading, ({ page }) => set(page));
+  const restore = useRef(null);
+  function reload({ focusRow } = {}) {
+    restore.current = focusRow;
+    s.reload();
+  }
+  useLayoutEffect(() => {
+    if (restore.current == null || s.busy) return;
+    const index = restore.current;
+    restore.current = null;
+    if (!listRef.current || document.activeElement !== document.body) return;
+    const rows = listRef.current.querySelectorAll(":scope > [data-page-item]");
+    rows[Math.min(index, rows.length - 1)]?.focus();
+  }, [s.busy, s.data, listRef]);
   // Resolving a case or unblocking a member can remove the last page.
   const lastPage = !loading && page > 0 && !s.data.content.length && page >= s.data.totalPages
     ? Math.max(0, s.data.totalPages - 1)
@@ -160,7 +174,7 @@ function PageRows({ s, page, set, render, empty }) {
           {r.content.length ? (
             r.content.map((x) => (
               <React.Fragment key={x.source ? x.source + "/" + x.id : x.id ?? x.actionId ?? x.userId}>
-                {render(x, s.reload)}
+                {render(x, reload, r.content)}
               </React.Fragment>
             ))
           ) : (
@@ -320,19 +334,27 @@ export function Account({ parts: [root, page, id] }) {
           <Title title="차단 관리" back="/me" />
           <PageList
             load={Safety.listBlockedUsers}
-            render={(x, reload) => (
-              <Row pageItem title={x.nickname}>
-                <Action
-                  ask="차단을 해제할까요?"
-                  fn={async () => {
-                    await Safety.unblockUser(x.userId);
-                    reload();
-                  }}
-                >
-                  차단 해제
-                </Action>
-              </Row>
-            )}
+            render={(x, reload, rows) => {
+              const name = x.nickname.trim();
+              const duplicate = rows.some((other) => other !== x && other.nickname.trim() === name);
+              const label = !name ? `회원 번호 ${x.userId}` : duplicate ? `${name} · 회원 번호 ${x.userId}` : name;
+              return (
+                <div className="row candidate" data-page-item tabIndex={-1}>
+                  <strong id={"blocked-" + x.userId}>{label}</strong>
+                  <Action
+                    revealError
+                    aria-describedby={"blocked-" + x.userId}
+                    ask={`${label} 님의 차단을 해제할까요?`}
+                    fn={async () => {
+                      await Safety.unblockUser(x.userId);
+                      reload({ focusRow: rows.indexOf(x) });
+                    }}
+                  >
+                    차단 해제
+                  </Action>
+                </div>
+              );
+            }}
           />
         </>
       );
@@ -356,7 +378,7 @@ function PublicProfile({ id }) {
   const [list, turn] = useBoardPaging(page, s.data?.recruitingErrands.page !== page, update);
   return (
     <>
-      <Title title="회원 프로필" />
+      <Title title="회원 프로필" back={history.state?.fromDetail} />
       <Result state={s}>
         {(u) => (
           <>
@@ -549,7 +571,7 @@ function ReportForm() {
   const q = new URLSearchParams(location.search),
     key = useRequestKey();
   return (
-    <Simple title="신고하기" back="/me/reports">
+    <Simple title="신고하기" back={history.state?.fromDetail || "/me/reports"}>
       <Form
         label="신고 접수"
         onSave={async (d) => {
@@ -647,6 +669,17 @@ function Tickets({ kind, id, admin = false }) {
   if (id) return <TicketDetail {...{ report, admin, id, base }} />;
   return <TicketList {...{ report, admin, title, base }} />;
 }
+function TicketReceipt({ item, report }) {
+  const time = Date.parse(item.createdAt);
+  return (
+    <>
+      {report ? "신고" : "문의"} #{item.id}
+      {Number.isFinite(time) && (
+        <> · <time dateTime={item.createdAt}>{activityTime.format(time)}</time></>
+      )}
+    </>
+  );
+}
 function TicketList({ report, admin, title, base }) {
   const [{ page, filter }, update] = useBoardView({ page: 0, filter: "" });
   const fetcher = admin
@@ -699,7 +732,12 @@ function TicketList({ report, admin, title, base }) {
             to={base + "/" + x.id}
             title={x.title || x.reason}
             meta={
-              report && admin ? (
+              !admin ? (
+                <>
+                  {report && Safety.REPORT_TARGETS[x.targetType] + " "}
+                  <TicketReceipt item={x} report={report} />
+                </>
+              ) : report ? (
                 <span className="admin-report-identities">
                   <span>신고자: {reportPartyLabel(x.reporterId, x.reporterNickname)}</span>
                   <span>신고 대상: {reportPartyLabel(x.targetAuthorId, x.targetAuthorNickname)}</span>
@@ -753,6 +791,7 @@ function TicketDetail({ id, report, admin, base }) {
                 ]
               }
             </span>
+            {!admin && <small> <TicketReceipt item={x} report={report} /></small>}
             <h2>{x.title || Safety.REPORT_TARGETS[x.targetType]}</h2>
             {admin && report && <AdminReportParties key={x.id} item={x} />}
             <p className="prose">{x.content || x.reason}</p>
@@ -933,6 +972,7 @@ function NotificationDevice({ device, label, onUpdate, onRemove }) {
       />
       <Action
         aria-describedby={heading}
+        revealError
         ask={`${label} 기기 등록을 해제할까요?`}
         fn={() => changeDevice(async () => {
           await Settings.deletePushDevice(device.installationId);
@@ -954,30 +994,41 @@ function deviceLabel(device, index, items) {
 
 function NotificationDevices({ initial }) {
   const [items, setItems] = useState(initial);
-  const [removed, setRemoved] = useState("");
+  const [removed, setRemoved] = useState(null);
+  const notice = useRef(null);
+  useEffect(() => {
+    if (!removed || document.activeElement !== document.body) return;
+    notice.current.focus({ preventScroll: true });
+    notice.current.scrollIntoView({ block: "nearest" });
+  }, [removed]);
+  const rows = items.map((device, index) => {
+    const id = device.installationId;
+    return (
+      <NotificationDevice
+        key={id}
+        device={device}
+        label={deviceLabel(device, index, items)}
+        onUpdate={(next) => setItems((list) => list.map((x) => x.installationId === id ? next : x))}
+        onRemove={(message) => {
+          setItems((list) => list.filter((x) => x.installationId !== id));
+          setRemoved({ index, message });
+        }}
+      />
+    );
+  });
+  // Keep the status at the removed device's position, before the next device's controls.
+  rows.splice(removed?.index ?? 0, 0,
+    <div key="removed" role="status" tabIndex={-1} ref={notice} className={removed ? "inset" : undefined}>
+      {removed?.message}
+    </div>,
+  );
   return (
     <>
-      <div role="status">{removed}</div>
-      {!items.length && <Empty>등록된 모바일 기기가 없어요.</Empty>}
       {items.some((x) => !x.dispatchEnabled) && (
         <p>서버의 푸시 발송이 꺼져 있어 지금은 기기 알림을 받을 수 없어요.</p>
       )}
-      {items.map((device, index) => {
-        const id = device.installationId;
-        const label = deviceLabel(device, index, items);
-        return (
-          <NotificationDevice
-            key={id}
-            device={device}
-            label={label}
-            onUpdate={(next) => setItems((list) => list.map((x) => x.installationId === id ? next : x))}
-            onRemove={(message) => {
-              setItems((list) => list.filter((x) => x.installationId !== id));
-              setRemoved(message);
-            }}
-          />
-        );
-      })}
+      {rows}
+      {!items.length && <Empty>등록된 모바일 기기가 없어요.</Empty>}
     </>
   );
 }
@@ -1085,7 +1136,7 @@ export function GuidesPage({ member = false }) {
     document.querySelector(".publicpage")?.focus({ preventScroll: true });
   }, [member]);
   return (
-    <Simple title="이용 안내" back={member ? "/me" : "/login"}>
+    <Simple title="이용 안내" back={member ? (history.state?.fromSettings ? "/settings" : "/me") : undefined}>
       <GuideRows />
       {member && <GuideRows member />}
     </Simple>
@@ -1239,6 +1290,10 @@ function InboxPage() {
     </InboxSelection.Provider>
   );
 }
+const activityTime = new Intl.DateTimeFormat("ko-KR", {
+  month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
 function InboxRow({ x, reload }) {
   const { selection, refreshError } = React.useContext(InboxSelection);
   const { announce } = useApp();
@@ -1344,7 +1399,7 @@ function InboxRow({ x, reload }) {
     });
   }
   return (
-    <div className="inboxrow">
+    <div className="inboxrow" data-unread={!read}>
       <span className="action"><button type="button" data-page-item aria-busy={task.busy || decision.busy}
         aria-disabled={disabled} onClick={select}>
         <Bell size={18} />
@@ -1354,15 +1409,19 @@ function InboxRow({ x, reload }) {
               {
                 CHAT_INVITATION: "채팅방 초대",
                 CHAT_MESSAGE: "새 메시지",
+                ERRAND_APPLICATION: "심부름 신청",
                 NOTICE: "공지사항",
               }[x.type] ||
               "심부름 알림"}
           </b>
-          <small>
-            {invite && <>채팅 초대 · {decision.busy ? "처리 중" : stale === x ? "상태 확인 필요" : {
+          {invite && (
+            <small>채팅 초대 · {decision.busy ? "처리 중" : stale === x ? "상태 확인 필요" : {
               PENDING: "응답 대기", ACCEPTED: "수락함", DECLINED: "거절함",
-            }[status]} · </>}
-            {date(x.createdAt)} · {read ? "읽음" : "읽지 않음"}
+            }[status]}</small>
+          )}
+          <small>
+            <time dateTime={x.createdAt}>{activityTime.format(new Date(x.createdAt))}</time>
+            {" · "}{read ? "읽음" : "읽지 않음"}
           </small>
         </span>
       </button>{!show && <><Feedback task={task} /><Feedback task={decision} /></>}</span>
@@ -1389,12 +1448,20 @@ function Invitation({ item: x, readError, decision, decide, close }) {
       {readError && <p role="alert">읽음 표시를 저장하지 못했어요.</p>}
       <Result state={s}>{(v) => <div>
         <strong>{v.roomName}</strong>
-        <p>{v.members.map((m) => m.nickname).join(", ")}</p>
-        <div className="actions">
-          <button disabled={decision.busy} className="primary" onClick={() => decide("ACCEPTED")}>초대 수락</button>
-          <button disabled={decision.busy} onClick={() => decide("DECLINED")}>초대 거절</button>
+        {v.members.length > 0 && (
+          <ul className="invite-members" aria-label="채팅방 참여자">
+            {v.members.map((m) => <li key={m.id}>{memberLabel(m, v.members)}</li>)}
+          </ul>
+        )}
+        <div className="actions" aria-busy={decision.busy}>
+          <button aria-disabled={decision.busy} className="primary" onClick={() => !decision.busy && decide("ACCEPTED")}>
+            초대 수락
+          </button>
+          <button aria-disabled={decision.busy} onClick={() => !decision.busy && decide("DECLINED")}>
+            초대 거절
+          </button>
         </div>
-        <Feedback task={decision} />
+        <Feedback task={decision} reveal />
       </div>}</Result>
     </dialog>
   );

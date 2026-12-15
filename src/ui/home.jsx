@@ -93,7 +93,11 @@ export function ItemPicture({ url, load, alt = "", kind, ready = true }) {
   }, [url, ready]);
   if (kind && (!url || src?.url !== url)) {
     const Icon = { errand: HandHelping, lost: ScanSearch, found: PackageCheck }[kind];
-    return <span aria-hidden="true" className={"photohint " + kind}><Icon size={24} strokeWidth={1.55} /></span>;
+    return (
+      <span aria-hidden="true" className={"photohint " + kind + (url ? "" : " no-photo")}>
+        <Icon size={24} strokeWidth={1.55} />
+      </span>
+    );
   }
   return (
     <img
@@ -131,10 +135,10 @@ export function ErrandCard({ item, compact = false, board = false }) {
         <h3>{item.title}</h3>
         <span className="offerloc">
           <MapPin size={13} />
-          {item.location || "교내"}
+          <span>{item.location || "교내"}</span>
         </span>
       </div>
-      <b className="amount">
+      <b className={item.price >= 100_000_000 ? "amount long" : "amount"}>
         {fmt(item.price)}
         <span>P</span>
       </b>
@@ -320,7 +324,12 @@ function FeaturedErrands({ items }) {
       <div
         className="showcase"
         ref={track}
-        onFocus={() => setPlay(false)}
+        onFocus={({ target }) => {
+          setPlay(false);
+          if (movable && target.matches(":focus-visible")) {
+            target.scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" });
+          }
+        }}
         onPointerDown={() => setPlay(false)}
       >
         {items.map((x) => (
@@ -390,8 +399,9 @@ export function Home() {
   // before testing where an image falls relative to the viewport.
   const communityPositionReady = !errands.busy && !lost.busy;
   const matches = (x) => matchesBoardText(x, search);
-  const available = (d) =>
-    d.content.filter((x) => (x.workflowStatus || x.status) === "MATCHING" && matches(x)).slice(0, 3);
+  const available = (errands.data?.content ?? [])
+    .filter((x) => (x.workflowStatus || x.status) === "MATCHING" && matches(x)).slice(0, 3);
+  const showBoth = available.length > 0 && !search.trim();
   const noResults = search.trim() ? "검색 결과가 없어요." : undefined;
   return (
     <div className="homeview">
@@ -407,40 +417,33 @@ export function Home() {
       <div className="homecolumns">
         <div className="homestream">
           <Section
-            title={
+            title={showBoth ? (
               <>
                 지금 핫한 심부름 <span aria-hidden="true">🔥</span>
               </>
-            }
+            ) : "모집 중인 심부름"}
             to="/errands"
             moreLabel="심부름 전체보기"
           >
             <Result state={errands}>
-              {(d) =>
-                available(d).length ? (
-                  <FeaturedErrands items={available(d)} />
+              {() =>
+                available.length ? (
+                  <FeaturedErrands items={available} />
                 ) : (
                   <Empty>{noResults ?? "모집 중인 심부름이 없어요."}</Empty>
                 )
               }
             </Result>
           </Section>
-          <Section title="모집 중인 심부름" to="/errands" moreLabel="심부름 전체보기">
-            <Result state={errands}>
-              {(d) => {
-                const items = available(d);
-                return items.length ? (
-                  <div className="offerlist">
-                    {items.map((x) => (
-                      <ErrandCard key={x.id} item={x} compact />
-                    ))}
-                  </div>
-                ) : (
-                  <Empty>{noResults}</Empty>
-                );
-              }}
-            </Result>
-          </Section>
+          {showBoth && (
+            <Section title="모집 중인 심부름" to="/errands" moreLabel="심부름 전체보기">
+              <div className="offerlist">
+                {available.map((x) => (
+                  <ErrandCard key={x.id} item={x} compact />
+                ))}
+              </div>
+            </Section>
+          )}
           <Section title="분실물 · 습득물" to="/lost" moreLabel="분실물·습득물 전체보기">
             <Result state={lost}>
               {(d) => {

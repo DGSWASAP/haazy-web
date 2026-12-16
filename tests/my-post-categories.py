@@ -51,7 +51,7 @@ def categories_across_pages(page, handlers):
 
 
 def return_from_detail(page, handlers):
-    rows = [post(6, "학교 행사"), post(7, "동아리"), post(8, "공지")]
+    rows = [post(6, "학교 행사"), post(5, "동아리"), post(8, "공지")]
     handlers["GET", PATH] = lambda r: r.fulfill(json=rows)
     login(page, "/me/posts")
     choose(page, "학교 행사")
@@ -65,7 +65,14 @@ def return_from_detail(page, handlers):
     rows.pop(0)
     page.go_back()
     expect(button(page, "전체")).to_have_attribute("aria-pressed", "true")
-    expect(page.locator(".postrow h3")).to_have_text(["내 글 7", "내 글 8"])
+    expect(page.locator(".postrow h3")).to_have_text(["내 글 5", "내 글 8"])
+    # Restoring a removed category on the server must not restore an abandoned filter.
+    page.locator(".postrow").first.click()
+    expect(page).to_have_url(BASE + "/community/5")
+    rows.append(post(9, "학교 행사"))
+    page.go_back()
+    expect(button(page, "전체")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator(".postrow h3")).to_have_text(["내 글 5", "내 글 8", "내 글 9"])
 
 
 def long_or_reserved_label(page, handlers):

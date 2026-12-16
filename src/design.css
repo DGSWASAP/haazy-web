@@ -1038,6 +1038,18 @@ a.primary:hover {
 .pagehead {
   margin-bottom: 24px;
 }
+.comment-shortcut { flex: none; }
+@media (max-width: 560px) {
+  .pagehead:has(.comment-shortcut) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .pagehead:has(.comment-shortcut) > div { display: contents; }
+  .pagehead:has(.comment-shortcut) .back { justify-self: start; margin: 0; }
+  .pagehead:has(.comment-shortcut) h1 { grid-column: 1 / -1; }
+  .comment-shortcut { grid-area: 1 / 2; }
+}
 .pagehead h1 {
   font-size: clamp(26px, 2.5vw, 36px);
 }

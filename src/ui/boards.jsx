@@ -5,6 +5,7 @@ import {
   ArrowRight,
   BookOpen,
   Share2,
+  MessageSquarePlus,
 } from "lucide-react";
 import { C, E, L, AI, Chat, Safety } from "../data";
 import { boardConfig } from "./boardConfig";
@@ -56,6 +57,9 @@ function Existing({ kind, id, edit, state }) {
   const { user } = useApp();
   const progress = useRef(null);
   const restoreProgress = useRef(false);
+  const composer = useRef(null);
+  const [counts, setCounts] = useState(null);
+  const [sendingComment, setSendingComment] = useState(false);
   useLayoutEffect(() => {
     if (state.busy || !restoreProgress.current) return;
     restoreProgress.current = false;
@@ -82,7 +86,9 @@ function Existing({ kind, id, edit, state }) {
           );
         return (
           <>
-            <Title title={x.title} back={"/" + kind} />
+            <Title title={x.title} back={"/" + kind} action={kind === "community" && (
+              <CommentShortcut input={composer} counts={counts} disabled={sendingComment} />
+            )} />
             <article className="panel article">
               <div className="meta">
                 <img className="bylinepic" alt="" src="/brand/logo.webp" />
@@ -147,7 +153,9 @@ function Existing({ kind, id, edit, state }) {
               </div>
               <Share kind={kind} item={x} />
             </article>
-            {kind === "community" && <Comments id={id} />}{" "}
+            {kind === "community" && (
+              <Comments id={id} input={composer} setCounts={setCounts} setSending={setSendingComment} />
+            )}
             {kind === "errands" && (
               <Workflow
                 item={x}
@@ -342,8 +350,54 @@ function commentText(value) {
   if (!content) throw Error("내용을 입력해 주세요.");
   return content;
 }
-function Comments({ id }) {
-  const s = useData((signal) => C.listComments(id, undefined, signal), [id], { keepOnReload: true });
+function CommentShortcut({ input, counts, disabled }) {
+  let total = null;
+  if (counts) {
+    total = 0;
+    for (const { n } of counts.values()) {
+      if (n == null) { total = null; break; }
+      total += n;
+    }
+  }
+  return (
+    <button type="button" className="comment-shortcut" disabled={disabled}
+      aria-label="댓글 작성으로 이동" aria-controls="post-comment" aria-describedby="comment-count"
+      onClick={() => input.current?.focus()}>
+      <MessageSquarePlus size={15} aria-hidden="true" /> 댓글
+      <span id="comment-count" aria-live="polite">
+        {total == null ? (
+          <><span aria-hidden="true">—</span><span className="sr">개수 미확인</span></>
+        ) : fmt(total) + "개"}
+      </span>
+    </button>
+  );
+}
+// A full read includes replies. Retain a newer thread read if the older
+// full request finishes last. Only keep threads whose root still exists.
+function fullCounts(previous, { list, order }) {
+  const counts = new Map([[null, { n: 0, order }]]);
+  for (const row of list) {
+    const key = row.parentId == null ? null : String(row.parentId);
+    if (counts.get(key)?.order > order) continue;
+    counts.set(key, { n: (counts.get(key)?.n ?? 0) + 1, order });
+    if (key === null) {
+      const thread = String(row.id);
+      const latest = previous?.get(thread);
+      if (latest?.order > order) counts.set(thread, latest);
+      else if (!counts.has(thread)) counts.set(thread, { n: 0, order });
+    }
+  }
+  return counts;
+}
+function Comments({ id, input, setCounts, setSending }) {
+  const sequence = useRef(0);
+  const s = useData(async (signal) => ({
+    order: ++sequence.current,
+    list: await C.listComments(id, undefined, signal),
+  }), [id], { keepOnReload: true });
+  useEffect(() => {
+    setCounts(previous => s.data && !s.refreshError ? fullCounts(previous, s.data) : null);
+  }, [s.data, s.refreshError, setCounts]);
   return (
     <Section title="댓글">
       <div className="panel article">
@@ -351,18 +405,24 @@ function Comments({ id }) {
           label="댓글 등록"
           resetOnSuccess
           onSave={async (d) => {
-            await C.createComment(id, commentText(d.content));
-            s.reload();
+            const content = commentText(d.content);
+            setSending(true);
+            try {
+              await C.createComment(id, content);
+              s.reload();
+            } finally {
+              setSending(false);
+            }
           }}
         >
-          <Field name="content" label="댓글" maxLength={1000} />
+          <Field ref={input} id="post-comment" name="content" label="댓글" maxLength={1000} />
         </Form>
         <Result state={s}>
-          {(list) =>
+          {({ list }) =>
             list
               .filter((x) => x.parentId == null)
               .map((x) => (
-                <Comment key={x.id} x={x} post={id} after={s.reload} />
+                <Comment key={x.id} x={x} post={id} after={s.reload} setCounts={setCounts} sequence={sequence} />
               ))
           }
         </Result>
@@ -370,7 +430,7 @@ function Comments({ id }) {
     </Section>
   );
 }
-function Comment({ x, post, parent, after }) {
+function Comment({ x, post, parent, after, setCounts, sequence }) {
   const { user } = useApp(),
     change = useTask(),
     [expanded, setExpanded] = useState(null);
@@ -430,16 +490,39 @@ function Comment({ x, post, parent, after }) {
         )}
       </div>
       {/* Mount on first use, then keep the draft and any pending submission while collapsed. */}
-      {expanded !== null && <Replies id={post} parent={x.id} expanded={expanded} />}
+      {expanded !== null && (
+        <Replies id={post} parent={x.id} expanded={expanded} setCounts={setCounts} sequence={sequence} />
+      )}
     </div>
   );
 }
-function Replies({ id, parent, expanded }) {
+function setThreadCount(setCounts, key, n, order) {
+  setCounts(current => {
+    if (!current?.has(key) || current.get(key).order > order) return current;
+    return new Map(current).set(key, { n, order });
+  });
+}
+function Replies({ id, parent, expanded, setCounts, sequence }) {
+  const key = String(parent);
+  const started = useRef(0);
   const s = useData(
-    (signal) => C.listReplies(id, parent, undefined, signal),
+    (signal) => {
+      started.current = ++sequence.current;
+      return C.listReplies(id, parent, undefined, signal);
+    },
     [id, parent],
     { keepOnReload: true, enabled: expanded },
   );
+  useEffect(() => {
+    if (s.busy) return;
+    const n = s.refreshError ? null : s.data?.length ?? null;
+    setThreadCount(setCounts, key, n, started.current);
+  }, [s.busy, s.data, s.refreshError, key, setCounts]);
+  function reload() {
+    // A collapsed thread waits until the next expansion to read its replies.
+    setThreadCount(setCounts, key, null, ++sequence.current);
+    s.reload();
+  }
   return (
     <div className="inset" hidden={!expanded}>
       <Result state={s}>
@@ -450,7 +533,7 @@ function Replies({ id, parent, expanded }) {
               x={x}
               post={id}
               parent={parent}
-              after={s.reload}
+              after={reload}
             />
           ))
         }
@@ -460,7 +543,7 @@ function Replies({ id, parent, expanded }) {
         resetOnSuccess
         onSave={async (d) => {
           await C.createReply(id, parent, commentText(d.content));
-          s.reload();
+          reload();
         }}
       >
         <Field name="content" label="답글" maxLength={1000} />

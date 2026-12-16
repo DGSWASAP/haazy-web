@@ -1,0 +1,74 @@
+.chatbox .tools .chat-filter {
+  display: flex;
+  flex: 1 1 110px;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+.chatbox .chat-filter > .search {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+}
+.chat-matches {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.chat-matches button {
+  min-height: 36px;
+  width: 36px;
+  padding: 0;
+  border-radius: 50%;
+}
+.chat-matches button[aria-disabled="true"] {
+  opacity: .5;
+  cursor: default;
+}
+.chatbox .bubble[aria-current="true"] {
+  outline: 3px solid #1653ab;
+  outline-offset: 2px;
+}
+@media (max-width: 375px) {
+  /* Keep room for the query, the clear button and a three-digit result. */
+  .chatbox .chat-filter:has(.chat-matches) .search svg {
+    display: none;
+  }
+  .chat-matches {
+    gap: 2px;
+    font-size: 12px;
+  }
+  .chat-matches button {
+    width: 32px;
+  }
+}
+@media (max-width: 560px) {
+  .chatbox .tools:has(.chat-matches) {
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .chatbox .chat-filter:has(.chat-matches) > .search {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+  .chatbox .tools:has(.chat-matches) .statuspill {
+    font-size: 0;
+    gap: 0;
+    padding-inline: 0;
+  }
+  .chatbox .tools:has(.chat-matches) .latestmsg {
+    padding-inline: 10px;
+    font-size: 17px;
+  }
+  .chatbox .tools:has(.chat-matches) .latestmsg span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

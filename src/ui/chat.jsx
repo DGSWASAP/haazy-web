@@ -1,3 +1,4 @@
+import { ChatSearch } from "./chatSearch";
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import {
   MessageCircle,
@@ -991,8 +992,8 @@ function Room({ id }) {
       <>
         <div className="tools">
           <span className="statuspill" title={connection} data-live={connection === "실시간 연결"}>{connection}</span>
-          <SearchBox label="대화 내용 검색" value={q} onChange={search} />
-          {unseen && <button className="latestmsg" onClick={showLatest}>새 메시지 보기 ↓</button>}
+          <ChatSearch query={q} search={search} results={results} scroller={scroller} follow={follow} ready={canSend} />
+          {unseen && <button className="latestmsg" onClick={showLatest}><span>새 메시지 보기</span> ↓</button>}
         </div>
         {unavailable ? (
           <div className="chatnotice" role="alert">

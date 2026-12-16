@@ -90,7 +90,10 @@ export class ListCache {
       let oldest;
       const reuse = parameters => {
         const source = this.entries.get(listKey(entry.domain, parameters));
-        if (!source?.updated || source.controller || performance.now() - source.updated >= freshMs)
+        // A reader can extend its own settled prefix. Other queries must
+        // still wait for any refresh of their source to finish.
+        if (!source?.updated || (source !== entry && source.controller) ||
+            performance.now() - source.updated >= freshMs)
           return undefined;
         oldest = Math.min(oldest ?? source.updated, source.updated);
         return source.state.data;

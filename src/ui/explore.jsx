@@ -4,6 +4,7 @@ import { boardPageSize, exploreQuery } from "../services/boardLists";
 import { mergedBoardPage } from "../services/boardOrder";
 import { matchesBoardText, readErrandPrefix } from "../services/boardSearch";
 import { L } from "../data";
+import { useBoardItems } from "./useBoardItems";
 import {
   Link,
   Title,
@@ -58,9 +59,9 @@ export function Explore() {
       return readErrandPrefix(page, size, keyword, signal, previous);
     },
   );
-  const lost = useListData("lost", filter === "errands" ? ["explore-skipped"] : ["items"],
-    (s) => (filter === "errands" ? [] : L.listLostItems(undefined, s)),
-  );
+  // One extra row establishes whether the next page exists.
+  const required = keyword ? Infinity : (page + 1) * size + 1;
+  const lost = useBoardItems("lost", 0, "", filter === "errands" ? 0 : required);
   const found = (lost.data || []).filter((x) => matchesBoardText(x, q));
   const incomplete = errands.error || lost.error;
   const busy = errands.busy || lost.busy;

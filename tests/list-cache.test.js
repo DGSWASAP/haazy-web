@@ -239,3 +239,30 @@ test("a transferred read completed between screens is discarded if the destinati
   cancel();
   assert.deepEqual(store.snapshot("items"), { busy: true });
 });
+
+test("a list can extend its own fresh prefix without lending in-flight data or extending its age", async () => {
+  const store = new ListCache();
+  const query = ["items"];
+  const key = listKey("lost", query);
+  const result = deferred();
+  let prefix;
+  store.watch("lost", key, async (_, reuse) => {
+    prefix = reuse(query);
+    return prefix ? result.promise : ["first"];
+  }, () => {});
+  await turn();
+  assert.equal(prefix, undefined);
+  const age = store.entries.get(key).updated;
+  const next = store.retry(key);
+  assert.deepEqual(prefix, ["first"]);
+  store.watch("lost", "other", async (_, reuse) => reuse(query) ?? [], () => {});
+  await turn();
+  assert.deepEqual(store.snapshot("other"), { data: [] });
+  result.resolve(["first", "second"]);
+  await next;
+  assert.equal(store.entries.get(key).updated, age);
+  assert.deepEqual(store.snapshot(key), { data: ["first", "second"] });
+  store.entries.get(key).updated = performance.now() - 3001;
+  await store.retry(key);
+  assert.equal(prefix, undefined);
+});

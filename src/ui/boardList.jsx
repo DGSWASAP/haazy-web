@@ -1,9 +1,9 @@
 import React from "react";
 import { Pencil, HandHelping, MessagesSquare, ScanSearch } from "lucide-react";
-import { boardQuery, readBoardPage } from "../services/boardLists";
+import { useBoardItems } from "./useBoardItems";
 import { matchesBoardText } from "../services/boardSearch";
 import {
-  Link, Row, Empty, Title, SearchBox, Pager, Result, useListData, useBoardView, useBoardPaging,
+  Link, Row, Empty, Title, SearchBox, Pager, Result, useBoardView, useBoardPaging,
 } from "./common";
 import { ErrandCard, PostRow } from "./home";
 import { FoundCard } from "./explore";
@@ -31,9 +31,7 @@ export default function BoardList({ kind }) {
 function List({ kind }) {
   const [{page, q, type}, update] = useBoardView({page:0, q:"", type:""});
   const keyword = q.trim();
-  const state = useListData(kind, boardQuery(kind, page, keyword),
-    (signal) => readBoardPage(kind, page, keyword, signal),
-  );
+  const state = useBoardItems(kind, page, keyword);
   const [list, turn] = useBoardPaging(page, state.busy, update);
   return (
     <>

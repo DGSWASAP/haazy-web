@@ -60,7 +60,7 @@ Python Playwright와 Chromium이 있는 환경에서 아래 명령을 실행합�
 npm test
 npm run build:vercel
 python3 tests/password-reset.py
-for test in tests/*-state.py tests/board-entry.py tests/board-photos.py \
+for test in tests/*-state.py tests/board-entry.py tests/board-photos.py tests/lost-prefix.py \
   tests/list-entry.py tests/route-entry.py tests/reset-entry.py tests/chat-composer.py \
   tests/chat-history.py tests/chat-photos.py tests/chat-participants.py tests/room-refresh.py; do
   python3 "$test" || exit 1

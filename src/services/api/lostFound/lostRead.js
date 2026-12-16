@@ -56,19 +56,27 @@ export function normalizeItem(raw, expectedId) {
     photos: (raw.photos ?? []).map(photo => normalizePhoto(photo, id)),
   };
 }
-export async function listLostItems(token, signal) {
-  const items = new Map();
+
+export async function readLostPage(page, token, signal) {
   const size = 100;
+  if (signal?.aborted) throw new Error("분실물 목록 조회가 취소되었습니다.");
+  const batch = await request("/lost/items", token, { query: { page, size }, signal, json: integerJson });
+  if (!Array.isArray(batch)) throw new Error("분실물 목록 응답이 올바르지 않습니다.");
+  const items = new Map();
+  for (const raw of batch) {
+    const item = normalizeItem(raw);
+    items.set(item.id, item);
+  }
+  return { content: [...items.values()], more: batch.length >= size };
+}
+
+export async function listLostItems(token, signal, firstPage) {
+  const items = new Map();
   for (let page = 0; ; page += 1) {
-    if (signal?.aborted) throw new Error("분실물 목록 조회가 취소되었습니다.");
-    const batch = await request("/lost/items", token, { query: { page, size }, signal, json: integerJson });
-    if (!Array.isArray(batch)) throw new Error("분실물 목록 응답이 올바르지 않습니다.");
+    const batch = page === 0 && firstPage ? firstPage : await readLostPage(page, token, signal);
     const before = items.size;
-    for (const raw of batch) {
-      const item = normalizeItem(raw);
-      items.set(item.id, item);
-    }
-    if (batch.length < size) return [...items.values()];
+    for (const item of batch.content) items.set(item.id, item);
+    if (!batch.more) return [...items.values()];
     if (items.size === before)
       throw new Error("분실물 목록이 반복돼요. 잠시 후 다시 시도해주세요.");
   }

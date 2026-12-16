@@ -1,5 +1,5 @@
 import { listPosts } from "./api/community/communityApi";
-import { listLostItems } from "./api/lostFound/lostFoundApi";
+import { listLostItems, readLostPage } from "./api/lostFound/lostRead";
 import { readErrandPage, readErrandPrefix } from "./boardSearch";
 import { currentListCache, listKey } from "./listCache";
 
@@ -8,8 +8,13 @@ export const boardQuery = (kind, page, keyword) =>
   kind === "lost" ? ["items"] : ["board", page, boardPageSize, kind === "errands" ? keyword : ""];
 export const exploreQuery = (page, keyword) => ["explore", page, boardPageSize, keyword];
 
-export async function readBoardPage(kind, page, keyword, signal) {
-  if (kind === "lost") return listLostItems(undefined, signal);
+export async function readBoardPage(kind, page, keyword, signal, reuse, required = Infinity) {
+  if (kind === "lost") {
+    const first = reuse(boardQuery(kind));
+    if (!first?.more && required !== Infinity) return readLostPage(0, undefined, signal);
+    const content = await listLostItems(undefined, signal, first?.more ? first : undefined);
+    return { content, more: false };
+  }
   if (kind === "community") {
     const items = await listPosts(undefined, signal, { page, size: boardPageSize });
     return { items, more: items.length === boardPageSize };
@@ -20,15 +25,16 @@ export async function readBoardPage(kind, page, keyword, signal) {
 
 // Only a link that starts a new list visit uses these defaults. History
 // navigation restores its own query and subscribes through the screen itself.
-export function prepareBoardList(kind) {
+export function prepareBoardList(kind, required = Infinity) {
   const key = listKey(kind, boardQuery(kind, 0, ""));
-  return currentListCache().prepare(kind, key, (signal) => readBoardPage(kind, 0, "", signal));
+  return currentListCache().prepare(kind, key,
+    (signal, reuse) => readBoardPage(kind, 0, "", signal, reuse, required));
 }
 
 export function prepareExplore() {
   const errands = currentListCache().prepare("errands", listKey("errands", exploreQuery(0, "")),
     (signal) => readErrandPrefix(0, boardPageSize, "", signal));
-  const lost = prepareBoardList("lost");
+  const lost = prepareBoardList("lost", boardPageSize + 1);
   return () => {
     errands();
     lost();

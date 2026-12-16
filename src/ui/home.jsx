@@ -16,7 +16,8 @@ import {
   Pause,
   Play,
 } from "lucide-react";
-import { C, E, L, Me, Notices } from "../data";
+import { C, E, Me, Notices } from "../data";
+import { useBoardItems } from "./useBoardItems";
 import { requestPhoto } from "../services/api/photoResponse";
 import { getErrandStatusLabel } from "../constants/errands";
 import {
@@ -361,7 +362,7 @@ export function Home() {
   const notices = useListData("notices", ["home", 0, 2], (s) =>
     Notices.listNotices({ size: 2 }, undefined, s),
   );
-  const lost = useListData("lost", ["items"], (s) => L.listLostItems(undefined, s));
+  const lost = useBoardItems("lost", 0, "", search.trim() ? Infinity : 3);
   // The mobile sections stack. Wait for the preceding placeholders to settle
   // before testing where an image falls relative to the viewport.
   const communityPositionReady = !errands.busy && !lost.busy;

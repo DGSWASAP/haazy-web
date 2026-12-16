@@ -1,3 +1,33 @@
+const seoulFormat = (options) => new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", ...options });
+const shortDate = seoulFormat({ month: "short", day: "numeric" });
+const fullDate = seoulFormat({ dateStyle: "full" });
+const clock = seoulFormat({ hour: "2-digit", minute: "2-digit" });
+
+function chatTimestamp(value) {
+  if (!value) return null;
+  // Offset-free chat timestamps are Seoul wall time, even on a device abroad.
+  const local = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/i.test(value);
+  const millis = Date.parse(local ? value + "+09:00" : value);
+  return Number.isFinite(millis) ? millis : null;
+}
+
+export function roomDate(value) {
+  const stamp = chatTimestamp(value);
+  return stamp === null ? "" : shortDate.format(stamp);
+}
+
+export function datedMessages(messages) {
+  let previousDay = null;
+  return messages.map((message) => {
+    const stamp = chatTimestamp(message.createdAt);
+    if (stamp === null) return { message, divider: null, time: "" };
+    const day = fullDate.format(stamp);
+    const divider = day === previousDay ? null : day;
+    previousDay = day;
+    return { message, divider, time: clock.format(stamp) };
+  });
+}
+
 // Show a distinguishing number only when the visible names would otherwise match.
 // Old participant arrays may contain email addresses. Never render their values.
 export function memberLabel(member, peers) {

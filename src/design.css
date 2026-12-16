@@ -1414,6 +1414,23 @@ dl.admin-report-identities {
   container-type: size;
   background: #fafafb;
 }
+.chatdate {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-block: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+.chatdate::before,
+.chatdate::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
 .msgmeta a {
   /* Keep the sender and a short message in view when tabbing to Report. */
   scroll-margin-block: min(10em, 100cqh - 2em) 8px;

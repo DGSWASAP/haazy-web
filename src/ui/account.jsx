@@ -84,6 +84,14 @@ const menus = {
     ["/guides", "이용 안내", BookOpen],
   ],
 };
+function ProfileRefresh() {
+  const { profileRefresh: { busy, reload } } = useApp();
+  return (
+    <button type="button" aria-disabled={busy} aria-busy={busy} aria-label="내 정보 새로고침" onClick={reload}>
+      {busy ? "확인 중…" : "새로고침"}
+    </button>
+  );
+}
 function Menu({ items }) {
   return (
     <div className="menucards">
@@ -282,7 +290,7 @@ export function Account({ parts: [root, page, id] }) {
     if (!page)
       return (
         <>
-          <Title title="마이페이지" />
+          <Title title="마이페이지" action={<ProfileRefresh />} />
           <div className="profilelayout">
             <ProfileCard u={user} own />
             <Menu items={menus.me.filter(([k]) => k !== "/me/edit")} />

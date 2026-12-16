@@ -104,7 +104,7 @@ export function Link({ to, children, onNavigate, returnToList, ...other }) {
     </a>
   );
 }
-export function useData(load, deps = [], { keepOnReload = false, keepOnError = keepOnReload, enabled = true } = {}) {
+export function useData(load, deps = [], { keepOnReload = false, keepOnError = keepOnReload, enabled = true, trackRefresh = false } = {}) {
   const [attempt, retry] = useState(0),
     [state, set] = useState({ busy: true }),
     previous = useRef(null);
@@ -144,7 +144,10 @@ export function useData(load, deps = [], { keepOnReload = false, keepOnError = k
       c.abort();
     };
   }, [...deps, attempt, keepOnReload, keepOnError, enabled]);
-  const reload = () => retry((x) => x + 1);
+  const reload = () => {
+    if (trackRefresh) set((current) => ({ ...current, refreshing: true }));
+    retry((x) => x + 1);
+  };
   function refreshWith(data) {
     // A confirmed write is a newer snapshot than the last successful read.
     previous.current = { data, deps };

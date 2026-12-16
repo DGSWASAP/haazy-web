@@ -79,7 +79,7 @@ def list_focus(page, handlers):
         expect(row).to_be_focused()
         assert row.evaluate("""el => {
             const style = getComputedStyle(el);
-            const parent = el.parentElement;
+            const parent = el.closest(".roomlist") || el.parentElement;
             const box = el.getBoundingClientRect(), clip = parent.getBoundingClientRect();
             const outset = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
             return el.matches(':focus-visible') && parseFloat(style.outlineWidth) > 0 &&
@@ -100,7 +100,16 @@ def list_focus(page, handlers):
     room = page.locator(".roomrow").first
     expect(room).to_be_visible()
     page.get_by_label("검색", exact=True).focus()
+    toggle = button(page, "대화방 정보 버튼 표시")
+    tab_to(toggle)
+    expect(toggle).to_have_attribute("aria-pressed", "false")
     tab_to(room)
+    page.keyboard.press("Shift+Tab")
+    expect(toggle).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(toggle).to_have_attribute("aria-pressed", "true")
+    tab_to(room)
+    tab_to(page.locator('.roomline a[href$="/members"]').first)
 
 
 def home_controls(page, handlers):

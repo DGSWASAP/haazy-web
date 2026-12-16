@@ -16,6 +16,7 @@ import { datedMessages, memberLabel, messageSender, roomDate, roomInitial } from
 import { isTemporaryReadError } from "../services/listCache";
 import { readSharedPost } from "../routes/sharedPost";
 import { ROUTES } from "../routes/routes";
+import { CopyMessage } from "./copyMessage";
 import {
   useApp,
   Link,
@@ -904,6 +905,9 @@ function Room({ id }) {
                       >
                         신고
                       </Link>
+                    )}
+                    {m.kind !== "PHOTO" && m.text && (
+                      <CopyMessage key={m.text} text={m.text} id={m.id} />
                     )}
                     {own && m.photo && !m.photo.deletedAt && (
                       <Action

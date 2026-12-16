@@ -542,17 +542,21 @@ function Invite({ id, members, leaving, sending, setSending }) {
       </InviteFailures.Provider>
       {sent && <p role="status">{sent}</p>}
       <Result state={pending}>
-        {(list) =>
-          list === null ? (
-            <small>
-              이 서버에서는 전체 초대 대기 명단을 제공하지 않습니다.
-            </small>
-          ) : (
-            list.length > 0 && (
-              <p>초대 대기 · {list.map((m) => memberLabel(m, list)).join(", ")}</p>
-            )
-          )
-        }
+        {(list) => {
+          if (list === null) return <small>이 서버에서는 전체 초대 대기 명단을 제공하지 않습니다.</small>;
+          // The room and invitation list can be captured on either side of an acceptance.
+          const waiting = new Map(list.map((m) => [m.id, m]));
+          for (const member of members) waiting.delete(member.id);
+          const invitees = [...waiting.values()];
+          return invitees.map((m) => (
+            <Row
+              key={m.id}
+              to={"/members/" + m.id}
+              title={"초대 대기 · " + memberLabel(m, invitees)}
+              icon={Users}
+            />
+          ));
+        }}
       </Result>
     </Section>
   );

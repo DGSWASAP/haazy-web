@@ -1208,6 +1208,16 @@ html:has(.photo-viewer[open]) {
 .photocount {
   margin-left: 12px;
 }
+.clear-photos {
+  margin: 8px 0 0 12px;
+  font-size: 14px;
+}
+@media (max-width: 560px) {
+  .clear-photos {
+    display: flex;
+    margin-left: 0;
+  }
+}
 .editor .field input,
 .editor .field textarea,
 .editor select,

@@ -112,6 +112,37 @@ def expired_search(page, handlers):
     assert calls == [0, 0]
 
 
+def update_same_card(page, handlers):
+    page.clock.install()
+    original = {**row(1), "type": "LOST", "status": "SEARCHING"}
+    calls = lists(handlers, lambda p: [original])
+    login(page, "/lost")
+    card = page.locator('.boardtiles a[href="/lost/9999"]')
+    expect(card.locator("h3")).to_have_text("합성 물건 1")
+    field(page, "검색").fill("합성")
+    expect(card.locator("small")).to_have_text("찾는 중")
+    assert calls == [0]
+    if page.viewport_size["width"] < 700:
+        button(page, "메뉴 열기").click()
+    page.locator('.sidebar a[href="/community"]').first.click()
+    expect(page.locator(".communitylist .postrow").first).to_be_visible()
+    page.clock.fast_forward(3100)
+    pending = []
+    handlers["GET", LOST] = pending.append
+    with page.expect_request(BASE + LOST + "?page=0&size=100"):
+        page.go_back()
+    expect(card.locator("h3")).to_have_text("합성 물건 1")
+    card.focus()
+    pending[0].fulfill(json=[{
+        **original, "title": "합성 물건 수정", "location": "새 강당", "status": "COMPLETED",
+    }])
+    expect(card.locator("h3")).to_have_text("합성 물건 수정")
+    expect(card.locator(".offerloc")).to_have_text("새 강당")
+    expect(card.locator("small")).to_have_text("찾았어요")
+    expect(card).to_be_focused()
+    expect(field(page, "검색")).to_have_value("합성")
+
+
 def tail_retry(page, handlers):
     rows = [row(i) for i in range(100)]
     calls = lists(handlers, lambda p: 503 if p else rows)
@@ -158,4 +189,4 @@ def cancel_search_on_exit(page, handlers):
 
 
 run(home_and_search, exact_boundary, duplicate_and_search, expired_search, tail_retry,
-    tail_denied, cancel_search_on_exit)
+    update_same_card, tail_denied, cancel_search_on_exit)

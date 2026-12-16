@@ -19,7 +19,7 @@ import { getLostStatusLabel } from "../constants/lostFound";
 import { useImageVisibility } from "./useImageVisibility";
 import { ErrandCard, ItemPicture } from "./home";
 
-export function FoundCard({ item }) {
+export const FoundCard = React.memo(function FoundCard({ item }) {
   const photo = item.photos?.[0];
   const image = useImageVisibility(photo?.id);
   return (
@@ -45,7 +45,7 @@ export function FoundCard({ item }) {
       </div>
     </Link>
   );
-}
+});
 export function Explore() {
   const [{q, filter, page}, update] = useBoardView({q:"", filter:"all", page:0});
   const size = boardPageSize;

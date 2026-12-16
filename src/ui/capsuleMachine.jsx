@@ -5,9 +5,9 @@ import { animateDraw, positionCapsule, positionLever } from "./capsuleAnimation"
 function Capsule({ color, opening = false }) {
   return (
     <>
-      {opening && <rect x="-25" y="-3" width="50" height="5" rx="2.5" fill="#fff18b" opacity="0" />}
-      <path d="M-20 0a20 20 0 0 1 40 0Z" fill="#d9d9d9" fillOpacity={opening ? 0.52 : 0.2} />
-      <path d="M-20 0a20 20 0 0 0 40 0Z" fill={color} />
+      {opening && <rect x="-25" y="-3" width="50" height="5" rx="2.5" fill="#fff18b" fillOpacity=".88" stroke="none" opacity="0" />}
+      <path d="M-20 0a20 20 0 0 1 40 0Z" fill="#d9d9d9" fillOpacity={opening ? 0.52 : 0.2} strokeOpacity=".75" />
+      <path d="M-20 0a20 20 0 0 0 40 0Z" fill={color} strokeOpacity=".55" />
     </>
   );
 }
@@ -98,6 +98,8 @@ export function CapsuleMachine({ animation, checking, disabled, reducedMotion, d
             <g
               className="ejected-capsule"
               opacity="0"
+              stroke="#fff"
+              strokeWidth=".7"
               role={ejected ? "button" : undefined}
               tabIndex={ejected ? 0 : undefined}
               aria-label="캡슐 열기"

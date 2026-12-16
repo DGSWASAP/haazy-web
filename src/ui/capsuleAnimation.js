@@ -2,7 +2,16 @@ import { advanceCapsules, launchCapsules } from "./capsulePhysics.js";
 
 const progress = (ms, duration) => Math.max(0, Math.min(1, ms / duration));
 const ease = t => t < 0.5 ? 4 * t ** 3 : 1 - 4 * (1 - t) ** 3;
+const easeQuad = t => t < 0.5 ? 2 * t ** 2 : 1 - 2 * (1 - t) ** 2;
 const easeOut = t => 1 - (1 - t) ** 3;
+
+// Match the mobile keyframes, including spring overshoot past the last stop.
+function interpolate(t, stops, values) {
+  let i = 0;
+  while (i < stops.length - 2 && t > stops[i + 1]) i++;
+  const fraction = (t - stops[i]) / (stops[i + 1] - stops[i]);
+  return values[i] + fraction * (values[i + 1] - values[i]);
+}
 
 function spring(seconds, stiffness, damping, mass) {
   const decay = damping / (2 * mass);
@@ -14,7 +23,7 @@ function spring(seconds, stiffness, damping, mass) {
 function leverAngle(pull, elapsed) {
   const turn = Math.max(190, 520 * (1 - pull / 64));
   if (elapsed < turn) return pull + (52.35 - pull) * easeOut(elapsed / turn);
-  if (elapsed < turn + 130) return 52.35 + 5.65 * ease((elapsed - turn) / 130);
+  if (elapsed < turn + 130) return 52.35 + 5.65 * easeQuad((elapsed - turn) / 130);
   return 58 * spring((elapsed - turn - 130) / 1000, 105, 9, 0.8);
 }
 
@@ -40,37 +49,42 @@ function zoomCamera(camera, t) {
 
 function dropCapsule(node, ball, chute, elapsed) {
   const t = progress(elapsed, 920) ** 3;
-  const approach = Math.min(1, t / 0.45);
+  const approach = interpolate(Math.min(0.45, t), [0, 0.28, 0.45], [0, 0.55, 1]);
   transform(node, positionCapsule({
     x: ball.x + (153.5 - ball.x) * approach,
     y: ball.y + (330 - ball.y) * approach,
     angle: ball.angle + 180 * approach,
   }));
-  opacity(node, 1 - progress(t - 0.25, 0.21));
-  opacity(chute, progress(t, 0.32) * (1 - progress(t - 0.78, 0.22)));
-  const x = 153.5 + 5 * progress(t - 0.34, 0.66);
-  const y = 347 + 41 * (1 - (1 - t) ** 2);
-  transform(chute, "translate(" + x + " " + y + ") rotate(" + (156 * t - 20) + ") scale(" + (0.78 + t * 0.26) + ")");
+  opacity(node, Math.max(0, interpolate(t, [0, 0.25, 0.4, 0.46], [1, 1, 0.42, 0])));
+  opacity(chute, interpolate(t, [0, 0.16, 0.32, 0.78, 1], [0, 0.72, 1, 1, 0]));
+  // SVG transforms use the capsule center, 20 units from the top-left.
+  const x = 153.5 + interpolate(t, [0, 0.34, 0.7, 1], [0, 0, 3, 5]);
+  const y = 383 + interpolate(t, [0, 0.18, 0.42, 0.72, 1], [-36, -24, -8, 2, 5]);
+  const angle = interpolate(t, [0, 0.26, 0.58, 1], [-20, 8, 76, 136]);
+  const scale = interpolate(t, [0, 0.22, 0.52, 0.82, 1], [0.78, 0.82, 0.94, 1.02, 1.04]);
+  transform(chute, positionCapsule({ x, y, angle }) + " scale(" + scale + ")");
 }
 
 function bounceCapsule(node, elapsed) {
   const t = elapsed < 180 ? 0.34 * easeOut(elapsed / 180)
-    : elapsed < 360 ? 0.34 + 0.34 * ease((elapsed - 180) / 180)
+    : elapsed < 360 ? 0.34 + 0.34 * easeQuad((elapsed - 180) / 180)
     : 1 - 0.32 * spring((elapsed - 360) / 1000, 145, 12, 0.7);
-  const x = 153.5 + 54 * t;
-  const y = 404 - Math.sin(t * Math.PI * 1.5) * 5 * (1 - t);
-  const scale = 1 - 0.1 * (1 - t) + Math.sin(Math.PI * t) * 0.12;
+  const x = 153.5 + interpolate(t, [0, 0.2, 0.62, 1], [0, 9, 36, 54]);
+  const y = 404 + interpolate(t, [0, 0.24, 0.58, 0.8, 1], [0, -4, -2, 1, 0]);
+  const angle = interpolate(t, [0, 0.22, 0.62, 1], [0, 52, 132, 150]);
+  const scale = interpolate(t, [0, 0.2, 0.48, 1], [0.9, 1.08, 1.04, 1]);
   opacity(node, progress(t, 0.015));
-  transform(node, "translate(" + x + " " + y + ") rotate(" + Math.min(150, t * 218) + ") scale(" + scale + ")");
+  transform(node, positionCapsule({ x, y, angle }) + " scale(" + scale + ")");
 }
 
 function openCapsule(top, bottom, glow, elapsed) {
   const u = progress(elapsed - 110, 560) - 1;
-  const t = elapsed < 110 ? 0.12 * ease(elapsed / 110) : 1 + 0.88 * (2.35 * u ** 3 + 1.35 * u ** 2);
-  transform(top, "translate(0 " + (-24 * t) + ") rotate(" + (-22 * t) + ")");
-  transform(bottom, "translate(0 " + (13 * t) + ") rotate(" + (12 * t) + ")");
+  const t = elapsed < 110 ? 0.12 * easeQuad(elapsed / 110) : 1 + 0.88 * (2.35 * u ** 3 + 1.35 * u ** 2);
+  // Each half rotates about the center of its own 40×20 box.
+  transform(top, "translate(0 " + (-24 * t) + ") rotate(" + (-22 * t) + " 0 -10)");
+  transform(bottom, "translate(0 " + (13 * t) + ") rotate(" + (12 * t) + " 0 10)");
   transform(glow, "scale(" + (0.6 + t * 1.1) + ")");
-  opacity(glow, progress(t, 0.12) * (1 - 0.65 * progress(t - 0.48, 0.52)));
+  opacity(glow, interpolate(t, [0, 0.12, 0.48, 1], [0, 0.9, 1, 0.35]));
 }
 
 // Only animate the isolated SVG while a draw is active. No React render per

@@ -149,6 +149,18 @@ a.primary:hover {
 .topactions > .sampleflag {
   flex: none;
 }
+.topactions .version-update {
+  flex: none;
+  padding: 6px 9px;
+  border-color: transparent;
+  background: var(--mint);
+  color: var(--green);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.topactions .version-update:hover {
+  border-color: currentColor;
+}
 .workspace main {
   max-width: 1450px;
   padding: 29px clamp(22px, 3.4vw, 60px) 75px;

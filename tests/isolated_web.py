@@ -71,7 +71,7 @@ def run(*scenarios, admin=False):
                         return handler(route)
                     if req.resource_type == "document":
                         return route.fulfill(path=STATIC / "index.html", headers=HEADERS, content_type="text/html")
-                    if url.path.startswith(("/brand/", "/assets/")):
+                    if url.path == "/version.json" or url.path.startswith(("/brand/", "/assets/")):
                         asset = (STATIC / url.path.lstrip("/")).resolve()
                         assert STATIC in asset.parents
                         return route.fulfill(path=asset, content_type=mimetypes.guess_type(url.path)[0])

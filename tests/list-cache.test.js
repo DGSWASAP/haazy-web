@@ -135,6 +135,46 @@ test("many search terms cannot retain more than 32 inactive list results", async
   assert.deepEqual(store.snapshot("39"),{data:39});
 });
 
+test("manual refresh keeps the visible rows, drops older prefixes and combines repeated clicks", async () => {
+  const store = new ListCache();
+  const query = ["explore", 0, 12, ""];
+  const key = listKey("errands", query);
+  const detach = store.watch("errands", key, async () => ["old"], () => {});
+  store.watch("errands", "second", async () => ["visible"], () => {});
+  const leave = store.watch("lost", "other", async () => ["retained"], () => {});
+  await turn();
+  detach();
+  leave();
+  const next = deferred();
+  let attempts = 0;
+  function load(signal, reuse) {
+    attempts++;
+    assert.equal(reuse(query), undefined);
+    return next.promise;
+  }
+  const pending = store.refresh("second", load);
+  store.refresh("second", load);
+  assert.equal(attempts, 1);
+  assert.deepEqual(store.snapshot("second"), { data: ["visible"], refreshing: true });
+  assert.deepEqual(store.snapshot(key), { busy: true });
+  assert.deepEqual(store.snapshot("other"), { data: ["retained"] });
+  next.resolve(["new"]);
+  await pending;
+  assert.deepEqual(store.snapshot("second"), { data: ["new"] });
+});
+
+test("temporary failure after a manual refresh retains data but a denial removes it", async () => {
+  const store = new ListCache();
+  store.watch("community", "home", async () => [1], () => {});
+  await turn();
+  const fail = Object.assign(new Error("offline"), { status: 503 });
+  await store.refresh("home", async () => { throw fail; });
+  assert.deepEqual(store.snapshot("home"), { data: [1], refreshError: fail });
+  const denied = Object.assign(new Error("denied"), { status: 403 });
+  await store.refresh("home", async () => { throw denied; });
+  assert.deepEqual(store.snapshot("home"), { error: denied });
+});
+
 test("page reuse inherits the source age and respects query, domain and expiry", async () => {
   const store = new ListCache();
   const query = ["explore", 0, 12, "찾기"];

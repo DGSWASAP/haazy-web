@@ -651,6 +651,17 @@ fieldset {
 .field select {
   width: 100%;
 }
+.password-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.password-field button {
+  width: 4.4em;
+  padding-inline: 4px;
+  font-size: 13px;
+}
 .form .primary,
 .form .danger {
   justify-self: start;

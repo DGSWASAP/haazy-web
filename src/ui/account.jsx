@@ -1214,16 +1214,16 @@ function GoogleLink() {
     { announce } = useApp();
   return (
     <Simple title="Google 계정 연결" back="/settings">
-      <label className="field">
-        현재 비밀번호
-        <input
-          type="password"
-          autoComplete="current-password"
-          value={pwd}
-          readOnly={linking}
-          onChange={(e) => set(e.target.value)}
-        />
-      </label>
+      <Field
+        label="현재 비밀번호"
+        type="password"
+        autoComplete="current-password"
+        value={pwd}
+        controlled
+        optional
+        readOnly={linking}
+        onChange={(e) => set(e.target.value)}
+      />
       {pwd && (
         <Google
           onCredential={async (t, s) => {

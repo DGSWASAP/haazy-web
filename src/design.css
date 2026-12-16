@@ -1080,6 +1080,7 @@ a.primary:hover {
   min-height: 35px;
   box-shadow: var(--card-shadow);
 }
+.post-categories button { max-width: 100%; overflow-wrap: anywhere; }
 .seg button[aria-pressed="true"] {
   color: #fff;
   background: #3263c4;

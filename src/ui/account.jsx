@@ -468,20 +468,38 @@ function MyPosts() {
   return (
     <>
       <Title title="내 게시글" back="/me" />
-      <Result state={s}>
-        {(a) =>
-          a.length ? (
-            <div className="panel">
-              <h2 className="sr">작성한 게시글 {a.length}개</h2>
-              {a.map((x) => (
-                <PostRow key={x.id} p={x} />
-              ))}
-            </div>
-          ) : (
-            <Empty />
-          )
-        }
-      </Result>
+      <Result state={s}>{posts => <MyPostList posts={posts} />}</Result>
+    </>
+  );
+}
+function MyPostList({ posts }) {
+  const [{ category }, update] = useBoardView({ category: null });
+  const categories = [...new Set(posts.map((p) => p.category).filter(Boolean))];
+  const selected = categories.includes(category) ? category : null;
+  // Only a successful load can retire a category from this history entry.
+  useLayoutEffect(() => {
+    if (category && !selected) update({ category: null });
+  }, [category, selected, update]);
+  if (!posts.length) return <Empty />;
+  const visible = selected ? posts.filter((p) => p.category === selected) : posts;
+  return (
+    <>
+      {categories.length > 1 && (
+        <div className="seg post-categories" role="group" aria-label="내 게시글 카테고리">
+          <button aria-pressed={!selected} onClick={() => update({ category: null })}>전체</button>
+          {categories.map((name) => (
+            <button key={name} aria-pressed={name === selected} onClick={() => update({ category: name })}>
+              {name === "전체" ? "전체 (카테고리)" : name}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="panel">
+        <h2 className="sr" aria-live="polite" aria-atomic="true">작성한 게시글 {visible.length}개</h2>
+        {visible.map((x) => (
+          <PostRow key={x.id} p={x} />
+        ))}
+      </div>
     </>
   );
 }

@@ -1,4 +1,4 @@
-"""Measure built JS for real menu visits with local Vercel assets and fixture APIs."""
+"""Measure built JS and CSS for real menu visits with local Vercel assets and fixture APIs."""
 from gzip import compress
 from urllib.parse import urlsplit
 
@@ -7,26 +7,29 @@ from playwright.sync_api import expect
 from isolated_web import BASE, STATIC, button, login, run
 
 
-def watch_scripts(page):
-    scripts = []
+def watch_assets(page):
+    responses = []
 
     def record(response):
         path = urlsplit(response.url).path
-        if path.startswith("/assets/") and path.endswith(".js"):
-            scripts.append((path, response.status))
+        if path.startswith("/assets/") and path.endswith((".js", ".css")):
+            responses.append((path, response.status))
 
     page.on("response", record)
 
     def report(visit):
-        # These isolated responses use uncompressed files. Compress each script
+        # These isolated responses use uncompressed files. Compress each asset
         # separately for a comparable body size, including any repeated requests.
-        assert scripts
-        total = 0
-        for path, status in scripts:
+        scripts, styles = [], []
+        for path, status in responses:
             asset = (STATIC / path.lstrip("/")).resolve()
             assert STATIC in asset.parents and status == 200, (path, status)
-            total += len(compress(asset.read_bytes(), compresslevel=6, mtime=0))
-        print(f"JS {page.viewport_size['width']}px {visit} {len(scripts)}개 {total:,} B (gzip 6)", flush=True)
+            sizes = scripts if asset.suffix == ".js" else styles
+            sizes.append(len(compress(asset.read_bytes(), compresslevel=6, mtime=0)))
+        assert scripts and styles, (visit, responses)
+        width = page.viewport_size["width"]
+        for label, sizes in (("JS", scripts), ("CSS", styles), ("JS+CSS", scripts + styles)):
+            print(f"{label} {width}px {visit} {len(sizes)}개 {sum(sizes):,} B (gzip 6)", flush=True)
 
     return report
 
@@ -40,7 +43,7 @@ def open_menu(page, path):
 
 def menu_visit(path, selector):
     def visit(page, handlers):
-        report = watch_scripts(page)
+        report = watch_assets(page)
         login(page, "/login")
         expect(page.locator(".showcase .offer").first).to_be_visible()
         if path == "/community":
@@ -59,7 +62,7 @@ def menu_visit(path, selector):
 
 
 def direct_post(page, handlers):
-    report = watch_scripts(page)
+    report = watch_assets(page)
     login(page, "/community/6")
     expect(page.locator("article.article")).to_be_visible()
     report("커뮤니티 글 직접 진입")

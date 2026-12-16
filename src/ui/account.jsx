@@ -1304,7 +1304,7 @@ function InboxPage() {
       selection, runAction, refreshing: loading === "manual", refreshError: s.refreshError && !s.refreshing,
     }}>
       <Title title="알림함" action={
-        <div className="tools">
+        <div className="between">
           <button type="button" className="iconbtn inbox-refresh" title={label} aria-label={label}
             aria-disabled={busy} aria-busy={!!loading} onClick={refresh}>
             <RefreshCw size={18} aria-hidden="true" />

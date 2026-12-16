@@ -98,11 +98,7 @@ export function PasswordReset() {
         }
         validateNewPassword(data.get("newPassword"));
         if (data.get("newPassword") !== data.get("confirm")) throw Error("새 비밀번호가 서로 다릅니다.");
-      } else {
-        if (Date.now() < retryAt) return;
-        if (email) form.current.reset();
-        setProof(null);
-      }
+      } else if (Date.now() < retryAt) return;
 
       setPending(action);
       const controller = new AbortController();
@@ -132,6 +128,9 @@ export function PasswordReset() {
         } else {
           await Auth.sendPasswordReset(address, signal);
           if (signal.aborted) return;
+          // Only an accepted resend replaces the current verification step.
+          if (email) form.current.reset();
+          setProof(null);
           setResent(Boolean(email));
           setEmail(address);
           setDraftEmail("");

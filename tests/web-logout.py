@@ -89,8 +89,51 @@ def confirmation(page, pending, path, status):
             route.fulfill(status=status, json={"message": "합성 서버 응답 오류"})
 
 
+def history_restore(browser, action):
+    ctx, page, pending, calls = fixture(browser)
+    login(page, "a")
+    page.get_by_role("link", name="합성 a 마이페이지").click()
+    page.get_by_role("link", name="프로필 수정", exact=True).click()
+    nickname = page.get_by_label("닉네임", exact=True)
+    expect(nickname).to_have_value("합성 a")
+    nickname.fill("작성 중")
+    observe = "addEventListener('pageshow', event => { window.restoredFromCache = event.persisted; })"
+    page.evaluate(observe)
+    page.add_init_script(observe)
+    # A separate document in the same tab can change its login.
+    page.goto(BASE + "/settings", wait_until="networkidle")
+    expect(page.get_by_role("heading", name="설정", exact=True)).to_be_visible()
+    if action != "stay":
+        logout(page, CURRENT)
+        confirmation(page, pending, CURRENT, 204)
+        if action == "switch":
+            login(page, "b")
+    page.evaluate("history.back()")
+    page.wait_for_url(BASE + "/me/edit", wait_until="commit")
+    page.wait_for_function("window.restoredFromCache !== undefined")
+    cached = page.evaluate("window.restoredFromCache")
+    if action == "logout":
+        expect(page.get_by_label("학교 이메일")).to_be_visible()
+        expect(page.locator(".shell")).to_have_count(0)
+    elif action == "switch":
+        expect(page.get_by_role("link", name="합성 b 마이페이지")).to_be_visible()
+        expect(nickname).to_have_value("합성 b")
+        logout(page, CURRENT)
+        confirmation(page, pending, CURRENT, 204)
+        assert calls[-1] == (CURRENT, "Bearer synthetic-access-b", None)
+    else:
+        expect(nickname).to_have_value("작성 중" if cached else "합성 a")
+        logout(page, TOKEN_LOGOUT if cached else CURRENT)
+        confirmation(page, pending, TOKEN_LOGOUT if cached else CURRENT, 204)
+    ctx.close()
+    print(f"PASS browser history {action}, restored from cache: {cached}")
+
+
 with sync_playwright() as playwright:
-    browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN", "/usr/bin/chromium"))
+    browser = playwright.chromium.launch(
+        executable_path=os.getenv("CHROMIUM_BIN", "/usr/bin/chromium"),
+        ignore_default_args=["--disable-back-forward-cache"],
+    )
 
     ctx, page, pending, calls = fixture(browser)
     login(page, "a")
@@ -136,4 +179,6 @@ with sync_playwright() as playwright:
     ctx.close()
     print("PASS a late logout failure leaves the new account and its UI intact")
 
+    for action in ("stay", "logout", "switch"):
+        history_restore(browser, action)
     browser.close()

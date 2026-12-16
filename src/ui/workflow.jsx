@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useId, useLayoutEffect, useRef, useState } from "react";
 import { E } from "../data";
 import { getErrandStatusLabel } from "../constants/errands";
+import { isTemporaryReadError } from "../services/listCache";
 import {
   Section,
   Result,
@@ -12,6 +13,7 @@ import {
   Field,
   Action,
   Pager,
+  useBoardPaging,
   useRequestKey,
   useTask,
   Extras,
@@ -25,29 +27,51 @@ const changedWorkflow = new Set([
   "ERRAND_NO_MATCH_CANDIDATE",
 ]);
 
-export function Workflow({ item, after, updating, setUpdating }) {
+function RefreshPrompt({ after, children }) {
+  const message = useId();
+  const button = useRef(null);
+  useLayoutEffect(() => {
+    // Only restore focus lost when the submitted action became disabled.
+    if (document.activeElement === document.body) button.current?.focus();
+  }, []);
+  return (
+    <div role="alert" className="actions">
+      <span id={message}>{children}</span>
+      <button ref={button} aria-describedby={message} onClick={() => after(true)}>최신 상태 확인</button>
+    </div>
+  );
+}
+
+export function Workflow({ item, after, updating, setUpdating, headingRef }) {
   const [conflict, setConflict] = useState("");
   const { user } = useApp(),
-    owner = user.id === item.requesterId,
-    party = owner || user.id === item.performerId,
+    role = E.getErrandRole(item, user.id),
+    owner = role === "requested",
+    party = role !== null,
     id = item.id;
   if (item.status !== "MATCHING" && !party && user.grade !== "ADMIN") return null;
   // Completion, cancellation, selection and review all change the same errand.
-  async function update(request) {
+  async function update(request, selecting = false) {
     if (updating || conflict) return;
-    setUpdating(true);
+    setUpdating("pending");
     try {
       await request();
       after();
     } catch (error) {
-      if (!changedWorkflow.has(error.data?.code)) throw error;
-      setConflict(error.message || "심부름의 최신 상태를 확인해주세요.");
-    } finally {
-      setUpdating(false);
+      if (changedWorkflow.has(error.data?.code)) {
+        setConflict(error.message || "심부름의 최신 상태를 확인해주세요.");
+      } else if (selecting && (error.status == null || error.status < 400 || isTemporaryReadError(error))) {
+        setConflict("선정 결과를 확인하지 못했어요.");
+      } else {
+        setUpdating(null);
+        throw error;
+      }
+      setUpdating("stale");
     }
   }
   return (
-    <Section title="심부름 진행">
+    <Section title="심부름 진행" headingRef={headingRef}>
+      {conflict && <RefreshPrompt after={after}>{conflict}</RefreshPrompt>}
       <fieldset className="panel article" disabled={updating || !!conflict} aria-busy={updating}>
         {item.status === "MATCHING" &&
           (owner ? (
@@ -59,12 +83,6 @@ export function Workflow({ item, after, updating, setUpdating }) {
           <Actions id={id} party={party} update={update} />
         )}
       </fieldset>
-      {conflict && (
-        <div role="alert" className="actions">
-          {conflict}
-          <button onClick={after}>최신 상태 확인</button>
-        </div>
-      )}
     </Section>
   );
 }
@@ -99,7 +117,7 @@ function Apply({ id, update }) {
             onSave={(d) => update(() =>
               E.applyToErrand(id, {
                 message: d.message,
-                requestId: key(d.message),
+                requestId: key.get(d.message.trim()),
               }),
             )}
           >
@@ -122,30 +140,42 @@ function Applicants({ id, update, after }) {
       (sig) => E.listErrandApplications(id, { page, size: 20 }, undefined, sig),
       [page],
     );
+  const [list, turn] = useBoardPaging(page, s.data?.page !== page, ({ page }) => set(page));
   const select = (question, request) => {
     if (!window.confirm(question)) return;
-    selection.run(() => update(request));
+    selection.run(() => update(request, true));
   };
   return (
     <Result state={s}>
       {(r) => {
         const candidates = r.content.filter((x) => x.status === "APPLIED");
+        const names = candidates.map((a) => a.applicantNickname || a.nickname || "");
         return (
-          <>
-            <h3>신청자</h3>
+          <div ref={list}>
+            <h3 data-page-item tabIndex={-1}>신청자</h3>
+            {selection.error && <RefreshPrompt after={after}>선정 결과를 확인하지 못했어요.</RefreshPrompt>}
             <fieldset disabled={selection.busy || !!selection.error}>
-              {candidates.map((a) => (
-                <div key={a.id} className="row">
-                  <b>{a.applicantNickname || a.nickname || "신청자"}</b>
-                  <span>{a.message}</span>
-                  <button onClick={() => select("이 신청자를 수행자로 선정할까요?",
-                    () => E.selectErrandApplication(id, a.id))}>
-                    선정
-                  </button>
-                </div>
-              ))}
+              {candidates.map((a, index) => {
+                const name = names[index];
+                const label = !name || names.indexOf(name) !== names.lastIndexOf(name)
+                  ? `${name || "신청자"} · 신청 번호 ${a.id}`
+                  : name;
+                return (
+                  <div key={a.id} className="row applicant">
+                    <b id={"applicant-" + a.id}>{label}</b>
+                    {a.message && <span>{a.message}</span>}
+                    <button
+                      aria-describedby={"applicant-" + a.id}
+                      onClick={() => select("이 신청자를 수행자로 선정할까요?\n" + label,
+                        () => E.selectErrandApplication(id, a.id))}
+                    >
+                      선정
+                    </button>
+                  </div>
+                );
+              })}
               {!candidates.length && <Empty>이 페이지에 선정할 수 있는 신청자가 없어요.</Empty>}
-              <Pager page={page} set={set} more={page + 1 < r.totalPages} />
+              <Pager page={page} set={turn} more={page + 1 < r.totalPages} />
               {candidates.length > 0 && (
                 <button onClick={() => select("신청자 중 한 명을 무작위로 선정할까요?",
                   () => E.randomMatchErrand(id))}>
@@ -153,13 +183,7 @@ function Applicants({ id, update, after }) {
                 </button>
               )}
             </fieldset>
-            {selection.error && (
-              <div role="alert" className="actions">
-                선정 결과를 확인하지 못했어요.
-                <button onClick={after}>최신 상태 확인</button>
-              </div>
-            )}
-          </>
+          </div>
         );
       }}
     </Result>
@@ -201,7 +225,7 @@ function Actions({ id, party, update }) {
                 ask="완료를 요청할까요?"
                 fn={() => update(() =>
                   E.requestErrandCompletion(id, {
-                    requestId: key("complete"),
+                    requestId: key.get("complete"),
                   }),
                 )}
               >
@@ -215,7 +239,7 @@ function Actions({ id, party, update }) {
                   onSave={(d) => update(() =>
                     E.requestErrandCancellation(id, {
                       ...d,
-                      requestId: key(d.reason),
+                      requestId: key.get("cancel/" + d.reason.trim()),
                     }),
                   )}
                 >
@@ -288,19 +312,20 @@ export function Opinions({ id, action, parties, write, children }) {
       [page, id, action],
     ),
     key = useRequestKey();
+  const [list, turn] = useBoardPaging(page, s.data?.page !== page, ({ page }) => set(page));
   return (
     <>
       <Result state={s}>
         {(r) => (
-          <>
+          <div className="opinions" ref={list}>
             {!r.content.length && <Empty>등록된 의견이 없어요.</Empty>}
             {r.content.map((x) => (
-              <p key={x.id} className="prose">
+              <p key={x.id} className="prose" data-page-item tabIndex={-1}>
                 <strong>{opinionAuthor(x.authorId, parties)}</strong> · <span>{x.content}</span>
               </p>
             ))}
-            <Pager page={page} set={set} more={page + 1 < r.totalPages} />
-          </>
+            <Pager page={page} set={turn} more={page + 1 < r.totalPages} />
+          </div>
         )}
       </Result>
       {children && <fieldset disabled={!s.data}>{children}</fieldset>}
@@ -311,8 +336,9 @@ export function Opinions({ id, action, parties, write, children }) {
           onSave={async (d) => {
             await E.submitErrandActionOpinion(id, action, {
               ...d,
-              requestId: key(d.content),
+              requestId: key.get(d.content.trim()),
             });
+            key.confirm(d.content.trim());
             s.reload();
           }}
         >

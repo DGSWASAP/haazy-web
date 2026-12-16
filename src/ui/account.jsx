@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getErrandStatusLabel } from "../constants/errands";
 import {
   UserRound,
@@ -60,6 +60,7 @@ import {
   date,
 } from "./common";
 import { BASE_URL } from "../constants/api";
+import { memberLabel } from "../services/chatLabels";
 import { isTemporaryReadError } from "../services/listCache";
 import { Google } from "./auth";
 import { PostRow } from "./home";
@@ -100,8 +101,8 @@ function ProfileCard({ u, own = false }) {
         <div>
           <h2>{u.nickname}</h2>
           <small>{u.tier}</small>
-          {u.introduction && <p>{u.introduction}</p>}
         </div>
+        {u.introduction && <p>{u.introduction}</p>}
         {own && (
           <Link className="button" to="/me/edit">
             프로필 수정
@@ -144,6 +145,19 @@ export function PageList({ load, render, empty, extra, keepOnReload = false }) {
 function PageRows({ s, page, set, render, empty }) {
   const loading = (s.data?.page ?? s.data?.number) !== page;
   const [listRef, turn] = useBoardPaging(page, loading, ({ page }) => set(page));
+  const restore = useRef(null);
+  function reload({ focusRow } = {}) {
+    restore.current = focusRow;
+    s.reload();
+  }
+  useLayoutEffect(() => {
+    if (restore.current == null || s.busy) return;
+    const index = restore.current;
+    restore.current = null;
+    if (!listRef.current || document.activeElement !== document.body) return;
+    const rows = listRef.current.querySelectorAll(":scope > [data-page-item]");
+    rows[Math.min(index, rows.length - 1)]?.focus();
+  }, [s.busy, s.data, listRef]);
   // Resolving a case or unblocking a member can remove the last page.
   const lastPage = !loading && page > 0 && !s.data.content.length && page >= s.data.totalPages
     ? Math.max(0, s.data.totalPages - 1)
@@ -160,7 +174,7 @@ function PageRows({ s, page, set, render, empty }) {
           {r.content.length ? (
             r.content.map((x) => (
               <React.Fragment key={x.source ? x.source + "/" + x.id : x.id ?? x.actionId ?? x.userId}>
-                {render(x, s.reload)}
+                {render(x, reload, r.content)}
               </React.Fragment>
             ))
           ) : (
@@ -184,9 +198,40 @@ function Simple({ title, back, children }) {
     </>
   );
 }
+// A lost response can mean the write succeeded. Include those fields on the
+// next explicit save, even if the user has changed them back to the old values.
+function useSaveChanges(values, save) {
+  const uncertain = useRef(new Set());
+  return async (fields) => {
+    const changes = Object.fromEntries(
+      Object.entries(fields).filter(([key, value]) =>
+        uncertain.current.has(key) || value !== (values[key] ?? "")),
+    );
+    if (!Object.keys(changes).length) return false;
+    try {
+      await save(changes);
+      uncertain.current.clear();
+      return true;
+    } catch (error) {
+      if (isTemporaryReadError(error) || error.code === "UNCONFIRMED_PATCH")
+        for (const key of Object.keys(changes)) uncertain.current.add(key);
+      throw error;
+    }
+  };
+}
+function ProfileField({ name, ...props }) {
+  const { user } = useApp();
+  const [edit, setEdit] = useState(null);
+  const saved = user[name] ?? "";
+  return (
+    <Field {...props} name={name} controlled value={edit ?? saved}
+      onChange={(e) => setEdit(e.target.value === saved ? null : e.target.value)} />
+  );
+}
 export function Account({ parts: [root, page, id] }) {
-  const { user, refreshUser } = useApp();
-  const profileSave = useRequestScope();
+  const { user, saveProfile } = useApp();
+  const saveChanges = useSaveChanges(user, saveProfile);
+  const navigate = usePageNavigation();
   if (root === "members") return <PublicProfile id={page} />;
   if (root === "inbox") return <InboxPage />;
   if (root === "notices") return <NoticePage id={page} op={id} />;
@@ -249,23 +294,19 @@ export function Account({ parts: [root, page, id] }) {
         <Simple title="프로필 수정" back="/me">
           <Form
             onSave={async (d) => {
-              const signal = profileSave.start();
-              await Me.updateProfile(d);
-              if (!signal.aborted) go("/me");
-              refreshUser();
+              await saveChanges(d);
+              navigate("/me");
             }}
           >
-            <Field name="name" label="이름" value={user.name} maxLength={30} />
-            <Field
+            <ProfileField name="name" label="이름" maxLength={30} />
+            <ProfileField
               name="nickname"
               label="닉네임"
-              value={user.nickname}
               maxLength={30}
             />
-            <Field
+            <ProfileField
               name="avatarId"
               label="프로필 아이콘"
-              value={user.avatarId}
               options={[
                 ["default", "기본"],
                 ["star", "별"],
@@ -273,12 +314,11 @@ export function Account({ parts: [root, page, id] }) {
                 ["clover", "클로버"],
               ]}
             />
-            <Field
+            <ProfileField
               name="introduction"
               type="textarea"
               label="자기소개"
               optional
-              value={user.introduction}
               maxLength={500}
             />
           </Form>
@@ -294,19 +334,27 @@ export function Account({ parts: [root, page, id] }) {
           <Title title="차단 관리" back="/me" />
           <PageList
             load={Safety.listBlockedUsers}
-            render={(x, reload) => (
-              <Row pageItem title={x.nickname}>
-                <Action
-                  ask="차단을 해제할까요?"
-                  fn={async () => {
-                    await Safety.unblockUser(x.userId);
-                    reload();
-                  }}
-                >
-                  차단 해제
-                </Action>
-              </Row>
-            )}
+            render={(x, reload, rows) => {
+              const name = x.nickname.trim();
+              const duplicate = rows.some((other) => other !== x && other.nickname.trim() === name);
+              const label = !name ? `회원 번호 ${x.userId}` : duplicate ? `${name} · 회원 번호 ${x.userId}` : name;
+              return (
+                <div className="row candidate" data-page-item tabIndex={-1}>
+                  <strong id={"blocked-" + x.userId}>{label}</strong>
+                  <Action
+                    revealError
+                    aria-describedby={"blocked-" + x.userId}
+                    ask={`${label} 님의 차단을 해제할까요?`}
+                    fn={async () => {
+                      await Safety.unblockUser(x.userId);
+                      reload({ focusRow: rows.indexOf(x) });
+                    }}
+                  >
+                    차단 해제
+                  </Action>
+                </div>
+              );
+            }}
           />
         </>
       );
@@ -330,7 +378,7 @@ function PublicProfile({ id }) {
   const [list, turn] = useBoardPaging(page, s.data?.recruitingErrands.page !== page, update);
   return (
     <>
-      <Title title="회원 프로필" />
+      <Title title="회원 프로필" back={history.state?.fromDetail} />
       <Result state={s}>
         {(u) => (
           <>
@@ -430,27 +478,42 @@ function MyErrands() {
 }
 function PointPreview({ user }) {
   const key = "haazy.point-preview." + BASE_URL + "." + user.id;
-  const stored = useData(() => {
+  const writes = useRequestScope();
+  function read() {
     try {
       return Number(localStorage.getItem(key)) || 0;
     } catch {
       throw Error("이 브라우저에서 체험 포인트를 불러올 수 없어요.");
     }
-  }, [key], { keepOnReload: true });
+  }
+  const stored = useData(read, [key], { keepOnReload: true });
+  useEffect(() => {
+    const changed = (event) => {
+      if (event.key === key || event.key === null) stored.reload();
+    };
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
+  }, [key, stored.reload]);
+  function add({ amount }) {
+    const n = Number(amount);
+    function commit() {
+      // Another tab may have changed the total since this form was rendered.
+      const next = read() + n;
+      if (n <= 0 || !Number.isSafeInteger(next)) throw Error("금액을 확인해주세요.");
+      try {
+        localStorage.setItem(key, String(next));
+      } catch {
+        throw Error("체험 포인트를 저장하지 못했어요. 브라우저 저장 공간을 확인해주세요.");
+      }
+      stored.reload();
+    }
+    return navigator.locks ? navigator.locks.request(key, { signal: writes.start() }, commit) : commit();
+  }
   return (
     <Extras title="포인트 충전 체험">
       <Result state={stored}>{amount => <>
         <p>체험 포인트 {fmt(amount)} P · 실제 사용 가능한 잔액과 별도로 보관합니다.</p>
-        <Form label="체험 포인트 추가" onSave={(d) => {
-          const n = Number(d.amount), next = n + amount;
-          if (n <= 0 || !Number.isSafeInteger(next)) throw Error("금액을 확인해주세요.");
-          try {
-            localStorage.setItem(key, String(next));
-          } catch {
-            throw Error("체험 포인트를 저장하지 못했어요. 브라우저 저장 공간을 확인해주세요.");
-          }
-          stored.reload();
-        }}>
+        <Form label="체험 포인트 추가" onSave={add}>
           <Field name="amount" type="number" min="1" label="체험 포인트" />
         </Form>
       </>}</Result>
@@ -508,13 +571,13 @@ function ReportForm() {
   const q = new URLSearchParams(location.search),
     key = useRequestKey();
   return (
-    <Simple title="신고하기" back="/me/reports">
+    <Simple title="신고하기" back={history.state?.fromDetail || "/me/reports"}>
       <Form
         label="신고 접수"
         onSave={async (d) => {
           await Safety.createReport({
             ...d,
-            requestId: key(JSON.stringify(d)),
+            requestId: key.get(JSON.stringify([d.targetType, d.targetId, d.reason.trim()])),
           });
           navigate("/me/reports");
         }}
@@ -588,7 +651,7 @@ function Tickets({ kind, id, admin = false }) {
           onSave={async (d) => {
             await Member.createInquiry({
               ...d,
-              requestId: key(JSON.stringify(d)),
+              requestId: key.get(JSON.stringify([d.title.trim(), d.content.trim()])),
             });
             navigate(base);
           }}
@@ -605,6 +668,17 @@ function Tickets({ kind, id, admin = false }) {
     );
   if (id) return <TicketDetail {...{ report, admin, id, base }} />;
   return <TicketList {...{ report, admin, title, base }} />;
+}
+function TicketReceipt({ item, report }) {
+  const time = Date.parse(item.createdAt);
+  return (
+    <>
+      {report ? "신고" : "문의"} #{item.id}
+      {Number.isFinite(time) && (
+        <> · <time dateTime={item.createdAt}>{activityTime.format(time)}</time></>
+      )}
+    </>
+  );
 }
 function TicketList({ report, admin, title, base }) {
   const [{ page, filter }, update] = useBoardView({ page: 0, filter: "" });
@@ -658,7 +732,12 @@ function TicketList({ report, admin, title, base }) {
             to={base + "/" + x.id}
             title={x.title || x.reason}
             meta={
-              report && admin ? (
+              !admin ? (
+                <>
+                  {report && Safety.REPORT_TARGETS[x.targetType] + " "}
+                  <TicketReceipt item={x} report={report} />
+                </>
+              ) : report ? (
                 <span className="admin-report-identities">
                   <span>신고자: {reportPartyLabel(x.reporterId, x.reporterNickname)}</span>
                   <span>신고 대상: {reportPartyLabel(x.targetAuthorId, x.targetAuthorNickname)}</span>
@@ -692,7 +771,7 @@ function TicketDetail({ id, report, admin, base }) {
       : report
         ? Safety.getMyReport
         : Member.getMyInquiry)(
-      admin || !report ? Number(id) : id,
+      id,
       undefined,
       sig,
     ),
@@ -712,6 +791,7 @@ function TicketDetail({ id, report, admin, base }) {
                 ]
               }
             </span>
+            {!admin && <small> <TicketReceipt item={x} report={report} /></small>}
             <h2>{x.title || Safety.REPORT_TARGETS[x.targetType]}</h2>
             {admin && report && <AdminReportParties key={x.id} item={x} />}
             <p className="prose">{x.content || x.reason}</p>
@@ -738,12 +818,16 @@ function TicketDetail({ id, report, admin, base }) {
                 onSave={async (d) => {
                   clearReceipt();
                   try {
-                    const updated = await (report ? Support.processReport : Support.processInquiry)(Number(id), d);
+                    const updated = await (report ? Support.processReport : Support.processInquiry)(id, d);
+                    const field = report ? "resolutionNote" : "answer";
+                    const stored = (updated[field] ?? "").trim().replace(/\r\n/g, "\n");
+                    const matches = stored === d[field].trim().replace(/\r\n/g, "\n");
                     // The PATCH returns the saved record. Only the target preview is GET-only.
                     setSaved({
                       data: report ? { ...updated, target: x.target } : updated,
                       revision: (saved?.revision ?? 0) + 1,
-                      showReceipt: true,
+                      showReceipt: matches,
+                      unconfirmed: matches ? null : d[field],
                     });
                     setSelectedStatus(null);
                   } catch (error) {
@@ -779,12 +863,19 @@ function TicketDetail({ id, report, admin, base }) {
                   maxLength={report ? 1000 : 5000}
                   optional={report || (selectedStatus ?? x.status) !== "ANSWERED"}
                   onChange={clearReceipt}
-                  value={report ? x.resolutionNote : x.answer}
+                  value={report ? x.resolutionNote : saved?.unconfirmed ?? x.answer}
                 />
                 <small>
                   {report ? "처리 메모는 선택 사항이에요." : "답변 완료로 처리할 때만 답변이 필요해요."}
                 </small>
               </Form>
+            )}
+            {saved?.unconfirmed != null && (
+              <p role="alert" className="error prose">
+                {report
+                  ? "처리 상태는 반영됐지만 저장된 메모가 입력과 달라요. 입력한 메모 · " + (saved.unconfirmed.trim() || "없음")
+                  : "저장된 답변이 입력과 달라요. 작성한 답변을 입력란에 남겨 두었어요."}
+              </p>
             )}
             {admin && <div role="status">{saved?.showReceipt && "처리 결과를 저장했어요."}</div>}
           </>
@@ -803,22 +894,19 @@ const notificationLabels = {
 function NotificationSwitches({ values, names, label, save }) {
   const [edits, edit] = useState({});
   const [result, setResult] = useState("");
+  const saveChanges = useSaveChanges(values, save);
   function change(name, checked) {
     setResult("");
-    const next = { ...edits };
-    if (checked === values[name]) delete next[name];
-    else next[name] = checked;
-    edit(next);
+    edit({ ...edits, [name]: checked });
   }
   return (
     <Form
       label={label}
       onSave={async () => {
-        if (!Object.keys(edits).length) {
+        if (!(await saveChanges(edits))) {
           setResult("변경된 설정이 없어요.");
           return;
         }
-        await save(edits);
         edit({});
         setResult("알림 설정을 저장했어요.");
       }}
@@ -884,6 +972,7 @@ function NotificationDevice({ device, label, onUpdate, onRemove }) {
       />
       <Action
         aria-describedby={heading}
+        revealError
         ask={`${label} 기기 등록을 해제할까요?`}
         fn={() => changeDevice(async () => {
           await Settings.deletePushDevice(device.installationId);
@@ -905,30 +994,41 @@ function deviceLabel(device, index, items) {
 
 function NotificationDevices({ initial }) {
   const [items, setItems] = useState(initial);
-  const [removed, setRemoved] = useState("");
+  const [removed, setRemoved] = useState(null);
+  const notice = useRef(null);
+  useEffect(() => {
+    if (!removed || document.activeElement !== document.body) return;
+    notice.current.focus({ preventScroll: true });
+    notice.current.scrollIntoView({ block: "nearest" });
+  }, [removed]);
+  const rows = items.map((device, index) => {
+    const id = device.installationId;
+    return (
+      <NotificationDevice
+        key={id}
+        device={device}
+        label={deviceLabel(device, index, items)}
+        onUpdate={(next) => setItems((list) => list.map((x) => x.installationId === id ? next : x))}
+        onRemove={(message) => {
+          setItems((list) => list.filter((x) => x.installationId !== id));
+          setRemoved({ index, message });
+        }}
+      />
+    );
+  });
+  // Keep the status at the removed device's position, before the next device's controls.
+  rows.splice(removed?.index ?? 0, 0,
+    <div key="removed" role="status" tabIndex={-1} ref={notice} className={removed ? "inset" : undefined}>
+      {removed?.message}
+    </div>,
+  );
   return (
     <>
-      <div role="status">{removed}</div>
-      {!items.length && <Empty>등록된 모바일 기기가 없어요.</Empty>}
       {items.some((x) => !x.dispatchEnabled) && (
         <p>서버의 푸시 발송이 꺼져 있어 지금은 기기 알림을 받을 수 없어요.</p>
       )}
-      {items.map((device, index) => {
-        const id = device.installationId;
-        const label = deviceLabel(device, index, items);
-        return (
-          <NotificationDevice
-            key={id}
-            device={device}
-            label={label}
-            onUpdate={(next) => setItems((list) => list.map((x) => x.installationId === id ? next : x))}
-            onRemove={(message) => {
-              setItems((list) => list.filter((x) => x.installationId !== id));
-              setRemoved(message);
-            }}
-          />
-        );
-      })}
+      {rows}
+      {!items.length && <Empty>등록된 모바일 기기가 없어요.</Empty>}
     </>
   );
 }
@@ -955,6 +1055,7 @@ function Preferences() {
 }
 function GoogleLink() {
   const [pwd, set] = useState(""),
+    [linking, setLinking] = useState(false),
     { announce } = useApp();
   return (
     <Simple title="Google 계정 연결" back="/settings">
@@ -964,17 +1065,23 @@ function GoogleLink() {
           type="password"
           autoComplete="current-password"
           value={pwd}
+          readOnly={linking}
           onChange={(e) => set(e.target.value)}
         />
       </label>
       {pwd && (
         <Google
           onCredential={async (t, s) => {
-            await Auth.linkGoogleAccount(
-              { currentPassword: pwd, googleIdToken: t },
-              undefined,
-              s,
-            );
+            setLinking(true);
+            try {
+              await Auth.linkGoogleAccount(
+                { currentPassword: pwd, googleIdToken: t },
+                undefined,
+                s,
+              );
+            } finally {
+              setLinking(false);
+            }
             if (s.aborted) return;
             set("");
             announce("Google 계정을 연결했어요.");
@@ -1029,7 +1136,7 @@ export function GuidesPage({ member = false }) {
     document.querySelector(".publicpage")?.focus({ preventScroll: true });
   }, [member]);
   return (
-    <Simple title="이용 안내" back={member ? "/me" : "/login"}>
+    <Simple title="이용 안내" back={member ? (history.state?.fromSettings ? "/settings" : "/me") : undefined}>
       <GuideRows />
       {member && <GuideRows member />}
     </Simple>
@@ -1156,8 +1263,10 @@ function NoticeDetail({ id, edit, admin }) {
     </Simple>
   );
 }
+const InboxSelection = React.createContext(null);
 function InboxPage() {
   const { setInboxUntil } = useApp();
+  const selection = useRef(null);
   const [{ page }, update] = useBoardView({ page: 0 });
   const s = useData(
     (signal) => Inbox.listNotifications({ page, size: 20 }, undefined, signal),
@@ -1170,7 +1279,7 @@ function InboxPage() {
     return () => setInboxUntil(null);
   }, [s.data?.newUntil, setInboxUntil]);
   return (
-    <>
+    <InboxSelection.Provider value={{ selection, refreshError: s.refreshError && !s.refreshing }}>
       <Title title="알림함" />
       <PageRows
         s={s}
@@ -1178,10 +1287,15 @@ function InboxPage() {
         set={(page) => update({ page })}
         render={(x, reload) => <InboxRow x={x} reload={reload} />}
       />
-    </>
+    </InboxSelection.Provider>
   );
 }
+const activityTime = new Intl.DateTimeFormat("ko-KR", {
+  month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
 function InboxRow({ x, reload }) {
+  const { selection, refreshError } = React.useContext(InboxSelection);
   const { announce } = useApp();
   const navigate = usePageNavigation();
   const [show, set] = useState(false),
@@ -1192,6 +1306,8 @@ function InboxRow({ x, reload }) {
   const task = useTask();
   const decision = useTask();
   const open = useRef(false);
+  const latest = useRef(x);
+  latest.current = x;
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const invite = x.type === "CHAT_INVITATION";
@@ -1201,17 +1317,32 @@ function InboxRow({ x, reload }) {
     open.current = false;
     set(false);
   }
+  // Marking the invitation read refreshes the inbox. The new list can
+  // already include a decision made on another device.
+  useEffect(() => {
+    if (!invite || decision.busy) return;
+    if (status !== "PENDING") {
+      decision.setError("");
+      if (show) close();
+    } else if (show && stale === x && refreshError) {
+      // The retry action for a failed inbox refresh is outside the dialog.
+      close();
+    }
+  }, [invite, show, status, decision.busy, stale, x, refreshError]);
   function decide(choice) {
+    if (status !== "PENDING" || stale === x) return;
     decision.run(async () => {
       let result;
       try {
         result = await Chat.decideChatInvitation(x.id, choice);
       } catch (error) {
         if (!live.current) return;
-        if (error.status === 409 || error.data?.code === "CHAT_INVITATION_NOT_FOUND") {
-          // A different device may already have decided. Wait for a fresh list entry.
-          setStale(x);
-          close();
+        const conflict = error.status === 409 || error.data?.code === "CHAT_INVITATION_NOT_FOUND";
+        if (conflict || isTemporaryReadError(error)) {
+          // A receipt refresh may have replaced the row since the click.
+          // Only a new inbox response can confirm the outcome of the decision.
+          setStale(latest.current);
+          if (conflict) close();
           reload();
         }
         throw error;
@@ -1223,43 +1354,54 @@ function InboxRow({ x, reload }) {
       else { close(); reload(); }
     });
   }
-  return (
-    <div className="inboxrow">
-      <span className="action"><button type="button" data-page-item aria-busy={task.busy || decision.busy}
-        aria-disabled={disabled} onClick={() => !disabled && task.run(async () => {
-          if (invite && status === "PENDING") {
-            open.current = true;
-            set(true);
-            if (!read) {
-              await Inbox.markNotificationRead(x);
-              if (!live.current) return;
-              setMarked(true);
-              reload();
-            }
-            return;
-          }
-          const url =
-            x.type === "NOTICE"
-              ? "/notices/"
-              : x.type === "CHAT_MESSAGE" ||
-                  (invite && status === "ACCEPTED")
-                ? "/chats/"
-                : x.type.startsWith("ERRAND_")
-                  ? "/errands/"
-                  : null;
-          if (!read) {
-            try {
-              await Inbox.markNotificationRead(x);
-            } catch (error) {
-              if (!url || !isTemporaryReadError(error)) throw error;
-              if (!live.current) return;
-              announce("알림 읽음 표시를 저장하지 못했어요.", url + x.targetId);
-            }
-          }
+  function select() {
+    if (disabled) return;
+    // Reselecting a pending row changes the destination without sending another receipt.
+    const key = x.source + "/" + x.id;
+    selection.current = key;
+    const isSelected = () => live.current && selection.current === key;
+    if (invite && status === "PENDING") {
+      open.current = true;
+      set(true);
+      if (!read) {
+        task.run(async () => {
+          await Inbox.markNotificationRead(x);
           if (!live.current) return;
-          if (url) navigate(url + x.targetId);
-          else reload();
-        })}>
+          setMarked(true);
+          reload();
+        });
+      }
+      return;
+    }
+    task.run(async () => {
+      const url =
+        x.type === "NOTICE"
+          ? "/notices/"
+          : x.type === "CHAT_MESSAGE" ||
+              (invite && status === "ACCEPTED")
+            ? "/chats/"
+            : x.type.startsWith("ERRAND_")
+              ? "/errands/"
+              : null;
+      if (!read) {
+        try {
+          await Inbox.markNotificationRead(x);
+          if (live.current) setMarked(true);
+        } catch (error) {
+          if (!isSelected()) return;
+          if (!url || !isTemporaryReadError(error)) throw error;
+          announce("알림 읽음 표시를 저장하지 못했어요.", url + x.targetId);
+        }
+      }
+      if (!isSelected()) return;
+      if (url) navigate(url + x.targetId);
+      else reload();
+    });
+  }
+  return (
+    <div className="inboxrow" data-unread={!read}>
+      <span className="action"><button type="button" data-page-item aria-busy={task.busy || decision.busy}
+        aria-disabled={disabled} onClick={select}>
         <Bell size={18} />
         <span>
           <b>
@@ -1267,19 +1409,24 @@ function InboxRow({ x, reload }) {
               {
                 CHAT_INVITATION: "채팅방 초대",
                 CHAT_MESSAGE: "새 메시지",
+                ERRAND_APPLICATION: "심부름 신청",
                 NOTICE: "공지사항",
               }[x.type] ||
               "심부름 알림"}
           </b>
-          <small>
-            {invite && <>채팅 초대 · {decision.busy ? "처리 중" : stale === x ? "상태 확인 필요" : {
+          {invite && (
+            <small>채팅 초대 · {decision.busy ? "처리 중" : stale === x ? "상태 확인 필요" : {
               PENDING: "응답 대기", ACCEPTED: "수락함", DECLINED: "거절함",
-            }[status]} · </>}
-            {date(x.createdAt)} · {read ? "읽음" : "읽지 않음"}
+            }[status]}</small>
+          )}
+          <small>
+            <time dateTime={x.createdAt}>{activityTime.format(new Date(x.createdAt))}</time>
+            {" · "}{read ? "읽음" : "읽지 않음"}
           </small>
         </span>
       </button>{!show && <><Feedback task={task} /><Feedback task={decision} /></>}</span>
-      {show && <Invitation item={x} readError={task.error} decision={decision} decide={decide} close={close} />}
+      {show && <Invitation item={x} readError={task.error}
+        decision={stale === x ? { ...decision, busy: true } : decision} decide={decide} close={close} />}
     </div>
   );
 }
@@ -1301,12 +1448,20 @@ function Invitation({ item: x, readError, decision, decide, close }) {
       {readError && <p role="alert">읽음 표시를 저장하지 못했어요.</p>}
       <Result state={s}>{(v) => <div>
         <strong>{v.roomName}</strong>
-        <p>{v.members.map((m) => m.nickname).join(", ")}</p>
-        <div className="actions">
-          <button disabled={decision.busy} className="primary" onClick={() => decide("ACCEPTED")}>초대 수락</button>
-          <button disabled={decision.busy} onClick={() => decide("DECLINED")}>초대 거절</button>
+        {v.members.length > 0 && (
+          <ul className="invite-members" aria-label="채팅방 참여자">
+            {v.members.map((m) => <li key={m.id}>{memberLabel(m, v.members)}</li>)}
+          </ul>
+        )}
+        <div className="actions" aria-busy={decision.busy}>
+          <button aria-disabled={decision.busy} className="primary" onClick={() => !decision.busy && decide("ACCEPTED")}>
+            초대 수락
+          </button>
+          <button aria-disabled={decision.busy} onClick={() => !decision.busy && decide("DECLINED")}>
+            초대 거절
+          </button>
         </div>
-        <Feedback task={decision} />
+        <Feedback task={decision} reveal />
       </div>}</Result>
     </dialog>
   );

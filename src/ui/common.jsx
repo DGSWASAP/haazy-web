@@ -46,6 +46,14 @@ export function go(path, replace = false, fromLink = false) {
     detailList === location.pathname
   );
   const origin = fromInbox ? { fromInbox: true } : fromList ? { fromList: true } : {};
+  if (fromLink && !replace && path === "/guides" && location.pathname === "/settings") {
+    origin.fromSettings = true;
+  }
+  const nestedDetail = path.startsWith("/me/report?") || /^\/members\/\d+$/.test(path);
+  if (fromLink && !replace && nestedDetail &&
+      /^\/(?:(?:community|errands|lost|members)\/\d+|chats\/\d+(?:\/members)?)$/.test(location.pathname)) {
+    origin.fromDetail = location.pathname;
+  }
   history[replace ? "replaceState" : "pushState"](origin, "", path);
   window.dispatchEvent(new CustomEvent("popstate", { detail: { fromLink } }));
 }
@@ -79,6 +87,8 @@ export function Link({ to, children, onNavigate, returnToList, ...other }) {
           e.preventDefault();
           onNavigate?.();
           const returning = (history.state?.fromInbox && to === "/inbox") ||
+            (history.state?.fromSettings && to === "/settings") ||
+            history.state?.fromDetail === to ||
             ((history.state?.fromList || history.state?.fromBoard) && location.pathname.startsWith(to + "/"));
           if (returnToList && returning && history.length > 1) {
             history.back();
@@ -92,11 +102,12 @@ export function Link({ to, children, onNavigate, returnToList, ...other }) {
     </a>
   );
 }
-export function useData(load, deps = [], { keepOnReload = false, keepOnError = keepOnReload } = {}) {
+export function useData(load, deps = [], { keepOnReload = false, keepOnError = keepOnReload, enabled = true } = {}) {
   const [attempt, retry] = useState(0),
     [state, set] = useState({ busy: true }),
     previous = useRef(null);
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     const c = new AbortController();
     const saved = previous.current;
@@ -105,6 +116,8 @@ export function useData(load, deps = [], { keepOnReload = false, keepOnError = k
     if (!same) {
       previous.current = null;
       set({ busy: true });
+    } else {
+      set((current) => current.refreshError ? { ...current, refreshing: true } : current);
     }
     Promise.resolve()
       .then(() => load(c.signal))
@@ -128,14 +141,30 @@ export function useData(load, deps = [], { keepOnReload = false, keepOnError = k
       active = false;
       c.abort();
     };
-  }, [...deps, attempt, keepOnReload, keepOnError]);
-  return { ...state, reload: () => retry((x) => x + 1) };
+  }, [...deps, attempt, keepOnReload, keepOnError, enabled]);
+  const reload = () => retry((x) => x + 1);
+  function refreshWith(data) {
+    // A confirmed write is a newer snapshot than the last successful read.
+    previous.current = { data, deps };
+    set({ data });
+    reload();
+  }
+  return { ...state, reload, refreshWith };
 }
 // History carries only an opaque id. Search text and pagination stay in this login's memory.
 const viewsByLogin = new WeakMap();
-export function useBoardView(defaults, slot = "listView") {
+export function useBoardView(defaults, slot = "listView", entry = null) {
   const cache = useSyncExternalStore(watchListSession, currentListCache);
-  const [view, setView] = useState(() => viewsByLogin.get(cache)?.get(history.state?.[slot]) ?? defaults);
+  const restore = () => viewsByLogin.get(cache)?.get(history.state?.[slot]) ?? defaults;
+  const [local, setView] = useState(restore);
+  // The chat rail stays mounted across several history entries. New entries
+  // inherit its current view, while back/forward restores each entry's own view.
+  const view = entry !== null && history.state?.[slot] ? restore() : local;
+  useLayoutEffect(() => {
+    if (entry === null) return;
+    if (history.state?.[slot]) setView(view);
+    else update({});
+  }, [cache, slot, entry]);
   function update(patch) {
     const next = { ...view, ...patch };
     const id = history.state?.[slot] ?? crypto.randomUUID();
@@ -177,7 +206,7 @@ export function useListData(domain, parameters, load) {
   const state = useSyncExternalStore(subscribe, () => cache.snapshot(key));
   return { ...state, reload: () => cache.retry(key) };
 }
-export function Result({ state, children }) {
+export function Result({ state, children, refreshMessage = "최신 목록을 불러오지 못했어요." }) {
   if (state.busy)
     return (
       <div className="state" role="status">
@@ -196,8 +225,10 @@ export function Result({ state, children }) {
     <>
       {state.refreshError && (
         <div role="status" className="actions">
-          <small>최신 목록을 불러오지 못했어요.</small>
-          <button onClick={state.reload}>다시 시도</button>
+          <small>{refreshMessage}</small>
+          <button onClick={state.reload} disabled={state.refreshing} aria-busy={state.refreshing}>
+            다시 시도
+          </button>
         </div>
       )}
       {children(state.data)}
@@ -284,37 +315,49 @@ export function Form({
       <fieldset disabled={t.busy || disabled}>
         {children}
         <Feedback task={t} />
-        <button className={danger ? "danger" : "primary"} type="submit">
+        <button
+          className={danger ? "danger" : "primary"}
+          type="submit"
+          ref={t.error ? revealFeedback : undefined}
+        >
           {t.busy ? "처리 중…" : label}
         </button>
       </fieldset>
     </form>
   );
 }
-export function Feedback({ task }) {
+function revealFeedback(node) {
+  if (!node) return;
+  if (document.activeElement === document.body || node.parentElement.contains(document.activeElement)) {
+    node.scrollIntoView({ block: "nearest" });
+  }
+}
+export function Feedback({ task, reveal = false }) {
   return task.error ? (
-    <p role="alert" className="error">
+    <p role="alert" className="error" ref={reveal ? revealFeedback : undefined}>
       {task.error}
     </p>
   ) : null;
 }
-export function Action({ children, fn, ask, kind = "", disabled = false, pendingText, ...attrs }) {
+export function Action({ children, fn, ask, kind = "", disabled = false, pendingText, revealError, ...attrs }) {
   const t = useTask();
+  const { feedback, ...buttonProps } = attrs;
   return (
     <span className="action">
       <button
         type="button"
         className={kind}
         disabled={disabled || t.busy}
-        {...attrs}
+        {...buttonProps}
         onClick={() => {
           if (!ask || window.confirm(ask)) t.run(fn);
         }}
       >
         {children}
       </button>
+      {feedback}
       {pendingText && t.busy && <small role="status">{pendingText}</small>}
-      <Feedback task={t} />
+      <Feedback task={t} reveal={revealError} />
     </span>
   );
 }
@@ -346,9 +389,10 @@ export function Field({
   options,
   optional = false,
   value,
+  controlled = false,
   ...props
 }) {
-  const common = { name, defaultValue: value, required: !optional, ...props };
+  const common = { name, ...(controlled ? { value } : { defaultValue: value }), required: !optional, ...props };
   return (
     <label className="field">
       <span>{label}</span>
@@ -387,11 +431,11 @@ export function Title({ title, back, action, sub }) {
     </header>
   );
 }
-export function Section({ title, to, moreLabel, children }) {
+export function Section({ title, to, moreLabel, children, headingRef }) {
   return (
     <section className="section">
       <header>
-        <h2>{title}</h2>
+        <h2 ref={headingRef} tabIndex={headingRef ? -1 : undefined}>{title}</h2>
         {to && (
           <Link className="more" to={to} aria-label={moreLabel}>
             전체보기 <ChevronRight size={15} />
@@ -602,8 +646,14 @@ export function FilePick({ onFiles, multiple = true, disabled = false, inputRef,
 export const uuid = () => crypto.randomUUID();
 export function useRequestKey() {
   const keys = useRef(new Map());
-  return (value) => {
-    if (!keys.current.has(value)) keys.current.set(value, uuid());
-    return keys.current.get(value);
+  return {
+    get(value) {
+      if (!keys.current.has(value)) keys.current.set(value, uuid());
+      return keys.current.get(value);
+    },
+    // A new submission can have the same content as a confirmed write.
+    confirm(value) {
+      keys.current.delete(value);
+    },
   };
 }

@@ -6,12 +6,13 @@ import { AVATAR_PRESETS } from "../../constants/profile";
 import { isPageRequest, matchesPage } from "./pagination";
 import { positiveId } from "./id";
 import { integerJson } from "./integerJson";
+import { confirmPatch, unconfirmedPatch } from "./patchResult";
 
 /**
  * 1. 마이페이지 내 정보 조회 (GET /api/users/me)
  */
 export async function getMyProfile(token, signal) {
-  return normalizeProfile(await request("/api/users/me", token, { signal }));
+  return normalizeProfile(await request("/api/users/me", token, { signal, json: integerJson }));
 }
 const PROFILE_TIERS = new Map([
   ["BRONZE", "브론즈"],
@@ -26,20 +27,17 @@ const activityCount = value => (Number.isSafeInteger(value) && value >= 0 ? valu
 function normalizeProfile(res, publicProfile = false) {
   if (
     (!publicProfile &&
-      (!Number.isSafeInteger(res?.id) ||
-        res.id <= 0 ||
-        typeof res.email !== "string" ||
+      (typeof res?.email !== "string" ||
         !res.email.trim())) ||
     typeof res?.nickname !== "string" ||
     !res.nickname.trim()
   ) {
     throw new Error("사용자 정보를 확인하지 못했습니다. 다시 시도해주세요.");
   }
-  if (publicProfile) positiveId(res.id);
   if (res.pointBalance != null && !Number.isSafeInteger(res.pointBalance))
     throw new Error("포인트 잔액 응답이 올바르지 않습니다. 다시 확인해주세요.");
   return {
-    id: res.id,
+    id: positiveId(res.id),
     ...(!publicProfile && { name: res.name, email: res.email, createdAt: res.createdAt }),
     nickname: res.nickname,
     grade: res.grade || "미등급",
@@ -77,7 +75,21 @@ export async function updateProfile({ name, nickname, avatarId, introduction } =
     body.avatarId = avatarId;
   }
   if (!Object.keys(body).length) throw new Error("수정할 값을 입력해주세요.");
-  return normalizeProfile(await request("/api/users/me", token, { method: "PATCH", body }));
+  let received = false;
+  let saved;
+  try {
+    const response = await request("/api/users/me", token, {
+      method: "PATCH", body, json: integerJson,
+    });
+    received = true;
+    saved = normalizeProfile(response);
+  } catch (error) {
+    // Invalid JSON rejects with a 2xx status. An empty or invalid profile
+    // fails normalization after the request has already succeeded.
+    if (received || (error.status >= 200 && error.status < 300)) throw unconfirmedPatch(error);
+    throw error;
+  }
+  return confirmPatch(body, saved);
 }
 
 export async function getPublicProfile(userId, { page = 0, size = 20 } = {}, token, signal) {
@@ -216,7 +228,7 @@ async function myErrandItems(path, requestedOnly, { page = 0, size = 20 }, token
  */
 export async function getMyPosts(token, signal, currentUserId) {
   const accessToken = token ?? (await getValidAccessToken());
-  const author = currentUserId ?? (await getMyProfile(accessToken, signal)).id;
+  const author = String(currentUserId ?? (await getMyProfile(accessToken, signal)).id);
   const mine = new Map();
   const seen = new Set();
   // shortcut: 작성자 필터 API가 없어 전체 페이지를 조회한다, 게시글 증가 시 서버의 본인 글 조회로 전환한다.
@@ -226,7 +238,7 @@ export async function getMyPosts(token, signal, currentUserId) {
     for (const post of posts) {
       if (!seen.has(post.id)) added += 1;
       seen.add(post.id);
-      if (post.authorId === author) mine.set(post.id, post);
+      if (String(post.authorId) === author) mine.set(post.id, post);
     }
     if (posts.length < 100) break;
     if (!added) throw new Error("게시글 페이지가 진행되지 않습니다. 다시 조회해주세요.");

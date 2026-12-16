@@ -5,7 +5,6 @@ import { isPageRequest, matchesPage } from "../pagination";
 
 export const REPORT_STATUSES = { PENDING: "대기", RESOLVED: "해결", DISMISSED: "기각" };
 export const INQUIRY_STATUSES = { OPEN: "접수", ANSWERED: "답변 완료", CLOSED: "종료" };
-const validId = value => Number.isSafeInteger(value) && value > 0;
 const text = value => typeof value === "string";
 function optionalUserId(value) {
   try {
@@ -25,19 +24,19 @@ function invalid() {
 }
 function inquiry(value) {
   if (
-    !validId(value?.id) ||
+    !value ||
     !text(value.title) ||
     !text(value.content) ||
     !Object.hasOwn(INQUIRY_STATUSES, value.status) ||
     (value.answer != null && !text(value.answer))
   )
     invalid();
-  return value;
+  return { ...value, id: positiveId(value.id) };
 }
 function report(value) {
   const item = value?.report;
   if (
-    !validId(item?.id) ||
+    !item ||
     !text(item.targetType) ||
     !text(item.reason) ||
     !Object.hasOwn(REPORT_STATUSES, item.status) ||
@@ -48,6 +47,7 @@ function report(value) {
   const targetAuthorId = optionalUserId(value.targetAuthorId);
   return {
     ...item,
+    id: positiveId(item.id),
     targetId: positiveId(item.targetId),
     reporterId,
     targetAuthorId,
@@ -75,8 +75,8 @@ export const listAdminReports = (options, token, signal) => list("reports", opti
 export const listAdminInquiries = (options, token, signal) =>
   list("inquiries", options, token, signal);
 
-export async function getAdminReport(id, token, signal) {
-  if (!validId(id)) invalid();
+export async function getAdminReport(reportId, token, signal) {
+  const id = positiveId(reportId);
   const value = await request(`/api/admin/reports/${id}`, token, { signal, json: integerJson });
   const item = report(value?.summary);
   if (
@@ -88,15 +88,15 @@ export async function getAdminReport(id, token, signal) {
     invalid();
   return { ...item, target: value.target };
 }
-export async function getAdminInquiry(id, token, signal) {
-  if (!validId(id)) invalid();
-  const value = inquiry(await request(`/api/admin/inquiries/${id}`, token, { signal }));
+export async function getAdminInquiry(inquiryId, token, signal) {
+  const id = positiveId(inquiryId);
+  const value = inquiry(await request(`/api/admin/inquiries/${id}`, token, { signal, json: integerJson }));
   if (value.id !== id) invalid();
   return value;
 }
-export async function processReport(id, { status, resolutionNote }, token) {
+export async function processReport(reportId, { status, resolutionNote }, token) {
+  const id = positiveId(reportId);
   if (
-    !validId(id) ||
     !["RESOLVED", "DISMISSED"].includes(status) ||
     !text(resolutionNote) ||
     resolutionNote.length > 1000
@@ -112,9 +112,9 @@ export async function processReport(id, { status, resolutionNote }, token) {
   if (value.id !== id || value.status !== status) invalid();
   return value;
 }
-export async function processInquiry(id, { status, answer }, token) {
+export async function processInquiry(inquiryId, { status, answer }, token) {
+  const id = positiveId(inquiryId);
   if (
-    !validId(id) ||
     !Object.hasOwn(INQUIRY_STATUSES, status) ||
     !text(answer) ||
     answer.length > 5000
@@ -124,6 +124,7 @@ export async function processInquiry(id, { status, answer }, token) {
     throw new Error("답변 완료로 처리하려면 답변을 입력해 주세요.");
   const value = inquiry(
     await request(`/api/admin/inquiries/${id}`, token, {
+      json: integerJson,
       method: "PATCH",
       body: { status, answer: answer.trim() },
     })

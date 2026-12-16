@@ -36,18 +36,26 @@ export async function resolveErrandReview(actionId, { decision, reason }, token,
     reason.length > 2000
   )
     throw new Error("판정과 사유(1~2,000자)를 확인해주세요.");
-  const value = normalizeWorkflow(
-    await request(`/auth/admin/errand-reviews/${id}/resolve`, token, {
-      method: "POST",
-      body: { decision, reason: reason.trim() },
-      signal,
-      json: integerJson,
-    })
-  );
+  const response = await request(`/auth/admin/errand-reviews/${id}/resolve`, token, {
+    method: "POST",
+    body: { decision, reason: reason.trim() },
+    signal,
+    json: integerJson,
+  });
+  let value;
+  try {
+    value = normalizeWorkflow(response);
+  } catch {
+    // The write may have succeeded even when the response was empty.
+    value = null;
+  }
   if (
+    !value ||
     String(value.currentAction?.id) !== id ||
     value.workflowStatus !== (decision === "COMPLETE" ? "COMPLETED" : "CANCELLED")
   )
-    throw new Error("판정 결과를 확인하지 못했습니다. 최신 상태를 다시 조회해주세요.");
+    throw Object.assign(new Error("판정 결과를 확인하지 못했습니다. 최신 상태를 다시 조회해주세요."), {
+      code: "UNCONFIRMED_REVIEW",
+    });
   return value;
 }

@@ -1,4 +1,6 @@
 """Check mobile taps, keyboard input and the layout switch using local synthetic chats."""
+from pathlib import Path
+
 from playwright.sync_api import expect
 
 from isolated_web import BASE, DEMO, ROOT, button, field, login, run
@@ -266,4 +268,123 @@ def chat_search(page, handlers):
         assert "자료" not in page.evaluate("JSON.stringify(history.state)")
 
 
-run(send_text, attach_and_resize, replace_photo, room_retry, reveal_latest, confirmed_send, chat_search)
+def long_room_title(page, handlers):
+    rooms = "/api/chat/rooms/my/page"
+    sample = DEMO[rooms + "?page=0&size=20"]["json"]
+    name = "겨울방학 독서 프로젝트 도서 선정 및 동아리 행사 준비를 위한 모임 " * 2 + "결과 발표"
+    handlers["GET", rooms] = lambda r: r.fulfill(json={
+        **sample, "content": [{**sample["content"][0], "name": name}],
+    })
+    handlers["GET", ROOM] = lambda r: r.fulfill(json={**DEMO[ROOM]["json"], "name": name})
+    handlers["GET", ROOM + "/invitations"] = lambda r: r.fulfill(json=[])
+    handlers["PUT", ROOM + "/read"] = lambda r: r.fulfill(status=204)
+    if page.viewport_size["width"] >= 1000:
+        page.set_viewport_size({"width": 1000, "height": 768})
+    login(page, "/chats")
+    row = page.get_by_role("link", name=name)
+    expect(row).to_be_visible()
+    assert row.locator("strong").evaluate(
+        "el => el.clientHeight <= 2 * parseFloat(getComputedStyle(el).lineHeight) + 1"
+    )
+    row.press("Enter")
+    expect(page.locator(".bubble")).to_have_count(3)
+    expect(page.get_by_role("heading", name=name)).to_be_visible()
+    info = page.get_by_role("link", name="대화방 정보")
+    assert info.evaluate("""el => {
+        const text = document.createRange();
+        text.selectNodeContents(el.lastChild);
+        return text.getClientRects().length === 1;
+    }""")
+    info.press("Enter")
+    full = page.get_by_role("heading", name=name)
+    expect(full).to_be_visible()
+    assert full.evaluate("el => el.scrollHeight <= el.clientHeight + 2 && el.scrollWidth <= el.clientWidth")
+
+
+def fit_composer(page, handlers):
+    start(page, handlers)
+    message = field(page, "메시지")
+    expect(page.locator(".statuspill")).to_have_text("실시간 연결")
+    message.fill("이번 주 독서모임")
+    # Exercise both single-column layouts and the first two-column width.
+    for width, height in [(768, 680), (768, 390), (901, 690), (901, 390), (1000, 680), (1000, 390), (1000, 690)]:
+        page.set_viewport_size({"width": width, "height": height})
+        dock = page.locator(".dock")
+        if height == 390:
+            expect(page.locator("html")).to_have_attribute("data-compact-chat", "")
+            expect(dock).to_be_hidden()
+        else:
+            expect(page.locator("html")).not_to_have_attribute("data-compact-chat", "")
+            if width <= 900:
+                expect(dock).to_be_visible()
+        end = dock.bounding_box()["y"] if dock.is_visible() else height
+        composer = page.locator(".composer").bounding_box()
+        assert composer["y"] + composer["height"] <= end, (width, height, composer, end)
+        assert page.locator(".messages").bounding_box()["height"] >= 80
+        expect(message).to_have_value("이번 주 독서모임")
+        expect(message).to_be_focused()
+
+
+def report_context(page, handlers):
+    if page.viewport_size["width"] == 390:
+        page.set_viewport_size({"width": 640, "height": 360})
+    start(page, handlers)
+    message = page.locator(".msg:not(.mine)")
+    report = message.get_by_role("link", name="신고")
+    page.locator(".messages").press("Tab")
+    expect(report).to_be_focused()
+    assert message.evaluate("""el => {
+        const box = el.getBoundingClientRect(), list = el.closest(".messages").getBoundingClientRect();
+        return box.top >= list.top - 1 && box.bottom <= list.bottom + 1;
+    }""")
+    sender = message.locator("small").inner_text()
+    expect(report).to_have_accessible_name(sender + "님의 메시지 신고")
+    expect(report).to_have_accessible_description(message.locator(".bubble").inner_text())
+    report.press("Enter")
+    expect(page.get_by_role("combobox", name="대상 유형")).to_have_value("CHAT_MESSAGE")
+    expect(field(page, "대상 번호")).to_have_value(str(DEMO[MESSAGES]["json"][1]["id"]))
+    form = page.url
+    back = page.locator("main a.back")
+    expect(back).to_have_attribute("href", "/chats/5")
+    back.press("Enter")
+    expect(page).to_have_url(BASE + "/chats/5")
+    expect(report).to_be_visible()
+    page.go_forward()
+    expect(page).to_have_url(form)
+    # A separately opened report has no preceding chat entry.
+    page.goto(BASE + "/me/report?type=CHAT_MESSAGE&id=99")
+    expect(back).to_have_attribute("href", "/me/reports")
+
+
+def open_photo(page, handlers):
+    rows = list(DEMO[MESSAGES]["json"])
+    src = MESSAGES + f"/{rows[-1]['id']}/photo"
+    rows[-1] = {**rows[-1], "kind": "PHOTO", "photo": {"url": src}, "content": None}
+    photo = DEMO["/community/posts/6/photos/6"]
+    handlers["GET", MESSAGES] = lambda r: r.fulfill(json=rows)
+    handlers["GET", src] = lambda r: r.fulfill(
+        path=ROOT / "demo/media" / Path(photo["media"]).name, content_type=photo["type"]
+    )
+    if page.viewport_size["width"] == 390:
+        page.set_viewport_size({"width": 768, "height": 390})
+    start(page, handlers)
+    image = page.get_by_role("link", name="채팅 사진")
+    save = page.get_by_role("link", name="사진 저장")
+    page.wait_for_function("() => document.querySelector('.bubble img')?.naturalHeight")
+    save.press("Shift+Tab")
+    expect(image).to_be_focused()
+    assert image.evaluate("""el => {
+        const list = el.closest(".messages").getBoundingClientRect(), r = el.getBoundingClientRect();
+        return el.getClientRects().length === 1 && r.top >= list.top + 4 && r.bottom <= list.bottom - 4;
+    }""")
+    with page.expect_popup() as popup:
+        image.press("Enter")
+    expect(popup.value.locator("img")).to_be_visible()
+    popup.value.close()
+    page.keyboard.press("Tab")
+    expect(save).to_be_focused()
+    expect(save).to_have_attribute("download", "haazy-photo.jpg")
+
+
+run(send_text, attach_and_resize, replace_photo, room_retry, reveal_latest, confirmed_send, chat_search,
+    long_room_title, fit_composer, open_photo, report_context)

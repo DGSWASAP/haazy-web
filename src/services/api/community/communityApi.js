@@ -78,7 +78,9 @@ export async function listPosts(token, signal, { page, size } = {}) {
   return data.map(normalizePost);
 }
 export async function getPost(postId, token, signal) {
-  return normalizePost(await requestCommunity(`/community/posts/${id(postId)}`, token, { signal }));
+  const post = normalizePost(await requestCommunity(`/community/posts/${id(postId)}`, token, { signal }));
+  if (post.id !== String(postId)) throw new Error("요청한 게시글을 확인하지 못했습니다. 다시 조회해주세요.");
+  return post;
 }
 export function createPost(title, content, token, categoryId) {
   if (!Number.isInteger(categoryId) || categoryId < 0)

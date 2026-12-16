@@ -1,9 +1,10 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { ClipboardCheck, Flag, Megaphone, MessageSquare, UserRound } from "lucide-react";
 import { Admin, Reviews } from "../data";
 import { BASE_URL } from "../constants/api";
 import { submitCharge } from "../services/pointCharge";
 import { getSession } from "../services/session";
+import { isTemporaryReadError } from "../services/listCache";
 import { Action, Empty, Extras, Field, Form, Link, Row, Title, fmt, useApp, useRequestScope } from "./common";
 import { Menu, PageList, Simple, Tickets } from "./account";
 import { Opinions } from "./workflow";
@@ -56,16 +57,27 @@ function ReviewItem({ item, onFinish }) {
   const { user } = useApp();
   const [requested, request] = useState(false);
   const [finished, setFinished] = useState("");
+  const [unconfirmed, setUnconfirmed] = useState(null);
+  const latest = useRef(item);
+  latest.current = item;
   const party = [item.requesterId, item.performerId].some((id) => id != null && String(id) === String(user.id));
   const kind = item.kind === "COMPLETION" ? "완료 요청" : "취소 요청";
+  function recheck() {
+    // A failed refresh retains the same item and must not reopen the decision.
+    setUnconfirmed(latest.current);
+    onFinish("판정 결과를 확인하지 못했어요. 최신 검토 목록을 확인해 주세요.");
+  }
   async function resolve(data) {
     const decision = data.decision === "COMPLETE" ? "완료" : "취소";
     if (!confirm(`「${item.title}」 · ${kind}\n‘${decision}’ 판정을 확정하고 심부름을 종결할까요?`)) return;
     let message;
     try {
-      await Reviews.resolveErrandReview(item.actionId, data);
+      const result = await Reviews.resolveErrandReview(item.actionId, data);
+      if (result.errandId !== item.errandId) return recheck();
       message = `‘${decision}’ 판정을 확정했어요.`;
     } catch (error) {
+      if (error.code === "UNCONFIRMED_REVIEW" || isTemporaryReadError(error) ||
+          (error.status >= 200 && error.status < 300)) return recheck();
       if (!["ERRAND_STATE_CONFLICT", "ERRAND_ACTION_NOT_FOUND"].includes(error.data?.code)) throw error;
       message = "검토 상태가 바뀌어 판정을 저장하지 못했어요. 최신 목록을 확인해 주세요.";
     }
@@ -88,7 +100,7 @@ function ReviewItem({ item, onFinish }) {
             <div>
               <Opinions id={item.errandId} action={item.actionId} parties={item}>
                 {!party && (
-                  <Form label="판정 확정" onSave={resolve}>
+                  <Form label="판정 확정" onSave={resolve} disabled={unconfirmed === item}>
                     <Field
                       name="decision"
                       label="판정"
@@ -110,9 +122,17 @@ function ReviewItem({ item, onFinish }) {
   );
 }
 const grades = ["BRONZE", "SILVER", "GOLD", "VIP", "ADMIN"];
+function matchingMember(expected, member) {
+  if (expected.id !== member.id)
+    throw Object.assign(Error("회원 번호가 일치하지 않아요. 다시 검색해주세요."), {
+      code: "INVALID_ADMIN_USER_RESPONSE",
+    });
+  return member;
+}
 function UsersAdmin() {
   const [results, setResults] = useState(null),
     [who, pick] = useState(null),
+    [writing, setWriting] = useState([]),
     selection = useRequestScope(),
     { announce } = useApp();
 
@@ -130,15 +150,24 @@ function UsersAdmin() {
       if (!signal.aborted) throw error;
     }
   }
+  // Reselecting or searching again remounts the member form. Keep pending
+  // writes at the list level so another member can still be opened.
+  async function run(task) {
+    const id = who.id;
+    if (writing.includes(id)) return false;
+    setWriting((ids) => [...ids, id]);
+    try {
+      return await task();
+    } finally {
+      setWriting((ids) => ids.filter((value) => value !== id));
+    }
+  }
   async function update(data) {
     const signal = selection.start();
-    const original = results?.find((row) => row.id === String(who.id));
-    const saved = await Admin.updateUser(who.email, data);
-    if (original) {
-      setResults((rows) => rows?.map((row) =>
-        row === original ? { ...row, name: saved.name } : row,
-      ) ?? null);
-    }
+    const saved = matchingMember(who, await Admin.updateUser(who.email, data));
+    setResults((rows) => rows?.map((row) =>
+      row.id === saved.id ? { ...row, name: saved.name } : row,
+    ) ?? null);
     if (signal.aborted) return;
     pick(saved);
     announce("회원 정보를 저장했어요.");
@@ -146,7 +175,7 @@ function UsersAdmin() {
   async function remove() {
     const signal = selection.start();
     await Admin.deleteUser(who.email);
-    setResults((rows) => rows?.filter((row) => row.id !== String(who.id)) ?? null);
+    setResults((rows) => rows?.filter((row) => row.id !== who.id) ?? null);
     if (!signal.aborted) pick(null);
   }
   return (
@@ -165,14 +194,19 @@ function UsersAdmin() {
         <Row key={r.id} title={r.name} meta={<span id={"member-email-" + r.id}>{r.email}</span>}>
           <Action
             aria-describedby={"member-email-" + r.id}
-            aria-current={String(who?.id) === r.id ? "true" : undefined}
-            fn={() => read((signal) => Admin.getUser(r.email, undefined, signal), pick)}
+            aria-current={who?.id === r.id ? "true" : undefined}
+            disabled={writing.includes(r.id)}
+            fn={() => read(
+              (signal) => Admin.getUser(r.email, undefined, signal),
+              (member) => pick(matchingMember(r, member)),
+            )}
           >
             회원 선택
           </Action>
         </Row>
       ))}
-      {who && <MemberControls key={who.id} who={who} update={update} remove={remove} />}
+      {who && <MemberControls key={who.id} who={who} update={update} remove={remove}
+        busy={writing.includes(who.id)} run={run} />}
       <Extras title="회원 생성">
         <Form
           label="회원 생성"
@@ -201,20 +235,20 @@ function UsersAdmin() {
     </Simple>
   );
 }
-function MemberControls({ who, update, remove }) {
-  const [busy, setBusy] = useState(false);
-  async function run(task) {
-    setBusy(true);
+function MemberControls({ who, update, remove, busy, run }) {
+  const [stale, setStale] = useState(false);
+  async function save(data) {
     try {
-      return await task();
-    } finally {
-      setBusy(false);
+      await update(data);
+    } catch (error) {
+      if (error.code === "INVALID_ADMIN_USER_RESPONSE") setStale(true);
+      throw error;
     }
   }
   return (
-    <fieldset className="inset" disabled={busy}>
+    <fieldset className="inset" disabled={busy || stale}>
       <strong>{who.email} · 회원 ID {who.id}</strong>
-      <Form onSave={(data) => run(() => update(data))}>
+      <Form onSave={(data) => run(() => save(data))}>
         <Field label="이름" name="name" value={who.name} />
         <Field label="닉네임" name="nickname" value={who.nickname} />
         <Field label="등급" name="grade" options={grades} value={who.grade} />

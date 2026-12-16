@@ -4,7 +4,8 @@ const listeners = new Set();
 let refreshToken = null;
 let revision = 0;
 let timer;
-let active = false;
+// undefined before the first read, null once this document is signed out.
+let activeToken;
 let cleanupFailed = false;
 export const sessionCleanupFailed = () => cleanupFailed;
 
@@ -30,7 +31,7 @@ function clearStoredSession() {
 export function signOut() {
   clearTimeout(timer);
   refreshToken = null;
-  active = false;
+  activeToken = null;
   // Do not restore an uncleared browser record in this tab.
   cleanupFailed = !clearStoredSession();
   return change("logout");
@@ -54,7 +55,8 @@ export function getSession(expected) {
   try {
     const raw = sessionStorage.getItem(key);
     if (!raw) {
-      if (active) signOut();
+      if (activeToken) signOut();
+      else activeToken = null;
       return null;
     }
     record = JSON.parse(raw);
@@ -69,7 +71,14 @@ export function getSession(expected) {
     signOut();
     return null;
   }
-  active = true;
+  // A restored document shares tab storage with the page that replaced it,
+  // but its in-memory credentials and caches belong to the earlier login.
+  const replaced = activeToken !== undefined && activeToken !== record.accessToken;
+  activeToken = record.accessToken;
+  if (replaced) {
+    refreshToken = null;
+    change("login", activeToken);
+  }
   schedule(record.expiresAt);
   if (expected && expected !== record.accessToken) return null;
   return { ...record, revision, refreshToken };
@@ -85,7 +94,7 @@ export async function saveSession(tokens, signal) {
     signOut();
     throw Error("로그인 정보를 저장하지 못했어요. 브라우저의 사이트 데이터 설정을 확인해 주세요.");
   }
-  active = true;
+  activeToken = tokens.accessToken;
   cleanupFailed = false;
   refreshToken = tokens.refreshToken || null;
   schedule(expiresAt);

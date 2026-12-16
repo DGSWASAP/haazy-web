@@ -1,13 +1,12 @@
 import React from "react";
 import { MapPin, Plus } from "lucide-react";
 import { mergedBoardPage } from "../services/boardOrder";
-import { matchesBoardText, readErrandPage } from "../services/boardSearch";
+import { matchesBoardText, readErrandPrefix } from "../services/boardSearch";
 import { L } from "../data";
 import {
   Link,
   Title,
   SearchBox,
-  Result,
   Empty,
   useListData,
   useBoardView,
@@ -36,7 +35,7 @@ export function FoundCard({ item }) {
         <h3>{item.title}</h3>
         <span className="offerloc">
           <MapPin size={13} />
-          {item.location}
+          <span>{item.location}</span>
         </span>
         <small>{getLostStatusLabel(item)}</small>
       </div>
@@ -53,14 +52,7 @@ export function Explore() {
       if (filter === "lost") return { content: [], more: false };
       // The merged order needs every preceding errand, including on a direct return.
       const previous = page > 0 ? reuse(errandQuery(page - 1)) : undefined;
-      if (previous && !previous.more) return previous;
-      const content = previous ? [...previous.content] : [];
-      for (let n = previous ? page : 0; n <= page; n++) {
-        const data = await readErrandPage(n, size, keyword, signal);
-        content.push(...data.content);
-        if (n + 1 >= data.totalPages) return { content, more: false };
-      }
-      return { content, more: true };
+      return readErrandPrefix(page, size, keyword, signal, previous);
     },
   );
   const lost = useListData("lost", filter === "errands" ? ["explore-skipped"] : ["items"],
@@ -69,6 +61,11 @@ export function Explore() {
   const found = (lost.data || []).filter((x) => matchesBoardText(x, q));
   const incomplete = errands.error || lost.error;
   const busy = errands.busy || lost.busy;
+  const sources = [
+    { key: "errands", name: "심부름", state: errands },
+    { key: "lost", name: "분실물", state: lost },
+  ].filter((source) => filter === "all" || source.key === filter);
+  const waiting = sources.filter(({ state }) => state.busy).map(({ name }) => name).join("과 ");
   const [list, turn] = useBoardPaging(page, busy, update);
   const { items, more } = mergedBoardPage(
     errands.data?.content || [],
@@ -113,16 +110,19 @@ export function Explore() {
           ))}
         </div>
       </div>
-      {[[errands, "심부름"], [lost, "분실물"]].map(([state, name]) =>
-        state.error ? (
-          <div key={name} className="state" role="alert">
-            {name} 목록을 불러오지 못했어요.
-            <button onClick={state.reload}>다시 시도</button>
+      {waiting && <div className="state" role="status">{waiting} 불러오는 중…</div>}
+      {sources.map(({ key, name, state }) => {
+        if (!state.error && !state.refreshError) return null;
+        const messageId = "explore-error-" + key;
+        return (
+          <div key={key} className={state.error ? "state" : "actions"} role={state.error ? "alert" : "status"}>
+            {state.error
+              ? <span id={messageId}>{name} 목록을 불러오지 못했어요.</span>
+              : <small id={messageId}>{name} 새로고침에 실패했어요.</small>}
+            <button aria-describedby={messageId} onClick={state.reload}>다시 시도</button>
           </div>
-        ) : (
-          <Result key={name} state={state}>{() => null}</Result>
-        ),
-      )}
+        );
+      })}
       {!busy && (!incomplete || items.length > 0) && (
         <h2 className="sr" aria-live="polite" aria-atomic="true">
           {keyword || filter !== "all" ? "검색 결과" : "게시글 목록"} · {incomplete ? 1 : page + 1}페이지에 {items.length}개

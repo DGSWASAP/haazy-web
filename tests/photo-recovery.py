@@ -37,6 +37,12 @@ def recover(page, handlers, *, lost):
     images = page.locator(".gallery img")
     first = button(page, "등록한 1번 사진 삭제")
     expect(images).to_have_count(5)
+    images.first.click()
+    viewer = page.get_by_role("dialog")
+    button(viewer, "사진 닫기").click()
+    expect(viewer).to_have_count(0)
+    expect(field(page, "제목")).to_have_value("수정 중인 제목")
+    assert not deletes
     first.press("Enter")
     expect(page.locator(".editor [role=alert]")).to_be_visible()
     expect(images).to_have_count(5)

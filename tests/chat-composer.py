@@ -368,7 +368,7 @@ def open_photo(page, handlers):
     if page.viewport_size["width"] == 390:
         page.set_viewport_size({"width": 768, "height": 390})
     start(page, handlers)
-    image = page.get_by_role("link", name="채팅 사진")
+    image = button(page, "채팅 사진 크게 보기")
     save = page.get_by_role("link", name="사진 저장")
     page.wait_for_function("() => document.querySelector('.bubble img')?.naturalHeight")
     save.press("Shift+Tab")
@@ -377,13 +377,35 @@ def open_photo(page, handlers):
         const list = el.closest(".messages").getBoundingClientRect(), r = el.getBoundingClientRect();
         return el.getClientRects().length === 1 && r.top >= list.top + 4 && r.bottom <= list.bottom - 4;
     }""")
-    with page.expect_popup() as popup:
-        image.press("Enter")
-    expect(popup.value.locator("img")).to_be_visible()
-    popup.value.close()
+    photo_url = image.locator("img").get_attribute("src")
+    height = image.bounding_box()["height"]
+    scroll = page.locator(".messages").evaluate("el => el.scrollTop")
+    image.press("Enter")
+    viewer = page.get_by_role("dialog", name="채팅 사진 크게 보기")
+    large = viewer.get_by_role("img", name="채팅 사진")
+    expect(large).to_have_attribute("src", photo_url)
+    large.evaluate("img => img.decode()")
+    expect(large).to_be_in_viewport(ratio=1)
+    assert large.bounding_box()["height"] > height
+    assert len(page.context.pages) == 1
+    close = button(viewer, "사진 닫기")
+    expect(close).to_be_focused()
+    assert viewer.evaluate("""el => {
+        const x = el.querySelector('button').getBoundingClientRect();
+        const photo = el.querySelector('img').getBoundingClientRect();
+        return x.top >= 0 && x.top < 40 && x.right <= innerWidth && innerWidth - x.right < 40 &&
+            (x.bottom <= photo.top || x.left >= photo.right);
+    }""")
+    activate(page, large)
+    expect(viewer).to_be_visible()
+    activate(page, close)
+    expect(viewer).to_have_count(0)
+    expect(image).to_be_focused()
+    assert abs(page.locator(".messages").evaluate("el => el.scrollTop") - scroll) <= 1
     page.keyboard.press("Tab")
     expect(save).to_be_focused()
     expect(save).to_have_attribute("download", "haazy-photo.jpg")
+    expect(save).to_have_attribute("href", photo_url)
 
 
 run(send_text, attach_and_resize, replace_photo, room_retry, reveal_latest, confirmed_send, chat_search,

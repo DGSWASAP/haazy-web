@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useContext, useRef, useCallback, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import {
   ChevronRight,
   ChevronLeft,
@@ -7,6 +8,7 @@ import {
   AlertCircle,
   ArrowUpRight,
   ImagePlus,
+  X,
 } from "lucide-react";
 import { AVATAR_PRESETS } from "../constants/profile";
 import { currentListCache, isTemporaryReadError, listKey, watchListSession } from "../services/listCache.js";
@@ -528,8 +530,43 @@ export function Extras({ children, title = "더 보기" }) {
     </details>
   );
 }
+
+function PhotoViewer({ url, label, close }) {
+  const dialog = useRef(null);
+  useLayoutEffect(() => {
+    const el = dialog.current;
+    el.showModal();
+    return () => el.close();
+  }, []);
+
+  // Keep the full-size image outside the thumbnail's gallery, form or chat bubble.
+  return createPortal(
+    <dialog
+      ref={dialog}
+      className="photo-viewer"
+      aria-label={label + " 크게 보기"}
+      onCancel={(event) => { event.preventDefault(); close(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) close(); }}
+    >
+      <button type="button" aria-label="사진 닫기" onClick={close}>
+        <X size={26} aria-hidden="true" />
+      </button>
+      <img
+        src={url}
+        alt={label}
+        onLoad={({ currentTarget: photo }) => {
+          // Leave the empty space around the fitted image clickable.
+          photo.style.setProperty("--photo-ratio", photo.naturalWidth / photo.naturalHeight);
+        }}
+      />
+    </dialog>,
+    document.body,
+  );
+}
+
 export function SecureImage({ load, label, download = false }) {
   const [url, set] = useState(""),
+    [expanded, expand] = useState(false),
     [error, fail] = useState(false),
     [attempt, retry] = useState(0);
   useEffect(() => {
@@ -567,16 +604,24 @@ export function SecureImage({ load, label, download = false }) {
     </span>
   ) : url ? (
     <figure>
-      <a href={url} target="_blank" rel="noopener noreferrer">
+      <button
+        className="photo-open"
+        type="button"
+        aria-label={label + " 크게 보기"}
+        aria-haspopup="dialog"
+        onClick={() => expand(true)}
+      >
         <img
           src={url}
           alt={label}
           onError={() => {
+            expand(false);
             set("");
             fail(true);
           }}
         />
-      </a>
+      </button>
+      {expanded && <PhotoViewer url={url} label={label} close={() => expand(false)} />}
       {download && (
         <a href={url} download="haazy-photo.jpg">
           사진 저장

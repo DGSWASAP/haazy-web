@@ -34,12 +34,18 @@ def check_gallery_responses(page, detail_path, photo_path):
             page.goto(BASE + detail_path)
         assert received.value.status == 200
         expect(gallery.get_by_text("사진을 열 수 없어요.")).to_be_visible()
-        expect(gallery.get_by_role("link")).to_have_count(0)
+        expect(gallery.locator(".photo-open")).to_have_count(0)
 
     page.route(photo_url, lambda route: route.fulfill(path=PHOTOS["b"], content_type="image/jpeg"), times=1)
     page.goto(BASE + detail_path)
-    expect(gallery.locator('a[href^="blob:"] img')).to_be_visible()
+    thumb = gallery.locator('.photo-open img[src^="blob:"]')
+    expect(thumb).to_be_visible()
     page.wait_for_function('document.querySelector(".gallery img")?.naturalWidth > 0')
+    thumb.click()
+    viewer = page.get_by_role("dialog")
+    expect(viewer.locator("img")).to_have_attribute("src", thumb.get_attribute("src"))
+    viewer.get_by_role("button", name="사진 닫기").click()
+    expect(viewer).to_have_count(0)
 
 
 def run(browser):

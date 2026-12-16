@@ -1,6 +1,32 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { datedMessages, memberLabel, roomDate, roomInitial, roomOptions } from "../src/services/chatLabels.js";
+import { datedMessages, memberLabel, messageSender, roomDate, roomInitial, roomOptions } from "../src/services/chatLabels.js";
+
+test("messages use sender IDs to distinguish names and recover missing room avatars", () => {
+  const members = [
+    { id: "9007199254740992", nickname: "봄", avatarId: "heart" },
+    { id: "9007199254740993", nickname: "봄", avatarId: "star" },
+  ];
+  const sender = messageSender({ senderId: members[1].id, senderNickname: "봄", senderAvatarId: "default" }, members);
+  assert.equal(sender.id, members[1].id);
+  assert.equal(sender.label, memberLabel(members[1], members));
+  assert.equal(sender.avatarId, "star");
+  const fresh = messageSender({ senderId: members[0].id, senderNickname: "봄", senderAvatarId: "clover" }, members);
+  assert.equal(fresh.avatarId, "clover");
+  assert.notEqual(sender.label, fresh.label);
+  assert.equal(messageSender({ senderId: "15", senderNickname: "가을" }).label, "가을");
+});
+
+test("unknown and unavailable senders have no profile target or personal avatar", () => {
+  const message = { senderId: "42", senderNickname: "봄", senderAvatarId: "star" };
+  const withdrawn = { id: null, label: "탈퇴한 사용자" };
+  assert.deepEqual(messageSender({ ...message, senderAvailable: false }), withdrawn);
+  assert.deepEqual(messageSender(message, [{ id: "42", available: false }]), withdrawn);
+  assert.deepEqual(messageSender({ senderId: null, senderAvailable: false, username: "옛 계정" }),
+    { id: null, label: "발신자 정보 없음" });
+  assert.deepEqual(messageSender({ senderNickname: "봄" }), { id: null, label: "봄" });
+  assert.deepEqual(messageSender({ senderNickname: 42 }), { id: null, label: "발신자 정보 없음" });
+});
 
 test("chat times, room previews and day boundaries agree at midnight in Seoul", () => {
   const messages = [

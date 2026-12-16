@@ -13,11 +13,11 @@ import { currentListCache, isTemporaryReadError, listKey, watchListSession } fro
 
 export const Context = React.createContext(null);
 export const useApp = () => useContext(Context);
-export function Avatar({ id, large = false }) {
+export function Avatar({ id, large = false, fallback }) {
   const preset = AVATAR_PRESETS.find(item => item.id === id);
   return (
     <span className={large ? "avatar big" : "avatar"} aria-hidden="true">
-      {preset?.symbol || <img src="/brand/logo.webp" alt="" />}
+      {preset?.symbol || fallback || <img src="/brand/logo.webp" alt="" />}
     </span>
   );
 }

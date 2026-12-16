@@ -35,6 +35,25 @@ export function memberLabel(member, peers) {
   return duplicate ? `${member.nickname} · 회원 번호 ${member.id}` : member.nickname;
 }
 
+export function messageSender(message, members = []) {
+  const id = message.senderId;
+  const name = typeof message.senderNickname === "string" ? message.senderNickname.trim() : "";
+  if (!id) return { id: null, label: name && message.senderAvailable !== false ? name : "발신자 정보 없음" };
+  const member = members.find((item) => item.id === id);
+  if (message.senderAvailable === false || member?.available === false)
+    return { id: null, label: "탈퇴한 사용자" };
+
+  const nickname = name || member?.nickname;
+  if (!nickname) return { id: null, label: "발신자 정보 없음" };
+  return {
+    id,
+    label: member?.nickname === nickname ? memberLabel(member, members) : nickname,
+    avatarId: message.senderAvatarId && message.senderAvatarId !== "default"
+      ? message.senderAvatarId
+      : member?.avatarId || "default",
+  };
+}
+
 const graphemes = typeof Intl.Segmenter === "function"
   ? new Intl.Segmenter("ko", { granularity: "grapheme" })
   : null;

@@ -2,15 +2,17 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "re
 import {
   MessageCircle,
   Users,
+  UserRound,
+  X,
   Plus,
   Send,
   ImagePlus,
   ArrowUpRight,
 } from "lucide-react";
-import { Chat, Media } from "../data";
+import { Chat, Media, Me } from "../data";
 import { watchChatRooms } from "../services/api/chat/chatRealtime";
 import { chatPageSize, takeChatPage } from "../services/initialChatPage";
-import { datedMessages, memberLabel, roomDate, roomInitial } from "../services/chatLabels";
+import { datedMessages, memberLabel, messageSender, roomDate, roomInitial } from "../services/chatLabels";
 import { isTemporaryReadError } from "../services/listCache";
 import { readSharedPost } from "../routes/sharedPost";
 import { ROUTES } from "../routes/routes";
@@ -20,6 +22,7 @@ import {
   go,
   usePageNavigation,
   Title,
+  Avatar,
   Section,
   Row,
   Result,
@@ -524,6 +527,54 @@ function rowTop(row, scroller) {
   return row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
 }
 
+const SenderAvatar = React.memo(function SenderAvatar({ id, label, avatarId, large = false }) {
+  // Use just the last digits for colour so even long IDs stay exact.
+  const tone = id ? Number(id.slice(-2)) % 5 : null;
+  return (
+    <span className="sender-avatar" data-tone={tone}>
+      <Avatar id={avatarId} large={large}
+        fallback={id ? roomInitial(label) : <UserRound size={20} />} />
+    </span>
+  );
+});
+
+function SenderProfile({ id, close }) {
+  const dialog = useRef(null);
+  const profile = useData((signal) => Me.getPublicProfile(id, { size: 1 }, undefined, signal), [id]);
+  useLayoutEffect(() => {
+    const el = dialog.current;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  return (
+    <dialog ref={dialog} className="sender-profile" aria-label="회원 프로필"
+      onCancel={(event) => { event.preventDefault(); close(); }}>
+      <button type="button" onClick={close} aria-label="프로필 닫기"><X size={20} /></button>
+      <Result state={profile}>{(user) => (
+        <>
+          <SenderAvatar id={user.id} avatarId={user.avatarId} label={user.nickname} large />
+          <h2>{user.nickname}</h2>
+          <small>{user.tier}</small>
+          {user.introduction && <p>{user.introduction}</p>}
+        </>
+      )}</Result>
+    </dialog>
+  );
+}
+
+function SenderButton({ sender }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="sender-button" type="button" aria-haspopup="dialog"
+        aria-label={sender.label + "님 프로필 보기"} onClick={() => setOpen(true)}>
+        <SenderAvatar {...sender} />
+      </button>
+      {open && <SenderProfile id={sender.id} close={() => setOpen(false)} />}
+    </>
+  );
+}
+
 function MessageArrival({ messages, ready, userId }) {
   const newest = useRef(null);
   const [arrival, setArrival] = useState(null);
@@ -583,8 +634,10 @@ function Room({ id }) {
     const visible = term ? messages.filter((m) =>
       (readSharedPost(m.text)?.title ?? m.text).toLowerCase().includes(term),
     ) : messages;
-    return datedMessages(visible);
-  }, [messages, term]);
+    return datedMessages(visible).map((row) => ({
+      ...row, sender: messageSender(row.message, room.data?.members),
+    }));
+  }, [messages, term, room.data?.members]);
   const { latest, receipt } = useVisibleRead(id, messages, q, room.data?.lastReadMessageId);
   function toLatest() {
     if (!scroller.current) return;
@@ -806,7 +859,7 @@ function Room({ id }) {
               {term ? "검색 결과가 없어요." : "첫 메시지를 보내보세요."}
             </Empty>
           )}
-          {results.map(({ message: m, divider, time }) => {
+          {results.map(({ message: m, divider, time, sender }) => {
             const own = m.senderId === String(user.id);
             const shared = readSharedPost(m.text);
             const dest =
@@ -821,9 +874,10 @@ function Room({ id }) {
               <React.Fragment key={m.id}>
                 {divider && <div className="chatdate" role="separator" aria-label={divider}>{divider}</div>}
                 <div className={"msg " + (own ? "mine" : "")}>
-                  <small>
-                    {m.senderNickname || "발신자 정보 없음"}
-                  </small>
+                  {!own && (sender.id
+                    ? <SenderButton key={sender.id} sender={sender} />
+                    : <SenderAvatar {...sender} />)}
+                  <small>{sender.label}</small>
                   <div className="bubble" id={"message-" + m.id} ref={m.id === lastId ? latest : null}>
                     {m.photo && !m.photo.deletedAt ? (
                       <SecureImage
@@ -845,7 +899,7 @@ function Room({ id }) {
                     {!own && (
                       <Link
                         to={"/me/report?type=CHAT_MESSAGE&id=" + m.id}
-                        aria-label={m.senderNickname ? m.senderNickname + "님의 메시지 신고" : "메시지 신고"}
+                        aria-label={sender.id ? sender.label + "님의 메시지 신고" : "메시지 신고"}
                         aria-describedby={"message-" + m.id}
                       >
                         신고

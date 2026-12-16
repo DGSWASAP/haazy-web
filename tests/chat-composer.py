@@ -332,6 +332,9 @@ def report_context(page, handlers):
     message = page.locator(".msg:not(.mine)")
     report = message.get_by_role("link", name="신고")
     page.locator(".messages").press("Tab")
+    profile = message.get_by_role("button", name="프로필 보기")
+    expect(profile).to_be_focused()
+    profile.press("Tab")
     expect(report).to_be_focused()
     assert message.evaluate("""el => {
         const box = el.getBoundingClientRect(), list = el.closest(".messages").getBoundingClientRect();

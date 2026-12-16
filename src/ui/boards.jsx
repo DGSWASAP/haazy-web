@@ -470,11 +470,23 @@ function Comment({ x, post, parent, after, setCounts, sequence }) {
     change = useTask(),
     [expanded, setExpanded] = useState(null);
   const mine = String(x.authorId) === String(user.id);
-  function update(write) {
+  const lastOperation = useRef(null);
+  function update(operation, write) {
     return change.run(async () => {
+      lastOperation.current = operation;
       await write();
       after();
     });
+  }
+  function cancelEdit(event) {
+    // Closing the disclosure alone keeps the draft. Only an explicit cancel
+    // resets this edit form to the most recently loaded comment.
+    const button = event.currentTarget;
+    button.form.reset();
+    if (lastOperation.current === "edit") change.setError("");
+    const panel = button.closest("details");
+    panel.open = false;
+    panel.querySelector("summary").focus();
   }
   return (
     <div className="comment">
@@ -499,7 +511,7 @@ function Comment({ x, post, parent, after, setCounts, sequence }) {
             <CommentEditor>
               <Form
                 disabled={change.busy}
-                onSave={(d) => update(() => C.updateComment(post, x.id, commentText(d.content)))}
+                onSave={(d) => update("edit", () => C.updateComment(post, x.id, commentText(d.content)))}
               >
                 <Field
                   name="content"
@@ -507,12 +519,15 @@ function Comment({ x, post, parent, after, setCounts, sequence }) {
                   value={x.content}
                   maxLength={1000}
                 />
+                <button type="button" onClick={cancelEdit}>
+                  {parent ? "답글 수정 취소" : "댓글 수정 취소"}
+                </button>
               </Form>
             </CommentEditor>
             <Action
               disabled={change.busy}
               ask="댓글을 삭제할까요?"
-              fn={() => update(() => parent
+              fn={() => update("delete", () => parent
                 ? C.deleteReply(post, parent, x.id)
                 : C.deleteComment(post, x.id))}
             >

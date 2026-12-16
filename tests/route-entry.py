@@ -75,4 +75,29 @@ def return_before_chat_load(page, handlers):
     assert len(reads) == 2 and len(pending) == 1
 
 
-run(change_destination, abandoned_failure, return_before_chat_load)
+def shared_chat_directory(page, handlers):
+    scripts, lists = [], []
+
+    def record(request):
+        if re.search(r"/assets/(chatApi|chatNames|chatDirectory)-[^/]+\.js$", request.url):
+            scripts.append(request.url)
+        if request.url.startswith(BASE + "/api/chat/rooms/my"):
+            lists.append(request.url)
+
+    page.on("request", record)
+    login(page, "/community")
+    article = page.locator('.communitylist a[href="/community/6"]').first
+    expect(article).to_be_visible()
+    assert not scripts and not lists
+    article.click()
+    expect(button(page, "공유")).to_be_visible()
+    assert len(scripts) == 1 and not lists
+    follow(page, "/me")
+    expect(page.locator(".profilelayout .profilecard")).to_be_visible()
+    assert len(scripts) == 1 and not lists
+    follow(page, "/chats")
+    expect(page.locator(".roomrow").first).to_be_visible()
+    assert len(scripts) == 1 and lists == [BASE + ROOMS]
+
+
+run(change_destination, abandoned_failure, return_before_chat_load, shared_chat_directory)

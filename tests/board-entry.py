@@ -19,7 +19,7 @@ def open_list(page):
     link = page.locator(f'.communitylist a[href="{PATH}"]')
     expect(link).to_be_visible()
     assert sum(bool(LIST.search(url)) for url in scripts) == 1
-    assert not any(re.search(r"/(boards|workflow|chatApi|photos)-", url) for url in scripts)
+    assert not any(re.search(r"/(boards|workflow|chatApi|chatNames|chatDirectory|photos)-", url) for url in scripts)
     return link
 
 

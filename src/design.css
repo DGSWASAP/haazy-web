@@ -196,6 +196,31 @@ a.primary:hover {
   border-radius: 100px;
   color: #747782;
   box-shadow: inset 0 2px 4px #21232d05;
+  gap: 0;
+}
+.search > label {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+.search:has(input:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
+.search:has(input:focus-visible) input { outline: none; }
+.search > button {
+  flex: none;
+  width: 38px;
+  min-height: 38px;
+  margin-inline-end: -10px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #50535c;
+  font-size: 21px;
+  line-height: 1;
+}
+@media (max-width: 700px) {
+  .homeheading .search > button { width: 32px; min-height: 32px; }
 }
 .search input {
   font-size: 14px;

@@ -488,16 +488,40 @@ export function SearchBox({
   label = "검색",
   placeholder = label,
 }) {
+  const input = useRef(null);
+  const composing = useRef(false);
+  function clear() {
+    onChange("");
+    input.current?.focus({ preventScroll: true });
+  }
   return (
-    <label className="search">
-      <Search size={18} />
-      <input
-        aria-label={label}
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    </label>
+    <div className="search">
+      <label>
+        <Search size={18} aria-hidden="true" />
+        <input
+          ref={input}
+          aria-label={label}
+          value={value}
+          placeholder={placeholder}
+          onChange={(e) => onChange(e.target.value)}
+          onCompositionStart={() => { composing.current = true; }}
+          onCompositionEnd={() => { composing.current = false; }}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape" || !value || composing.current ||
+                e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+            e.preventDefault();
+            e.stopPropagation();
+            clear();
+          }}
+        />
+      </label>
+      {value && (
+        <button type="button" onClick={clear}
+          aria-label={label === "검색" ? "검색어 지우기" : label + " 지우기"}>
+          <span aria-hidden="true">×</span>
+        </button>
+      )}
+    </div>
   );
 }
 export function Pager({ page, set, more }) {

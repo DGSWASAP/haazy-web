@@ -794,6 +794,9 @@ function TicketDetail({ id, report, admin, base }) {
             {!admin && <small> <TicketReceipt item={x} report={report} /></small>}
             <h2>{x.title || Safety.REPORT_TARGETS[x.targetType]}</h2>
             {admin && report && <AdminReportParties key={x.id} item={x} />}
+            {admin && report && x.reviewPostId && (
+              <Link className="button" to={"/admin/post-history/" + x.reviewPostId}>신고 게시글 검토</Link>
+            )}
             <p className="prose">{x.content || x.reason}</p>
             {x.answer && <p className="prose">답변 · {x.answer}</p>}
             {admin && x.target && (

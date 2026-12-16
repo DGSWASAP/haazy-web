@@ -9,9 +9,12 @@ import { Action, Empty, Extras, Field, Form, Link, Row, Title, fmt, useApp, useR
 import { Menu, PageList, Simple, Tickets } from "./account";
 import { Opinions } from "./workflow";
 
+const AdminPostHistory = React.lazy(() => import("./adminPostHistory"));
+
 const adminMenu = [
   ["/admin/users", "회원 · 포인트 관리", UserRound],
   ["/admin/reports", "신고 처리", Flag],
+  ["/admin/post-history", "게시글 조치 내역", ClipboardCheck],
   ["/admin/inquiries", "문의 처리", MessageSquare],
   ["/admin/reviews", "심부름 검토", ClipboardCheck],
   ["/notices", "공지 관리", Megaphone],
@@ -25,6 +28,7 @@ export function AdminPages({ parts: [_, kind, id] }) {
         <Menu items={adminMenu} />
       </>
     );
+  if (kind === "post-history") return <AdminPostHistory key={id} postId={id} />;
   if (kind === "users") return <UsersAdmin />;
   if (kind === "inquiries" || kind === "reports")
     return <Tickets kind={kind} id={id} admin />;

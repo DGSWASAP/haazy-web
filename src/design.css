@@ -1357,6 +1357,7 @@ main textarea {
 .settingslayout .menucards .row + .row {
   border-top: 1px solid #eeeef2;
 }
+.inbox-refresh[aria-disabled="true"] { opacity: .55; cursor: progress; }
 .inboxrow .action button {
   font-weight: 500;
 }

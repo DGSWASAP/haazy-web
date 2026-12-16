@@ -39,7 +39,8 @@ export function go(path, replace = false, fromLink = false) {
   // Only mark a known list → detail click; a bookmark still returns to its board.
   const board = path.match(/^(\/(?:community|errands|lost|notices))\/\d+$/)?.[1];
   const detailList = path.match(/^(\/chats|\/(?:admin|me)\/(?:reports|inquiries))\/\d+$/)?.[1];
-  const fromInbox = !replace && location.pathname === "/inbox" && /^\/(?:notices|errands|chats)\/\d+$/.test(path);
+  const fromInbox = !replace && location.pathname === "/inbox" &&
+    (path === "/settings/notifications" || /^\/(?:notices|errands|chats)\/\d+$/.test(path));
   const fromList = fromLink && !replace && (
     (board && [board, "/", "/explore"].includes(location.pathname)) ||
     (board && board !== "/notices" && /^\/chats\/\d+$/.test(location.pathname)) ||

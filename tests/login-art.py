@@ -18,6 +18,14 @@ with sync_playwright() as playwright:
         (390, 844, 1, "-220"),
         (390, 844, 2, "-440"),
         (390, 844, 3, ""),
+        (700, 960, 1, "-220"),
+        (701, 960, 1, "-440"),
+        (768, 1024, 1.5, "-440"),
+        (768, 1024, 2, ""),
+        (1024, 768, 1, "-440"),
+        (1024, 768, 1.25, ""),
+        (1189, 900, 1, "-440"),
+        (1190, 900, 1, ""),
         (1440, 960, 1, ""),
         (1440, 960, 2, ""),
     ]:
@@ -47,6 +55,9 @@ with sync_playwright() as playwright:
         assert set(transferred) == {asset + suffix + ".webp" for asset in ART}, transferred
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
         if suffix:
+            # A smaller file still covers every displayed pixel at this density.
+            widths = images.evaluate_all("imgs => imgs.map(img => parseFloat(getComputedStyle(img).width))")
+            assert all(w * dpr <= int(suffix[1:]) for w in widths), (widths, dpr, suffix)
             assert sum(transferred.values()) < 199016
         print(f"PASS {width}px @ {dpr}x {sum(transferred.values())} art bytes, {fonts[0][1]} font bytes", flush=True)
         context.close()

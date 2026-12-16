@@ -118,7 +118,7 @@ function revealTextarea({ target }) {
     if (document.activeElement === target) target.scrollIntoView({ block: "nearest" });
   });
 }
-function Layout({ user, route, onProfile, onLogout }) {
+function Layout({ user, route, onProfile, onLogout, profileRefresh }) {
   const [open, setOpen] = useState(false),
     [message, setMessage] = useState(null),
     [inboxUntil, setInboxUntil] = useState(null);
@@ -248,6 +248,16 @@ function Layout({ user, route, onProfile, onLogout }) {
       value={{
         user,
         saveProfile,
+        profileRefresh: {
+          busy: profileRefresh.busy,
+          reload() {
+            if (savingProfile.current) {
+              announce("프로필을 저장 중이에요. 저장 후 최신 정보를 확인합니다.");
+              return;
+            }
+            if (!profileRefresh.busy) profileRefresh.reload();
+          },
+        },
         announce,
         setInboxUntil,
         route,
@@ -458,6 +468,7 @@ function SignedIn({ token, route, logout }) {
   // This component is remounted for each login. A profile refresh in the
   // same login must not switch the owner of the existing forms and lists.
   const memberId = useRef(null);
+  const [afterSave, setAfterSave] = useState(false);
   const profile = useData(
     async (signal) => {
       const profileRead = Me.getMyProfile(token, signal);
@@ -471,7 +482,7 @@ function SignedIn({ token, route, logout }) {
       return member;
     },
     [token],
-    { keepOnReload: true },
+    { keepOnReload: true, trackRefresh: true },
   );
   if (profile.error)
     return (
@@ -482,14 +493,26 @@ function SignedIn({ token, route, logout }) {
       </main>
     );
   return (
-    <Result state={profile} refreshMessage="프로필을 저장했지만 최신 회원 정보를 다시 불러오지 못했어요.">
+    <Result state={profile} refreshMessage={afterSave
+      ? "프로필을 저장했지만 최신 회원 정보를 다시 불러오지 못했어요."
+      : "최신 회원 정보를 불러오지 못해 이전 정보를 표시하고 있어요."}>
       {(user) =>
         user ? (
           <Layout
             route={route}
             user={user}
             onLogout={logout}
-            onProfile={profile.refreshWith}
+            onProfile={(saved) => {
+              setAfterSave(true);
+              profile.refreshWith(saved);
+            }}
+            profileRefresh={{
+              busy: !!profile.refreshing,
+              reload() {
+                setAfterSave(false);
+                profile.reload();
+              },
+            }}
           />
         ) : null
       }

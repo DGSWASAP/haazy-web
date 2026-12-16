@@ -49,11 +49,11 @@ import {
   useRequestScope,
   uuid,
   fmt,
-  date,
 } from "./common";
 import { matchesBoardText, readErrandPage } from "../services/boardSearch";
 import { ErrandCard, PostRow } from "./home";
 import { FoundCard } from "./explore";
+import { PostByline } from "./postByline";
 import { Workflow } from "./workflow";
 const names = { community: "커뮤니티", errands: "심부름", lost: "분실물" };
 const detail = {
@@ -214,22 +214,17 @@ function Existing({ kind, id, edit }) {
           <>
             <Title title={x.title} back={"/" + kind} />
             <article className="panel article">
-              <div className="meta">
-                <img className="bylinepic" alt="" src="/brand/logo.webp" />
-                <span className="tag">
-                  {kind === "errands"
+              <PostByline
+                kind={kind}
+                item={x}
+                badge={
+                  kind === "errands"
                     ? getErrandStatusLabel(x.workflowStatus || x.status)
                     : kind === "lost"
                       ? getLostStatusLabel(x)
-                      : x.category}
-                </span>
-                {(x.authorId ?? x.requesterId) && (
-                  <Link to={"/members/" + (x.authorId ?? x.requesterId)}>
-                    {x.name || x.requesterNickname || "작성자 프로필"}
-                  </Link>
-                )}{" "}
-                {x.time || date(x.createdAt)}
-              </div>
+                      : x.category
+                }
+              />
               {kind === "errands" && <h2>{fmt(x.price)} P</h2>}
               <Gallery kind={kind} item={x} />
               <p className="prose">{x.body || x.content}</p>

@@ -64,6 +64,8 @@ import { memberLabel } from "../services/chatLabels";
 import { isTemporaryReadError } from "../services/listCache";
 import { Google } from "./auth";
 import { PostRow } from "./home";
+import { MemberAvatar } from "./memberAvatar";
+import { PostByline } from "./postByline";
 import { signOut } from "../services/session";
 const menus = {
   me: [
@@ -97,7 +99,8 @@ function ProfileCard({ u, own = false }) {
   return (
     <section className="profilecard">
       <div className="profiletop">
-        <Avatar id={u.avatarId} large />
+        {own ? <Avatar id={u.avatarId} large /> :
+          <MemberAvatar id={u.id} label={u.nickname} avatarId={u.avatarId} large />}
         <div>
           <h2>{u.nickname}</h2>
           <small>{u.tier}</small>
@@ -1241,7 +1244,7 @@ function NoticeDetail({ id, edit, admin }) {
           ) : (
             <>
               <h2>{n.title}</h2>
-              <small>{date(n.createdAt)}</small>
+              <PostByline kind="notices" item={n} />
               <p className="prose">{n.content}</p>
               {admin && (
                 <div className="actions">

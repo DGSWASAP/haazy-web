@@ -2,7 +2,6 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "re
 import {
   MessageCircle,
   Users,
-  UserRound,
   X,
   Plus,
   Send,
@@ -22,7 +21,6 @@ import {
   go,
   usePageNavigation,
   Title,
-  Avatar,
   Section,
   Row,
   Result,
@@ -46,6 +44,7 @@ import {
   useMediaQuery,
   uuid,
 } from "./common";
+import { MemberAvatar } from "./memberAvatar";
 // Invitation outcomes outlive individual search results.
 const InviteFailures = React.createContext([]);
 
@@ -527,17 +526,6 @@ function rowTop(row, scroller) {
   return row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
 }
 
-const SenderAvatar = React.memo(function SenderAvatar({ id, label, avatarId, large = false }) {
-  // Use just the last digits for colour so even long IDs stay exact.
-  const tone = id ? Number(id.slice(-2)) % 5 : null;
-  return (
-    <span className="sender-avatar" data-tone={tone}>
-      <Avatar id={avatarId} large={large}
-        fallback={id ? roomInitial(label) : <UserRound size={20} />} />
-    </span>
-  );
-});
-
 function SenderProfile({ id, close }) {
   const dialog = useRef(null);
   const profile = useData((signal) => Me.getPublicProfile(id, { size: 1 }, undefined, signal), [id]);
@@ -552,7 +540,7 @@ function SenderProfile({ id, close }) {
       <button type="button" onClick={close} aria-label="프로필 닫기"><X size={20} /></button>
       <Result state={profile}>{(user) => (
         <>
-          <SenderAvatar id={user.id} avatarId={user.avatarId} label={user.nickname} large />
+          <MemberAvatar id={user.id} avatarId={user.avatarId} label={user.nickname} large />
           <h2>{user.nickname}</h2>
           <small>{user.tier}</small>
           {user.introduction && <p>{user.introduction}</p>}
@@ -568,7 +556,7 @@ function SenderButton({ sender }) {
     <>
       <button className="sender-button" type="button" aria-haspopup="dialog"
         aria-label={sender.label + "님 프로필 보기"} onClick={() => setOpen(true)}>
-        <SenderAvatar {...sender} />
+        <MemberAvatar {...sender} />
       </button>
       {open && <SenderProfile id={sender.id} close={() => setOpen(false)} />}
     </>
@@ -876,7 +864,7 @@ function Room({ id }) {
                 <div className={"msg " + (own ? "mine" : "")}>
                   {!own && (sender.id
                     ? <SenderButton key={sender.id} sender={sender} />
-                    : <SenderAvatar {...sender} />)}
+                    : <MemberAvatar {...sender} />)}
                   <small>{sender.label}</small>
                   <div className="bubble" id={"message-" + m.id} ref={m.id === lastId ? latest : null}>
                     {m.photo && !m.photo.deletedAt ? (

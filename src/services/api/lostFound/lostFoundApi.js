@@ -73,6 +73,8 @@ function normalizeItem(raw, expectedId) {
     id,
     type: raw.type,
     authorId: raw.authorId == null ? null : positiveId(raw.authorId),
+    authorNickname: raw.authorNickname,
+    authorAvatarId: raw.authorAvatarId,
     categoryId: raw.categoryId,
     title: raw.title,
     content: raw.content ?? null,

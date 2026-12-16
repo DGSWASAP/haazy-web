@@ -49,16 +49,17 @@ export function normalizePost(post) {
     typeof post.content !== "string"
   )
     throw new Error("게시글 응답에 id, title, content가 필요합니다.");
+  const authorNickname = post.authorNickname || post.author?.nickname || post.nickname;
   return {
     id: String(post.id),
     authorId: post.authorId,
+    authorNickname,
+    authorAvatarId: post.authorAvatarId ?? post.author?.avatarId,
     categoryId: post.categoryId,
     title: post.title,
     body: post.content,
     name:
-      post.authorNickname ||
-      post.author?.nickname ||
-      post.nickname ||
+      authorNickname ||
       post.authorName ||
       post.author?.name ||
       post.name ||

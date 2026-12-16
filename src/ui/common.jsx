@@ -53,7 +53,7 @@ export function go(path, replace = false, fromLink = false) {
   }
   const nestedDetail = path.startsWith("/me/report?") || /^\/members\/\d+$/.test(path);
   if (fromLink && !replace && nestedDetail &&
-      /^\/(?:(?:community|errands|lost|members)\/\d+|chats\/\d+(?:\/members)?)$/.test(location.pathname)) {
+      /^\/(?:(?:community|errands|lost|notices|members)\/\d+|chats\/\d+(?:\/members)?)$/.test(location.pathname)) {
     origin.fromDetail = location.pathname;
   }
   history[replace ? "replaceState" : "pushState"](origin, "", path);

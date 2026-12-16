@@ -1093,20 +1093,26 @@ a.primary:hover {
   max-width: 850px;
   margin-bottom: 22px;
 }
-.article .bylinepic {
-  width: 41px;
-  height: 41px;
-  object-fit: cover;
-  border-radius: 12px;
-  border: 1px solid #ededf0;
-}
-.article .meta {
-  font-size: 13px;
+.post-byline {
   gap: 9px;
 }
-.article .meta a {
-  font-weight: 750;
+.post-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 12px;
   color: var(--ink);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.post-author > :first-child {
+  flex: none;
+}
+a.post-author:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .article > .prose,
 .opinions > .prose {

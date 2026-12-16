@@ -16,6 +16,7 @@ import { getLostStatusLabel } from "../constants/lostFound";
 import { ROUTES } from "../routes/routes";
 import { sharedPostMessage } from "../routes/sharedPost";
 import { requestPhoto } from "../services/api/photoResponse";
+import { PostLocation } from "./postLocation";
 import { currentListCache, isTemporaryReadError } from "../services/listCache";
 import { roomOptions } from "../services/chatLabels";
 import { communityBoardQuery, communityPageSize, readCommunityBoard } from "../services/communityBoard";
@@ -969,45 +970,12 @@ function Editor({ kind, item }) {
                 />
               </label>
               {kind !== "community" && (
-                <>
-                  <label className="field">
-                    장소
-                    <input
-                      value={loc}
-                      required={kind === "lost"}
-                      maxLength={255}
-                      onChange={(e) => {
-                        locationRequest.cancel();
-                        setLoc(e.target.value);
-                      }}
-                    />
-                  </label>
-                  <Action
-                    fn={() =>
-                      new Promise((resolve, reject) => {
-                        const signal = locationRequest.start();
-                        navigator.geolocation.getCurrentPosition(
-                          (p) => {
-                            if (signal.aborted) return resolve();
-                            setLoc(
-                              "위도 " +
-                                p.coords.latitude.toFixed(3) +
-                                ", 경도 " +
-                                p.coords.longitude.toFixed(3),
-                            );
-                            resolve();
-                          },
-                          () => signal.aborted
-                            ? resolve()
-                            : reject(Error("위치를 확인할 수 없습니다. 직접 입력해주세요.")),
-                          { timeout: 10000 },
-                        );
-                      })
-                    }
-                  >
-                    현재 위치 사용
-                  </Action>
-                </>
+                <PostLocation
+                  value={loc}
+                  onChange={setLoc}
+                  required={kind === "lost"}
+                  request={locationRequest}
+                />
               )}
               {kind === "errands" && (
                 <Field

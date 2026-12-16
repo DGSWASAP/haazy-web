@@ -816,6 +816,23 @@ function TicketReceipt({ item, report }) {
     </>
   );
 }
+function ReportProcessedAt({ status, processedAt }) {
+  if (status === "PENDING" || typeof processedAt !== "string") return null;
+  // ReportResponse uses an Instant. Date.parse also accepts ambiguous strings
+  // and silently rolls a date such as February 30 into March.
+  const instant = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+  const day = instant.exec(processedAt)?.[1];
+  if (!day) return null;
+  const time = Date.parse(processedAt);
+  if (!Number.isFinite(time) || new Date(day).toISOString().slice(0, 10) !== day) return null;
+  return (
+    <p>
+      처리 일시 · <time dateTime={processedAt}>
+        {new Date(time).toLocaleString("ko-KR", { dateStyle: "long", timeStyle: "short" })}
+      </time>
+    </p>
+  );
+}
 function TicketList({ report, admin, title, base }) {
   const [{ page, filter }, update] = useBoardView({ page: 0, filter: "" });
   const fetcher = admin
@@ -945,6 +962,7 @@ function TicketDetail({ id, report, admin, base, Conversation }) {
               }
             </span>
             {!admin && <small> <TicketReceipt item={x} report={report} /></small>}
+            {!admin && report && <ReportProcessedAt status={x.status} processedAt={x.processedAt} />}
             <h2>{x.title || Safety.REPORT_TARGETS[x.targetType]}</h2>
             {admin && report && <AdminReportParties key={x.id} item={x} />}
             {admin && report && x.reviewPostId && (

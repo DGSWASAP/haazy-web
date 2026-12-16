@@ -66,7 +66,7 @@ import { memberLabel } from "../services/chatLabels";
 import { isTemporaryReadError } from "../services/listCache";
 import { Google } from "./auth";
 import { PostRow } from "./home";
-import { signOut } from "../services/session";
+import { getSessionRevision, signOut } from "../services/session";
 const menus = {
   me: [
     ["/me/edit", "프로필 수정", IdCard],
@@ -863,6 +863,21 @@ function TicketDetail({ id, report, admin, base, Conversation }) {
   const [selectedStatus, setSelectedStatus] = useState(null);
   const [alreadyProcessed, setAlreadyProcessed] = useState(false);
   const [saved, setSaved] = useState(null);
+  const owner = useRef(getSessionRevision()).current;
+  const check = useRequestScope();
+  const review = useRef(null);
+  const statusInput = useRef(null);
+  useEffect(() => {
+    if (saved?.review) review.current?.focus();
+    else if (saved?.resumed) statusInput.current?.focus();
+  }, [saved]);
+  function resume(keep) {
+    setSelectedStatus(keep ? saved.draft.status : null);
+    setSaved({
+      data: saved.data, revision: saved.revision + 1, resumed: true,
+      draft: keep ? saved.draft : null,
+    });
+  }
   function clearReceipt() {
     if (saved?.showReceipt) setSaved({ ...saved, showReceipt: false });
   }
@@ -879,6 +894,8 @@ function TicketDetail({ id, report, admin, base, Conversation }) {
       sig,
     ),
   );
+  // Keep denied data hidden through the retry until the new read starts.
+  useEffect(() => { if (s.busy && saved?.error) setSaved(null); }, [s.busy, saved?.error]);
   return (
     <Simple title={report ? "신고 상세" : "문의 상세"} back={base}>
       {alreadyProcessed && (
@@ -901,7 +918,7 @@ function TicketDetail({ id, report, admin, base, Conversation }) {
               <Link className="button" to={"/admin/post-history/" + x.reviewPostId}>신고 게시글 검토</Link>
             )}
             <p className="prose">{x.content || x.reason}</p>
-            {x.answer && <p className="prose">답변 · {x.answer}</p>}
+            {!saved?.review && x.answer && <p className="prose">답변 · {x.answer}</p>}
             {admin && x.target && (
               <p>
                 {x.target.available
@@ -920,14 +937,37 @@ function TicketDetail({ id, report, admin, base, Conversation }) {
             {alreadyProcessed && x.status === "PENDING" && (
               <button onClick={s.reload}>최신 상태 확인</button>
             )}
+            {saved?.review && (
+              <section className="inset" tabIndex={-1} ref={review} aria-label="문의 변경 확인">
+                <p role="alert">작성 중 문의가 변경되어 저장하지 않았어요. 최신 처리 상태와 답변을 확인해 주세요.</p>
+                <p className="prose">최신 상태 · {Member.INQUIRY_LABELS[x.status]}{"\n"}최신 답변 · {x.answer || "없음"}</p>
+                <div className="actions">
+                  <button type="button" onClick={() => resume(true)}>작성하던 내용 유지</button>
+                  <button type="button" onClick={() => resume(false)}>최신 내용으로 바꾸기</button>
+                </div>
+              </section>
+            )}
             {admin && (!report || (x.status === "PENDING" && !alreadyProcessed)) && (
               <Form
                 key={saved?.revision ?? 0}
                 label="처리 결과 저장"
+                disabled={saved?.review}
                 onSave={async (d) => {
                   clearReceipt();
                   try {
-                    const updated = await (report ? Support.processReport : Support.processInquiry)(id, d);
+                    let updated;
+                    if (report) updated = await Support.processReport(id, d);
+                    else {
+                      const result = await Support.saveReviewedInquiry(x, d, owner, check.start());
+                      if (result.changed) {
+                        setSaved({
+                          data: result.changed, draft: d, review: true,
+                          revision: (saved?.revision ?? 0) + 1,
+                        });
+                        return;
+                      }
+                      updated = result.saved;
+                    }
                     const field = report ? "resolutionNote" : "answer";
                     const stored = (updated[field] ?? "").trim().replace(/\r\n/g, "\n");
                     const matches = stored === d[field].trim().replace(/\r\n/g, "\n");
@@ -940,6 +980,11 @@ function TicketDetail({ id, report, admin, base, Conversation }) {
                     });
                     setSelectedStatus(null);
                   } catch (error) {
+                    if (!report && [401, 403, 404].includes(error.status)) {
+                      setSelectedStatus(null);
+                      setSaved({ error, reload: s.reload });
+                      return;
+                    }
                     if (!report || error.status !== 409 || error.data?.code !== "REPORT_ALREADY_PROCESSED")
                       throw error;
                     setAlreadyProcessed(true);
@@ -950,7 +995,8 @@ function TicketDetail({ id, report, admin, base, Conversation }) {
                 <Field
                   label="처리 상태"
                   name="status"
-                  value={report ? "" : x.status}
+                  ref={statusInput}
+                  value={report ? "" : saved?.draft?.status ?? x.status}
                   onChange={(event) => {
                     clearReceipt();
                     setSelectedStatus(event.target.value);
@@ -972,7 +1018,7 @@ function TicketDetail({ id, report, admin, base, Conversation }) {
                   maxLength={report ? 1000 : 5000}
                   optional={report || (selectedStatus ?? x.status) !== "ANSWERED"}
                   onChange={clearReceipt}
-                  value={report ? x.resolutionNote : saved?.unconfirmed ?? x.answer}
+                  value={report ? x.resolutionNote : saved?.draft?.answer ?? saved?.unconfirmed ?? x.answer}
                 />
                 <small>
                   {report ? "처리 메모는 선택 사항이에요." : "답변 완료로 처리할 때만 답변이 필요해요."}

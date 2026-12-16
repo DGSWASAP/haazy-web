@@ -63,10 +63,12 @@ def admin_ticket(page, handlers, report):
     status = page.get_by_role("combobox", name="처리 상태", exact=True)
     status.select_option("RESOLVED" if report else "ANSWERED")
     page.locator("main textarea").fill("확인했습니다.")
-    with page.expect_request(BASE + f"{path}/{BIG}") as saved:
-        button(page, "처리 결과 저장").click()
-    assert saved.value.method == "PATCH"
+    requests = []
+    detail_url = BASE + f"{path}/{BIG}"
+    page.on("request", lambda req: requests.append(req.method) if req.url == detail_url else None)
+    button(page, "처리 결과 저장").click()
     expect(page.get_by_text("처리 결과를 저장했어요.", exact=True)).to_be_visible()
+    assert requests == (["PATCH"] if report else ["GET", "PATCH"])
     expect(page.locator("main")).to_contain_text("확인했습니다.")
 
 

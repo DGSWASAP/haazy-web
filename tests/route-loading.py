@@ -27,9 +27,9 @@ def run(browser):
     page.get_by_label("비밀번호", exact=True).fill("demo-only")
     page.get_by_role("button", name="로그인", exact=True).click()
     expect(page.locator(".showcase .offer").first).to_be_visible()
-    assert not any(re.search(r"/(boards|explore|chat|admin|account)-", path) for path in scripts)
+    assert not any(re.search(r"/(boardList|boards|explore|chat|admin|account)-", path) for path in scripts)
 
-    board_chunk = re.compile(r"/assets/boards-[^/]+\.js$")
+    board_chunk = re.compile(r"/assets/boardList-[^/]+\.js$")
     page.route(board_chunk, lambda route: route.fulfill(status=404, body="Old chunk missing"))
     page.locator('.sidebar a[href="/community"]').first.click()
     expect(page.locator("#main").get_by_role("alert")).to_contain_text("화면을 불러오지 못했습니다.")

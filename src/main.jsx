@@ -32,20 +32,36 @@ import { prepareChatPage } from "./services/initialChatPage";
 import { Avatar, Context, Link, go, useData, Result, Action } from "./ui/common";
 import { Home } from "./ui/home";
 import { AuthPage } from "./ui/auth";
-import { RouteContent } from "./ui/routeContent";
+import { boardConfig } from "./ui/boardConfig";
+import { RouteContent, RouteLoading } from "./ui/routeContent";
 import { VersionUpdate } from "./ui/versionUpdate";
 import "./style.css";
 import "./design.css";
 
 const Explore = lazy(() => import("./ui/explore").then(({ Explore }) => ({ default: Explore })));
 let boardsModule, chatModule;
-const loadBoards = () => boardsModule ??= import("./ui/boards");
+const loadBoards = () => boardsModule ??= import("./ui/boardList");
 const loadChat = () => chatModule ??= import("./ui/chat");
-const Boards = lazy(() => loadBoards().then(({ Boards }) => ({ default: Boards })));
+const BoardList = lazy(loadBoards);
+const Boards = lazy(() => import("./ui/boards").then(({ Boards }) => ({ default: Boards })));
 const ChatPages = lazy(() => loadChat().then(({ ChatPages }) => ({ default: ChatPages })));
 const AdminPages = lazy(() => import("./ui/admin").then(({ AdminPages }) => ({ default: AdminPages })));
 const Account = lazy(() => import("./ui/account").then(({ Account }) => ({ default: Account })));
 const GuidesPage = lazy(() => import("./ui/account").then(({ GuidesPage }) => ({ default: GuidesPage })));
+
+function BoardPost({ parts }) {
+  const [kind, id] = parts;
+  // Commit the read while the article/editor chunk loads. A route change
+  // still disposes the ordinary detail request, without retaining a result.
+  const state = useData((signal) => boardConfig[kind].read(id, undefined, signal), [kind, id], {
+    enabled: id !== "new",
+  });
+  return (
+    <React.Suspense fallback={<RouteLoading />}>
+      <Boards parts={parts} state={state} />
+    </React.Suspense>
+  );
+}
 
 const nav = [
   ["/", "홈", House],
@@ -198,7 +214,9 @@ function Layout({ user, route, onProfile, onLogout }) {
   if (key === "home") content = <Home />;
   else if (key === "explore") content = <Explore />;
   else if (["errands", "community", "lost", "write"].includes(key))
-    content = <Boards parts={parts} />;
+    content = key === "write" || !parts[1]
+      ? <BoardList kind={key} />
+      : <BoardPost parts={parts} />;
   else if (key === "chats") content = <ChatPages parts={parts} />;
   else if (key === "admin")
     content =

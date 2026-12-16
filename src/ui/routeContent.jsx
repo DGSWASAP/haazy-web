@@ -20,10 +20,14 @@ class RouteErrorBoundary extends Component {
   }
 }
 
+export function RouteLoading() {
+  return <div className="state" role="status">불러오는 중…</div>;
+}
+
 export function RouteContent({ children }) {
   return (
     <RouteErrorBoundary>
-      <Suspense fallback={<div className="state" role="status">불러오는 중…</div>}>
+      <Suspense fallback={<RouteLoading />}>
         {children}
       </Suspense>
     </RouteErrorBoundary>

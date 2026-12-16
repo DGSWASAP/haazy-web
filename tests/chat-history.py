@@ -128,4 +128,36 @@ def first_read(page, handlers):
     assert reads == [BIG]
 
 
-run(order, deleted_photo, manual_retry, first_read)
+def typing_during_refresh(page, handlers):
+    source = DEMO[MESSAGES]["json"]
+    rows = [
+        {**source[n % 2], "id": n + 101, "content": f"대화 {n + 1}"}
+        for n in range(100)
+    ]
+    handlers["GET", MESSAGES] = lambda route: route.fulfill(json=rows)
+    handlers["PUT", ROOM + "/read"] = lambda route: route.fulfill(status=204)
+    login(page, "/chats/5")
+    bubbles = page.locator(".bubble")
+    expect(bubbles).to_have_count(100)
+    expect(page.locator(".statuspill")).to_have_text("실시간 연결")
+    draft = field(page, "메시지")
+    send = button(page, "메시지 보내기")
+    draft.press("a")
+    expect(send).to_be_enabled()
+    draft.press("Backspace")
+    expect(send).to_be_disabled()
+    draft.fill("답장 작성 중")
+    draft.press("ArrowLeft")
+    rows[0] = {**rows[0], "content": "기록 변경", "revision": 1}
+    rows.append({**source[1], "id": 201, "content": "새로 도착"})
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(bubbles.first).to_have_text("기록 변경")
+    expect(bubbles.last).to_have_text("새로 도착")
+    expect(bubbles.last).to_be_in_viewport()
+    expect(draft).to_be_focused()
+    expect(draft).to_have_value("답장 작성 중")
+    assert draft.evaluate("el => el.selectionStart === el.value.length - 1")
+    expect(send).to_be_enabled()
+
+
+run(order, deleted_photo, manual_retry, first_read, typing_during_refresh)

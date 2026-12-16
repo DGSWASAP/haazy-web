@@ -600,6 +600,72 @@ function MessageArrival({ messages, ready, userId }) {
   );
 }
 
+// Typing in the composer does not change the ordered history or its controls.
+const MessageRows = React.memo(function MessageRows({ id, results, userId, lastId, latest, applyConfirmed }) {
+  return results.map(({ message: m, divider, time, sender }) => {
+    const own = m.senderId === String(userId);
+    const shared = readSharedPost(m.text);
+    const dest =
+      shared &&
+      {
+        [ROUTES.HOME]: "/community/",
+        [ROUTES.ERRAND_DETAIL]: "/errands/",
+        [ROUTES.LOST_FOUND_DETAIL]: "/lost/",
+      }[shared.href.pathname] +
+        (shared.href.params.id || shared.href.params.postId);
+    return (
+      <React.Fragment key={m.id}>
+        {divider && <div className="chatdate" role="separator" aria-label={divider}>{divider}</div>}
+        <div className={"msg " + (own ? "mine" : "")}>
+          {!own && (sender.id
+            ? <SenderButton key={sender.id} sender={sender} />
+            : <SenderAvatar {...sender} />)}
+          <small>{sender.label}</small>
+          <div className="bubble" id={"message-" + m.id} ref={m.id === lastId ? latest : null}>
+            {m.photo && !m.photo.deletedAt ? (
+              <SecureImage
+                key={m.id + ":" + m.revision}
+                load={(s) => Media.getChatPhoto(id, m.id, s)}
+                label="채팅 사진"
+                dimensions={Media.hasChatPhotoSize(m.photo) ? m.photo : undefined}
+                download
+              />
+            ) : shared ? (
+              <Link to={dest}>
+                {shared.title} <ArrowUpRight size={14} />
+              </Link>
+            ) : (
+              m.text
+            )}
+          </div>
+          <div className="msgmeta">
+            {time}
+            {!own && (
+              <Link
+                to={"/me/report?type=CHAT_MESSAGE&id=" + m.id}
+                aria-label={sender.id ? sender.label + "님의 메시지 신고" : "메시지 신고"}
+                aria-describedby={"message-" + m.id}
+              >
+                신고
+              </Link>
+            )}
+            {own && m.photo && !m.photo.deletedAt && (
+              <Action
+                ask="이 사진을 삭제할까요?"
+                fn={async () => {
+                  applyConfirmed(await Media.deleteChatPhoto(id, m.id));
+                }}
+              >
+                사진 삭제
+              </Action>
+            )}
+          </div>
+        </div>
+      </React.Fragment>
+    );
+  });
+});
+
 function Room({ id }) {
   // The desktop room list and the message search can share a history entry.
   const [{ q }, saveFilter] = useBoardView({ q: "" }, "messageFilter");
@@ -768,7 +834,7 @@ function Room({ id }) {
     if (follow.current && latest.current) toLatest();
     else setUnseen(true);
   }, [lastId]);
-  function applyConfirmed(message) {
+  const applyConfirmed = React.useCallback((message) => {
     if (!reload.current) return;
     // A successful write already contains the validated message. An older poll
     // must not undo it while the follow-up read is pending or unavailable.
@@ -778,7 +844,7 @@ function Room({ id }) {
       return orderedHistory([...list, message]);
     });
     reload.current();
-  }
+  }, []);
   async function send() {
     let message;
     if (photo) {
@@ -857,68 +923,14 @@ function Room({ id }) {
               {term ? "검색 결과가 없어요." : "첫 메시지를 보내보세요."}
             </Empty>
           )}
-          {results.map(({ message: m, divider, time, sender }) => {
-            const own = m.senderId === String(user.id);
-            const shared = readSharedPost(m.text);
-            const dest =
-              shared &&
-              {
-                [ROUTES.HOME]: "/community/",
-                [ROUTES.ERRAND_DETAIL]: "/errands/",
-                [ROUTES.LOST_FOUND_DETAIL]: "/lost/",
-              }[shared.href.pathname] +
-                (shared.href.params.id || shared.href.params.postId);
-            return (
-              <React.Fragment key={m.id}>
-                {divider && <div className="chatdate" role="separator" aria-label={divider}>{divider}</div>}
-                <div className={"msg " + (own ? "mine" : "")}>
-                  {!own && (sender.id
-                    ? <SenderButton key={sender.id} sender={sender} />
-                    : <SenderAvatar {...sender} />)}
-                  <small>{sender.label}</small>
-                  <div className="bubble" id={"message-" + m.id} ref={m.id === lastId ? latest : null}>
-                    {m.photo && !m.photo.deletedAt ? (
-                      <SecureImage
-                        key={m.id + ":" + m.revision}
-                        load={(s) => Media.getChatPhoto(id, m.id, s)}
-                        label="채팅 사진"
-                        dimensions={Media.hasChatPhotoSize(m.photo) ? m.photo : undefined}
-                        download
-                      />
-                    ) : shared ? (
-                      <Link to={dest}>
-                        {shared.title} <ArrowUpRight size={14} />
-                      </Link>
-                    ) : (
-                      m.text
-                    )}
-                  </div>
-                  <div className="msgmeta">
-                    {time}
-                    {!own && (
-                      <Link
-                        to={"/me/report?type=CHAT_MESSAGE&id=" + m.id}
-                        aria-label={sender.id ? sender.label + "님의 메시지 신고" : "메시지 신고"}
-                        aria-describedby={"message-" + m.id}
-                      >
-                        신고
-                      </Link>
-                    )}
-                    {own && m.photo && !m.photo.deletedAt && (
-                      <Action
-                        ask="이 사진을 삭제할까요?"
-                        fn={async () => {
-                          applyConfirmed(await Media.deleteChatPhoto(id, m.id));
-                        }}
-                      >
-                        사진 삭제
-                      </Action>
-                    )}
-                  </div>
-                </div>
-              </React.Fragment>
-            );
-          })}
+          <MessageRows
+            id={id}
+            results={results}
+            userId={user.id}
+            lastId={lastId}
+            latest={latest}
+            applyConfirmed={applyConfirmed}
+          />
           </div>
         </div>
         <form

@@ -160,4 +160,68 @@ def typing_during_refresh(page, handlers):
     expect(send).to_be_enabled()
 
 
-run(order, deleted_photo, manual_retry, first_read, typing_during_refresh)
+def same_history_visible_again(page, handlers):
+    page.add_init_script("""Object.defineProperty(document, 'hidden', {
+      configurable: true, get: () => !window.tabShown,
+    })""")
+    reads = []
+    rows = [{**DEMO[MESSAGES]["json"][1], "id": 501, "content": "같은 이력"}]
+    room = {**DEMO[ROOM]["json"], "lastReadMessageId": 1}
+    handlers["GET", ROOM] = lambda route: route.fulfill(json=room)
+    handlers["GET", MESSAGES] = lambda route: route.fulfill(json=rows)
+
+    def mark(route):
+        reads.append(route.request.post_data_json["lastReadMessageId"])
+        route.fulfill(status=204)
+
+    handlers["PUT", ROOM + "/read"] = mark
+    login(page, "/chats/5")
+    expect(page.locator(".statuspill")).to_have_text("실시간 연결")
+    expect(page.locator(".bubble")).to_have_text("같은 이력")
+    assert not reads
+    with page.expect_response(BASE + ROOM + "/read"):
+        page.evaluate("""() => {
+            window.tabShown = true;
+            document.dispatchEvent(new Event('visibilitychange'));
+        }""")
+    assert reads == [501], reads
+
+    # An unchanged revision does not guarantee the server returned the same text.
+    rows[0] = {**rows[0], "content": "같은 ID, 바뀐 이력"}
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(page.locator(".bubble")).to_have_text("같은 ID, 바뀐 이력")
+    rows.clear()
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(page.locator(".bubble")).to_have_count(0)
+    assert reads == [501], reads
+
+
+def updated_metadata(page, handlers):
+    path = MESSAGES + "/31/photo"
+    rows = [{"chatRoomId": 5, "id": 31, "kind": "PHOTO", "revision": 0, "senderId": BIG,
+             "senderNickname": "처음 이름", "photo": {"url": path, "width": 200, "height": 300}}]
+    requests = []
+
+    def photo(route):
+        requests.append(1)
+        route.fulfill(path=PHOTO, content_type="image/jpeg")
+
+    handlers["GET", path] = photo
+    handlers["GET", MESSAGES] = lambda route: route.fulfill(json=rows)
+    handlers["PUT", ROOM + "/read"] = lambda route: route.fulfill(status=204)
+    login(page, "/chats/5")
+    img = page.locator(".bubble img[src]")
+    expect(img).to_have_css("--photo-width", "200px")
+    expect(page.locator(".msg small")).to_have_text("처음 이름")
+    expect(page.locator(".statuspill")).to_have_text("실시간 연결")
+
+    rows[0]["senderNickname"] = "바뀐 이름"
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(page.locator(".msg small")).to_have_text("바뀐 이름")
+    rows[0]["photo"]["width"] = 300
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(img).to_have_css("--photo-width", "300px")
+    assert requests == [1], requests
+
+
+run(order, deleted_photo, manual_retry, first_read, typing_during_refresh, same_history_visible_again, updated_metadata)

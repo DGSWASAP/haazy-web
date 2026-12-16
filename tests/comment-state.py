@@ -75,4 +75,40 @@ def collapse_edit(page, handlers):
     assert len(reads) == 2
 
 
-run(edit_delete, collapse_edit)
+def only_requested_editors(page, handlers):
+    rows = [{**MINE, "id": i, "content": f"댓글 {i}"} for i in range(1, 51)]
+    handlers["GET", COMMENTS] = lambda r: r.fulfill(json=rows)
+    pending = []
+    path = COMMENTS + "/50"
+    handlers["PATCH", path] = pending.append
+    login(page, "/community/6")
+    comments = page.locator(".comment")
+    editors = comments.locator("form")
+    expect(comments).to_have_count(50)
+    expect(comments.locator("summary")).to_have_count(50)
+    expect(editors).to_have_count(0)
+    last = comments.last
+    summary = last.locator("summary")
+    summary.press("Enter")
+    page.keyboard.press("Tab")
+    edit = last.locator("input[name=content]")
+    expect(edit).to_be_focused()
+    expect(editors).to_have_count(1)
+    edit.fill("접은 뒤에도 유지")
+    with page.expect_request(BASE + path):
+        edit.press("Enter")
+    expect(edit).not_to_be_editable()
+    summary.press("Enter")
+    expect(edit).to_be_hidden()
+    expect(editors).to_have_count(1)
+    pending.pop().fulfill(status=503, json={})
+    summary.press("Enter")
+    expect(edit).to_be_editable()
+    expect(edit).to_have_value("접은 뒤에도 유지")
+    expect(last.get_by_role("alert")).to_be_visible()
+    other = open_edit(comments.first)
+    expect(other).to_have_value("댓글 1")
+    expect(editors).to_have_count(2)
+
+
+run(edit_delete, collapse_edit, only_requested_editors)

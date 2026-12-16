@@ -428,7 +428,7 @@ function Comment({ x, post, parent, after }) {
         )}
         {mine ? (
           <>
-            <Extras title="내용 수정">
+            <CommentEditor>
               <Form
                 disabled={change.busy}
                 onSave={(d) => update(() => C.updateComment(post, x.id, commentText(d.content)))}
@@ -440,7 +440,7 @@ function Comment({ x, post, parent, after }) {
                   maxLength={1000}
                 />
               </Form>
-            </Extras>
+            </CommentEditor>
             <Action
               disabled={change.busy}
               ask="댓글을 삭제할까요?"
@@ -510,6 +510,20 @@ async function removePhoto(kind, item, photo, signal) {
     cache.invalidate(kind);
     return fresh.photos;
   }
+}
+function CommentEditor({ children }) {
+  // After the first open, folding the panel must keep an unsaved edit or a
+  // pending submission. Other rows need only their summary until then.
+  const [started, start] = useState(false);
+  return (
+    <details className="extra" onToggle={({ currentTarget }) => {
+      if (currentTarget.open) start(true);
+    }}>
+      {/* The native toggle event can arrive after a fast keyboard Tab. */}
+      <summary onClick={() => start(true)}>내용 수정</summary>
+      {started && <div>{children}</div>}
+    </details>
+  );
 }
 function Preview({ file }) {
   const [url, set] = useState("");

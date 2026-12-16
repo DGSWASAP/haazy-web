@@ -60,6 +60,7 @@ import {
   date,
 } from "./common";
 import { BASE_URL } from "../constants/api";
+import { listMyModeration } from "../services/api/community/moderationApi";
 import { memberLabel } from "../services/chatLabels";
 import { isTemporaryReadError } from "../services/listCache";
 import { Google } from "./auth";
@@ -73,6 +74,7 @@ const menus = {
     ["/me/errands", "내 심부름", HandHelping],
     ["/me/inquiries", "내 문의", MessageSquare],
     ["/me/reports", "내 신고", Flag],
+    ["/me/post-moderation", "게시글 조치 내역", ShieldCheck],
     ["/me/blocks", "차단 관리", UserMinus],
     ["/settings", "계정 설정", Cog],
   ],
@@ -330,6 +332,18 @@ export function Account({ parts: [root, page, id] }) {
     if (page === "errands") return <MyErrands />;
     if (page === "points") return <Points />;
     if (page === "report") return <ReportForm />;
+    if (page === "post-moderation" && !id)
+      return (
+        <>
+          <Title title="내 게시글 조치 내역" back="/me" sub="표시 시각은 한국 시간 기준입니다." />
+          <PageList
+            load={listMyModeration}
+            empty="게시글 조치 내역이 없습니다."
+            render={(notice) => <ModerationNotice notice={notice} />}
+          />
+          <p><Link className="button" to="/me/inquiries">조치에 대해 문의하기</Link></p>
+        </>
+      );
     if (page === "blocks")
       return (
         <>
@@ -369,6 +383,31 @@ export function Account({ parts: [root, page, id] }) {
     </Simple>
   );
 }
+const noticeTime = new Intl.DateTimeFormat("ko-KR", {
+  dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Seoul",
+});
+
+function ModerationNotice({ notice }) {
+  const heading = "moderation-" + notice.id;
+  return (
+    <article className="moderation-notice" data-page-item tabIndex={-1} aria-labelledby={heading}>
+      <h2 id={heading}>
+        게시글 #{notice.postId}
+        <span data-restored={!!notice.restoredAt}>{notice.restoredAt ? "복구됨" : "숨김 조치"}</span>
+      </h2>
+      <p><strong>적용 기준</strong> {notice.rule}</p>
+      <p><strong>숨김 사유</strong> {notice.reason}</p>
+      <small>조치 시각 <time dateTime={notice.createdAt}>{noticeTime.format(new Date(notice.createdAt))}</time></small>
+      {notice.restoredAt && (
+        <>
+          <p><strong>복구 사유</strong> {notice.restoreReason}</p>
+          <small>복구 시각 <time dateTime={notice.restoredAt}>{noticeTime.format(new Date(notice.restoredAt))}</time></small>
+        </>
+      )}
+    </article>
+  );
+}
+
 function PublicProfile({ id }) {
   const navigate = usePageNavigation();
   const [{ page }, update] = useBoardView({ page: 0 }),

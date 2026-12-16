@@ -214,6 +214,45 @@ def leave_during_apply(page, handlers):
     assert len(pending) == 1
 
 
+def touch_lever(page, handlers):
+    enter(page, handlers)
+    lever = button(page, "레버 당기기")
+    session = page.context.new_cdp_session(page)
+    session.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
+    requests = []
+    page.on("request", lambda req: requests.append(urlsplit(req.url).path))
+
+    # A touch drag can end with pointerup and no click. Use the browser's
+    # touch input instead of dispatching a synthetic click after the gesture.
+    def gesture(distance, cancel=False):
+        lever.scroll_into_view_if_needed()
+        box = lever.bounding_box()
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 4
+
+        def send(kind, dy=0):
+            points = [] if kind in ("touchEnd", "touchCancel") else [{"x": x, "y": y + dy}]
+            session.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+
+        send("touchStart")
+        if distance:
+            for step in range(1, 6):
+                send("touchMove", distance * step / 5)
+        send("touchCancel" if cancel else "touchEnd")
+
+    gesture(-30)
+    gesture(35, cancel=True)
+    expect(lever).to_be_enabled()
+    assert BLOCKS not in requests and MINE not in requests
+    for count, distance in enumerate((45, 0), 1):
+        gesture(distance)
+        expect(button(page, APPLY)).to_be_enabled()
+        assert requests.count(BLOCKS) == requests.count(MINE) == count
+        assert requests.count(ERRANDS + "/7") == 2 * count
+        button(page, "다시 뽑기").press("Enter")
+        expect(lever).to_be_enabled()
+    session.detach()
+
+
 def animation(page, handlers):
     enter(page, handlers, reduced=False)
     lever = button(page, "레버 당기기")
@@ -256,4 +295,4 @@ def animation(page, handlers):
     expect(button(page, DRAW)).to_be_focused()
 
 
-run(apply_and_retry, empty_error_and_close, leave_during_read, leave_during_apply, animation, missing_chunk)
+run(apply_and_retry, empty_error_and_close, leave_during_read, leave_during_apply, touch_lever, animation, missing_chunk)

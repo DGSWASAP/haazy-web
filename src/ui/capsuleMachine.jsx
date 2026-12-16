@@ -48,6 +48,16 @@ export function CapsuleMachine({ animation, checking, disabled, reducedMotion, d
     start.cancel = (Math.abs(dx) > 8 || Math.abs(dy) > 8) && dy < 8;
     start.angle = Math.min(52.35, Math.max(0, dy * 0.8 - dx * 0.16));
     if (!reducedMotion) positionLever(svg.current, start.cancel ? 0 : start.angle);
+    return start;
+  }
+
+  function release(event) {
+    const gesture = pull(event);
+    if (!gesture || event.clientY - gesture.y < 8) return;
+    // Touch drags may not generate a click. Keep ordinary taps and keyboard
+    // activation on the button's click path and consume a drag only once.
+    gesture.handled = true;
+    draw(gesture.angle);
   }
 
   function cancel() {
@@ -127,11 +137,14 @@ export function CapsuleMachine({ animation, checking, disabled, reducedMotion, d
           drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, angle: 0 };
         }}
         onPointerMove={pull}
-        onPointerUp={pull}
-        onPointerCancel={cancel}
+        onPointerUp={release}
+        onPointerCancel={event => {
+          if (drag.current?.id === event.pointerId) cancel();
+        }}
         onClick={event => {
           const gesture = event.detail === 0 ? null : drag.current;
           drag.current = null;
+          if (gesture?.handled) return;
           if (gesture?.cancel) cancel();
           else draw(gesture?.angle ?? 0);
         }}

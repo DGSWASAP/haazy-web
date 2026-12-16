@@ -38,14 +38,12 @@ import {
   useBoardPaging,
   Pager,
   Extras,
-  FilePick,
-  asset,
-  SecureImage,
   useRequestKey,
   useRequestScope,
   useMediaQuery,
   uuid,
 } from "./common";
+import { FilePick, SecureImage, asset } from "./photos";
 // Invitation outcomes outlive individual search results.
 const InviteFailures = React.createContext([]);
 
@@ -72,6 +70,27 @@ function roomPreview(text) {
   if (post) return post.board + " · " + post.title;
   return text || "대화를 시작해 보세요.";
 }
+
+// Polling replaces every room object. Only the visible fields of a row
+// determine its initial, preview and date. Keep navigation outside the memo.
+const RoomSummary = React.memo(function RoomSummary({ name, lastMessage, unread, updatedAt }) {
+  return (
+    <>
+      <span className="roomavatar" aria-hidden="true">
+        {roomInitial(name)}
+      </span>
+      <span className="rowbody">
+        <strong title={name}>{name}</strong>
+        <small>{roomPreview(lastMessage)}</small>
+      </span>
+      {unread ? (
+        <span className="unreaddot" role="img" aria-label="새 메시지" />
+      ) : (
+        <small>{roomDate(updatedAt)}</small>
+      )}
+    </>
+  );
+});
 
 function roomPrompt(state, hasRooms, term, page) {
   if (state.busy) return "대화방을 불러오고 있어요.";
@@ -175,18 +194,8 @@ function Rooms({ wide, active, view: { page, q }, update }) {
                     }
                     to={"/chats/" + x.id}
                   >
-                    <span className="roomavatar" aria-hidden="true">
-                      {roomInitial(x.name)}
-                    </span>
-                    <span className="rowbody">
-                      <strong title={x.name}>{x.name}</strong>
-                      <small>{roomPreview(x.lastMessage)}</small>
-                    </span>
-                    {x.unread ? (
-                      <span className="unreaddot" role="img" aria-label="새 메시지" />
-                    ) : (
-                      <small>{roomDate(x.updatedAt)}</small>
-                    )}
+                    <RoomSummary name={x.name} lastMessage={x.lastMessage}
+                      unread={x.unread} updatedAt={x.updatedAt} />
                   </Link>
                 ))}
               {!rooms.length && (
@@ -484,11 +493,11 @@ function Invite({ id, members, leaving, sending, setSending }) {
     </Section>
   );
 }
-function useVisibleRead(id, messages, query, known) {
+function useVisibleRead(id, history, query, known) {
   const latest = useRef(null);
   const [viewed, setViewed] = useState("0");
   useEffect(() => {
-    const end = messages.at(-1)?.id;
+    const end = history.messages.at(-1)?.id;
     if (!latest.current || !end || !known || document.hidden || typeof IntersectionObserver !== "function" ||
         Chat.compareChatIds(end, known) <= 0 || Chat.compareChatIds(end, viewed) <= 0) return;
     // A poll can finish while the user is reading older messages or filtering the list.
@@ -500,7 +509,7 @@ function useVisibleRead(id, messages, query, known) {
     });
     observer.observe(latest.current);
     return () => observer.disconnect();
-  }, [messages, query, known, viewed]);
+  }, [history, query, known, viewed]);
   const receipt = useData(
     (signal) => viewed !== "0" && Chat.markChatRead(id, viewed, signal),
     [id, viewed],
@@ -518,9 +527,29 @@ function orderedHistory(snapshot, previous = []) {
     const current = rows.get(message.id) ?? known.get(message.id);
     const older = current && (current.revision > message.revision ||
       (current.revision === message.revision && current.photo?.deletedAt && !message.photo?.deletedAt));
-    rows.set(message.id, older ? current : message);
+    rows.set(message.id, older || sameFields(current, message, true) ? current : message);
   }
   return [...rows.values()].sort((a, b) => Chat.compareChatIds(a.id, b.id));
+}
+
+// The API can change sender labels or photo metadata without bumping a
+// message revision. Compare every normalized field before reusing the rows.
+function sameFields(left, right, checkPhoto = false) {
+  if (left === right) return true;
+  if (!left || !right) return false;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length && keys.every((key) =>
+    Object.hasOwn(right, key) && (left[key] === right[key] ||
+      (checkPhoto && key === "photo" && sameFields(left.photo, right.photo))),
+  );
+}
+
+function refreshedHistory(list, previous) {
+  const next = orderedHistory(list, previous);
+  const same = next.length === previous.length && next.every((item, i) => item === previous[i]);
+  // Visibility and scroll anchoring still need a new snapshot after every
+  // successful poll, even when the presentation can reuse its message list.
+  return { messages: same ? previous : next };
 }
 
 function rowTop(row, scroller) {
@@ -610,7 +639,7 @@ function Room({ id }) {
   const picker = useRef(null);
   const room = useData((s) => Chat.getChatRoom(id, undefined, s)),
     { user } = useApp(),
-    [messages, set] = useState([]),
+    [history, setHistory] = useState({ messages: [] }),
     [draft, write] = useState(""),
     [photo, setPhoto] = useState(null),
     [failure, setFailure] = useState(null),
@@ -626,6 +655,7 @@ function Room({ id }) {
     follow = useRef(true),
     composing = useRef(false),
     [unseen, setUnseen] = useState(false);
+  const { messages } = history;
   const err = failure?.error;
   const unavailable = roomUnavailable(room.error) || roomUnavailable(err);
   const canSend = ready && !unavailable;
@@ -638,7 +668,7 @@ function Room({ id }) {
       ...row, sender: messageSender(row.message, room.data?.members),
     }));
   }, [messages, term, room.data?.members]);
-  const { latest, receipt } = useVisibleRead(id, messages, q, room.data?.lastReadMessageId);
+  const { latest, receipt } = useVisibleRead(id, history, q, room.data?.lastReadMessageId);
   function toLatest() {
     if (!scroller.current) return;
     follow.current = true;
@@ -684,7 +714,7 @@ function Room({ id }) {
   }, []);
   useEffect(() => {
     if (unavailable) {
-      set([]);
+      setHistory({ messages: [] });
       setReady(false);
       setUnseen(false);
       setConnection("연결 중단");
@@ -714,7 +744,7 @@ function Room({ id }) {
         if (first) {
           historyAnchor.current = { first, top: rowTop(first, scroller.current), query: activeQuery.current };
         }
-        set((current) => orderedHistory(list, current));
+        setHistory((current) => refreshedHistory(list, current.messages));
         setReady(true);
         setFailure(null);
       } catch (e) {
@@ -763,24 +793,25 @@ function Room({ id }) {
     if (!anchor || follow.current || anchor.query !== q || !anchor.first.isConnected ||
         anchor.first === flow.current.querySelector(".msg")) return;
     scroller.current.scrollTop += rowTop(anchor.first, scroller.current) - anchor.top;
-  }, [messages, q]);
+  }, [history, q]);
   const lastId = messages.at(-1)?.id;
   useLayoutEffect(() => {
     if (!lastId) return;
     if (follow.current && latest.current) toLatest();
     else setUnseen(true);
   }, [lastId]);
-  function applyConfirmed(message) {
+  const applyConfirmed = React.useCallback((message) => {
     if (!reload.current) return;
     // A successful write already contains the validated message. An older poll
     // must not undo it while the follow-up read is pending or unavailable.
     writes.current++;
-    set((list) => {
-      if (message.photo?.deletedAt && !list.some((item) => item.id === message.id)) return list;
-      return orderedHistory([...list, message]);
+    setHistory((current) => {
+      const list = current.messages;
+      if (message.photo?.deletedAt && !list.some((item) => item.id === message.id)) return current;
+      return { messages: orderedHistory([...list, message]) };
     });
     reload.current();
-  }
+  }, []);
   async function send() {
     let message;
     if (photo) {
@@ -806,24 +837,9 @@ function Room({ id }) {
     follow.current = true;
     applyConfirmed(message);
   }
-  return (
-    <>
-      <Title
-        title={unavailable ? "대화방" : room.data?.name || "대화방"}
-        back="/chats"
-        action={!unavailable &&
-          <Link className="button" to={"/chats/" + id + "/members"}>
-            <Users size={17} /> 대화방 정보
-          </Link>
-        }
-      />
-      {room.error && !unavailable && (
-        <div className="chatnotice" role="alert">
-          대화방 정보를 불러오지 못했어요.
-          <button onClick={room.reload}>다시 시도</button>
-        </div>
-      )}
-      <section className="chatbox">
+  function renderChatHeader() {
+    return (
+      <>
         <div className="tools">
           <span className="statuspill" title={connection} data-live={connection === "실시간 연결"}>{connection}</span>
           <SearchBox label="대화 내용 검색" value={q} onChange={search} />
@@ -848,12 +864,16 @@ function Room({ id }) {
           </div>
         )}
         <MessageArrival ready={ready && !unavailable} messages={messages} userId={user.id} />
-        <div className="messages" ref={scroller} role="region" aria-label="대화 내용" tabIndex={0} onScroll={({currentTarget: el}) => {
-          follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
-          if (follow.current && latest.current) setUnseen(false);
-        }}>
-          <div className="messageflow" ref={flow}>
-          {!ready && !err && !unavailable && <p>대화를 불러오는 중…</p>}
+      </>
+    );
+  }
+  // Keep the entire scroll content stable during typing and unchanged polls.
+  const loadingHistory = !ready && !err && !unavailable;
+  const messageFlow = useMemo(
+    () => {
+      return (
+        <div className="messageflow" ref={flow}>
+          {loadingHistory && <p>대화를 불러오는 중…</p>}
           {ready && !results.length && (
             <Empty>
               {term ? "검색 결과가 없어요." : "첫 메시지를 보내보세요."}
@@ -884,6 +904,7 @@ function Room({ id }) {
                         key={m.id + ":" + m.revision}
                         load={(s) => Media.getChatPhoto(id, m.id, s)}
                         label="채팅 사진"
+                        dimensions={Media.hasChatPhotoSize(m.photo) ? m.photo : undefined}
                         download
                       />
                     ) : shared ? (
@@ -920,7 +941,35 @@ function Room({ id }) {
               </React.Fragment>
             );
           })}
-          </div>
+        </div>
+      );
+    },
+    [loadingHistory, ready, term, results, user.id, id, lastId, latest, applyConfirmed],
+  );
+  return (
+    <>
+      <Title
+        title={unavailable ? "대화방" : room.data?.name || "대화방"}
+        back="/chats"
+        action={!unavailable &&
+          <Link className="button" to={"/chats/" + id + "/members"}>
+            <Users size={17} /> 대화방 정보
+          </Link>
+        }
+      />
+      {room.error && !unavailable && (
+        <div className="chatnotice" role="alert">
+          대화방 정보를 불러오지 못했어요.
+          <button onClick={room.reload}>다시 시도</button>
+        </div>
+      )}
+      <section className="chatbox">
+        {renderChatHeader()}
+        <div className="messages" ref={scroller} role="region" aria-label="대화 내용" tabIndex={0} onScroll={({currentTarget: el}) => {
+          follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
+          if (follow.current && latest.current) setUnseen(false);
+        }}>
+          {messageFlow}
         </div>
         <form
           className="composer"

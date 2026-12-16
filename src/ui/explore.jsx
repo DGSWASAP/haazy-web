@@ -1,8 +1,10 @@
 import React from "react";
 import { MapPin, Plus } from "lucide-react";
+import { boardPageSize, exploreQuery } from "../services/boardLists";
 import { mergedBoardPage } from "../services/boardOrder";
 import { matchesBoardText, readErrandPrefix } from "../services/boardSearch";
 import { L } from "../data";
+import { useBoardItems } from "./useBoardItems";
 import {
   Link,
   Title,
@@ -12,17 +14,19 @@ import {
   useBoardView,
   useBoardPaging,
   Pager,
-  date,
 } from "./common";
 import { getLostStatusLabel } from "../constants/lostFound";
+import { useImageVisibility } from "./useImageVisibility";
 import { ErrandCard, ItemPicture } from "./home";
 
-export function FoundCard({ item }) {
+export const FoundCard = React.memo(function FoundCard({ item }) {
   const photo = item.photos?.[0];
+  const image = useImageVisibility(photo?.id);
   return (
-    <Link className="offer foundcard" to={"/lost/" + item.id}>
-      <div className="offerimg">
+    <Link className="offer foundcard" to={"/lost/" + item.id} onFocus={image.reveal}>
+      <div className="offerimg" ref={image.ref}>
         <ItemPicture
+          ready={image.ready}
           kind={item.type === "FOUND" ? "found" : "lost"}
           url={photo?.id ? item.id + "/" + photo.id : null}
           load={(s) => L.getLostPhoto(item.id, photo.id, undefined, s)}
@@ -41,12 +45,29 @@ export function FoundCard({ item }) {
       </div>
     </Link>
   );
+});
+function useExploreLost(required) {
+  const [preview, show] = React.useState(null);
+  // The same list subscription survives page turns. Give an extension the
+  // latest window, and never let a partial list answer a search.
+  const progress = React.useRef(null);
+  React.useLayoutEffect(() => {
+    progress.current = Number.isFinite(required) && required > 0 ? { required, show } : null;
+  }, [required]);
+  const state = useBoardItems("lost", 0, "", required, progress);
+  // This window belongs only to this view and this in-flight prefix.
+  const current = preview && !preview.signal.aborted && state.prefix === preview.source;
+  React.useEffect(() => {
+    if (preview && !current) show(null);
+  }, [preview, current]);
+  return current && preview.items.length >= required ? { data: preview.items, refreshing: true } : state;
 }
+
 export function Explore() {
   const [{q, filter, page}, update] = useBoardView({q:"", filter:"all", page:0});
-  const size = 12;
+  const size = boardPageSize;
   const keyword = q.trim();
-  const errandQuery = (n) => ["explore", n, size, keyword];
+  const errandQuery = (n) => exploreQuery(n, keyword);
   const errands = useListData("errands", filter === "lost" ? ["explore-skipped"] : errandQuery(page),
     async (signal, reuse) => {
       if (filter === "lost") return { content: [], more: false };
@@ -55,10 +76,9 @@ export function Explore() {
       return readErrandPrefix(page, size, keyword, signal, previous);
     },
   );
-  const lost = useListData("lost", filter === "errands" ? ["explore-skipped"] : ["items"],
-    (s) => (filter === "errands" ? [] : L.listLostItems(undefined, s)),
-  );
-  const found = (lost.data || []).filter((x) => matchesBoardText(x, q));
+  // One extra row establishes whether the next page exists.
+  const required = keyword ? Infinity : (page + 1) * size + 1;
+  const lost = useExploreLost(filter === "errands" ? 0 : required);
   const incomplete = errands.error || lost.error;
   const busy = errands.busy || lost.busy;
   const sources = [
@@ -67,9 +87,9 @@ export function Explore() {
   ].filter((source) => filter === "all" || source.key === filter);
   const waiting = sources.filter(({ state }) => state.busy).map(({ name }) => name).join("과 ");
   const [list, turn] = useBoardPaging(page, busy, update);
-  const { items, more } = mergedBoardPage(
+  const { items, more } = busy ? { items: [], more: false } : mergedBoardPage(
     errands.data?.content || [],
-    found,
+    keyword ? (lost.data || []).filter((x) => matchesBoardText(x, keyword)) : lost.data || [],
     incomplete ? 0 : page,
     size,
   );

@@ -1619,9 +1619,28 @@ dl.admin-report-identities {
 .bubble .photo-open {
   border-radius: 10px;
 }
+.bubble figure {
+  --thumbnail-height: 245px;
+}
+@supports (height: 1cqh) {
+  .bubble figure {
+    --thumbnail-height: clamp(52px, 100cqh, 245px);
+  }
+}
 .bubble img {
-  max-height: 245px;
-  max-height: clamp(52px, 100cqh, 245px);
+  max-height: var(--thumbnail-height, 245px);
+}
+.bubble .photo-open[aria-disabled] {
+  cursor: progress;
+  background: #0001;
+}
+.bubble .photo-space:not([src]) {
+  visibility: hidden;
+}
+.bubble .photo-space {
+  width: min(var(--photo-width), calc(var(--photo-ratio) * var(--thumbnail-height)));
+  aspect-ratio: auto var(--photo-ratio);
+  object-fit: contain;
 }
 .chatbox .tools {
   border-bottom: 1px solid var(--border);

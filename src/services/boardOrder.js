@@ -12,13 +12,14 @@ export function chronologicalKey({ createdAt }) {
     : 0n;
 }
 export function mergedBoardPage(errands, found, page, size) {
+  // Parse each timestamp once. Stable sorting keeps errands first on exact ties.
   const rows = [
-    ...errands.map((x) => ({ x, k: "errands" })),
-    ...found.map((x) => ({ x, k: "lost" })),
+    ...errands.map((x) => ({ x, k: "errands", time: chronologicalKey(x) })),
+    ...found.map((x) => ({ x, k: "lost", time: chronologicalKey(x) })),
   ];
-  rows.sort((a, b) => Number(chronologicalKey(b.x) - chronologicalKey(a.x)));
+  rows.sort((a, b) => Number(b.time - a.time));
   return {
-    items: rows.slice(page * size, (page + 1) * size),
+    items: rows.slice(page * size, (page + 1) * size).map(({ x, k }) => ({ x, k })),
     more: rows.length > (page + 1) * size,
   };
 }

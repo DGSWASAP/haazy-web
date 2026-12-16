@@ -215,3 +215,25 @@ test("mixed-board pagination preserves microseconds and source-local IDs", () =>
     [true, true, false],
   );
 });
+
+test("mixed-board order keeps equal instants, invalid dates and page shapes stable", () => {
+  const first = { id: "1", createdAt: "2026-12-01T10:00:00.000000001+09:00" };
+  const tie = { id: "1", createdAt: "2026-12-01T01:00:00.000000001Z" };
+  const newer = { id: "2", createdAt: "2026-12-01T01:00:00.000000002Z" };
+  const noDate = { id: "3" };
+  const invalid = { id: "4", createdAt: "invalid" };
+  const errands = Object.freeze([first, noDate]);
+  const found = Object.freeze([tie, newer, invalid]);
+  assert.deepEqual(mergedBoardPage(errands, found, 0, 3), {
+    items: [
+      { x: newer, k: "lost" },
+      { x: first, k: "errands" },
+      { x: tie, k: "lost" },
+    ],
+    more: true,
+  });
+  assert.deepEqual(mergedBoardPage(errands, found, 1, 3), {
+    items: [{ x: noDate, k: "errands" }, { x: invalid, k: "lost" }],
+    more: false,
+  });
+});

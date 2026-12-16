@@ -61,12 +61,20 @@ npm test
 npm run build:vercel
 python3 tests/random-matching.py
 python3 tests/password-reset.py
-for test in tests/*-state.py tests/chat-composer.py tests/chat-participants.py tests/room-refresh.py; do
+for test in tests/*-state.py tests/board-entry.py tests/board-photos.py tests/lost-prefix.py \
+  tests/list-entry.py tests/route-entry.py tests/reset-entry.py tests/chat-composer.py \
+  tests/chat-history.py tests/chat-photos.py tests/chat-participants.py tests/room-refresh.py; do
   python3 "$test" || exit 1
 done
 ```
 
 `tests/isolated_web.py`가 로컬 빌드 파일과 합성 응답을 브라우저에 직접 제공합니다. 별도 서버나 학교 계정은 필요하지 않습니다. 세 화면 폭(320·390·1440px)에서 가입과 프로필, 운영 처리, 글·사진 저장, 검색과 복귀, 채팅·초대, 키보드 이동을 확인합니다.
+
+### 화면별 JS·CSS 요청 수와 용량 비교
+
+`npm run build:vercel` 후 `python3 tests/route-size.py`를 실행합니다. 각 시나리오는 새 브라우저 컨텍스트에서 실제 로그인 폼으로 시작합니다. 홈을 거치는 경로는 메뉴로 이동합니다. 커뮤니티는 목록에서 처음 글을 열 때의 누적 합계와 글 주소로 바로 진입할 때의 합계를 따로 표시합니다.
+
+요청한 JS와 CSS 빌드 파일을 하나씩 gzip 6단계로 압축해 종류별 요청 수와 본문 크기, 두 종류의 합계를 출력합니다. 중복 요청도 포함합니다. 실행 환경이나 압축기에 따라 결과가 달라질 수 있으므로 같은 환경에서 변경 전후를 비교하세요. 글꼴, 사진, API 응답, HTTP 헤더와 CDN 캐시 효과는 이 수치에서 제외합니다.
 
 ## 디자인 검수 시작
 
@@ -100,6 +108,12 @@ python3 demo/preview.py
 | 내 정보·설정 | Android `537:900`의 프로필·활동 수치·메뉴 카드, `897:2076`의 그룹 설정을 웹으로 옮겼습니다. API가 제공하는 항목을 노출합니다. |
 
 워드마크, 마스코트, 로그인 장식, 기본 이미지, 홍보 포스터와 Archivo Black은 해당 앱 자산을 사용합니다. 한국어는 기기의 Pretendard·Apple SD Gothic Neo·Noto Sans 계열을 사용하므로 OS에 따라 자폭이 달라질 수 있습니다. Figma 전체 화면을 페이지 배경으로 사용하지 않습니다.
+
+Archivo Black은 [SIL Open Font License](public/brand/ArchivoBlack-OFL.txt)에 따라 배포합니다. 브라우저는 모든 글리프를 담은 WOFF2를 먼저 읽고, 불러올 수 없으면 원본 TTF를 사용합니다. 원본을 교체할 때는 FontTools와 Brotli를 설치한 환경에서 다음 명령으로 WOFF2도 갱신합니다.
+
+```sh
+python3 -c "from fontTools.ttLib.woff2 import compress; compress('public/brand/ArchivoBlack-Regular.ttf', 'public/brand/ArchivoBlack-Regular.woff2')"
+```
 
 ## 실제 서버 계약으로 개발
 

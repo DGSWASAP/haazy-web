@@ -3,7 +3,9 @@ import { Auth } from "../data";
 import { REGEX } from "../constants/regex";
 import { validateNewPassword } from "../constants/password";
 import { Form, Field, Action, Link, go, useRequestScope } from "./common";
-import { PasswordReset } from "./passwordReset";
+import { lazyRoute, RouteContent } from "./routeContent";
+
+const PasswordReset = lazyRoute(() => import("./passwordReset"));
 
 const googleLoadError = "Google 인증 화면을 열 수 없습니다.";
 const googleButtonUrl = "https://accounts.google.com/gsi/button";
@@ -226,6 +228,7 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
     [proof, setProof] = useState(null);
   const emailRequest = useRequestScope();
   const page = useRef(null);
+  const loginLink = useRef(null);
 
   async function loginWithEmail(email, password) {
     if (await Auth.login(email, password, emailRequest.start())) next();
@@ -260,18 +263,19 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
         <img src="/brand/wordmark-deco.svg" alt="Haazy" />
       </div>
       <div className="authart" aria-hidden="true">
+        {/* Above 700px both decorations use 70% of the first 1fr / 0.9fr grid column. */}
         <img
           className="authheart"
           src="/brand/blue-heart.webp"
           srcSet="/brand/blue-heart-220.webp 220w, /brand/blue-heart-440.webp 440w, /brand/blue-heart.webp 550w"
-          sizes="(max-width: 700px) 205px, 550px"
+          sizes="(max-width: 700px) 205px, 37vw"
           alt=""
         />
         <img
           className="authflower"
           src="/brand/green-flower.webp"
           srcSet="/brand/green-flower-220.webp 220w, /brand/green-flower-440.webp 440w, /brand/green-flower.webp 550w"
-          sizes="(max-width: 700px) 208px, 550px"
+          sizes="(max-width: 700px) 208px, 37vw"
           alt=""
         />
         <img className="authmascot" src="/brand/logo-char.svg" alt="" />
@@ -306,7 +310,12 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
             이 브라우저에서는 로그아웃했지만 서버 세션 종료를 확인하지 못했습니다.
           </p>
         )}
-        {reset ? <PasswordReset /> : signup ? (
+        {reset ? (
+          <>
+            <RouteContent><PasswordReset loginLink={loginLink} /></RouteContent>
+            <p className="joinline"><Link ref={loginLink} to="/login">로그인으로 돌아가기</Link></p>
+          </>
+        ) : signup ? (
           <>
             {step === 0 ? (
               <Form

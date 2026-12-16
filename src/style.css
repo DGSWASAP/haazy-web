@@ -1,6 +1,8 @@
 @font-face {
   font-family: Archivo;
-  src: url("/brand/ArchivoBlack-Regular.ttf") format("truetype");
+  src:
+    url("/brand/ArchivoBlack-Regular.woff2") format("woff2"),
+    url("/brand/ArchivoBlack-Regular.ttf") format("truetype");
   font-display: swap;
 }
 :root {

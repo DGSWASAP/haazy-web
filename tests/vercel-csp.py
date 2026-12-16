@@ -147,7 +147,7 @@ def run(browser):
     expect(page.get_by_label("학교 이메일")).to_be_visible()
     page.wait_for_function("document.querySelector('.authheart').naturalWidth > 0")
     page.wait_for_function("document.fonts.status === 'loaded'")
-    assert page.evaluate("document.fonts.check('20px Archivo Black')")
+    assert page.evaluate("async () => (await document.fonts.load('20px Archivo')).length === 1")
     frame = page.locator('iframe[title="테스트 Google 버튼"]')
     expect(frame).to_have_css("border-top-width", "2px")
     page.wait_for_function("document.documentElement.dataset.mockGisStatus === '200'")

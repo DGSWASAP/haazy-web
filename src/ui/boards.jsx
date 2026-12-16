@@ -1,9 +1,5 @@
 import React, { useEffect, useLayoutEffect, useState, useRef } from "react";
 import {
-  Pencil,
-  HandHelping,
-  MessagesSquare,
-  ScanSearch,
   Heart,
   MapPin,
   ArrowRight,
@@ -11,30 +7,22 @@ import {
   Share2,
 } from "lucide-react";
 import { C, E, L, AI, Chat, Safety } from "../data";
-import { getErrandStatusLabel } from "../constants/errands";
-import { getLostStatusLabel } from "../constants/lostFound";
+import { boardConfig } from "./boardConfig";
 import { ROUTES } from "../routes/routes";
 import { sharedPostMessage } from "../routes/sharedPost";
 import { requestPhoto } from "../services/api/photoResponse";
 import { currentListCache, isTemporaryReadError } from "../services/listCache";
 import { roomOptions } from "../services/chatLabels";
-import { communityBoardQuery, communityPageSize, readCommunityBoard } from "../services/communityBoard";
 import {
   useApp,
   Link,
   go,
   usePageNavigation,
   useData,
-  useListData,
-  useBoardView,
-  useBoardPaging,
   Result,
   Empty,
   Title,
   Section,
-  Row,
-  SearchBox,
-  Pager,
   Field,
   Form,
   Action,
@@ -42,148 +30,28 @@ import {
   Feedback,
   useTask,
   Extras,
-  SecureImage,
-  FilePick,
-  asset,
   useRequestKey,
   useRequestScope,
   uuid,
   fmt,
   date,
 } from "./common";
-import { matchesBoardText, readErrandPage } from "../services/boardSearch";
-import { ErrandCard, PostRow } from "./home";
-import { FoundCard } from "./explore";
+import { FilePick, SecureImage, asset } from "./photos";
 import { Workflow } from "./workflow";
-const names = { community: "커뮤니티", errands: "심부름", lost: "분실물" };
-const detail = {
-  community: C.getPost,
-  errands: E.getErrand,
-  lost: L.getLostItem,
-};
 const target = {
   community: "COMMUNITY_POST",
   errands: "ERRAND",
   lost: "LOST_ITEM",
 };
-export function Boards({ parts: [kind, id, op] }) {
-  if (kind === "write")
-    return (
-      <>
-        <Title title="글쓰기" />
-        <div className="panel">
-          {[
-            [MessagesSquare, "community", "커뮤니티 글"],
-            [HandHelping, "errands", "심부름 요청"],
-            [ScanSearch, "lost", "분실·습득물 등록"],
-          ].map(([icon, k, n]) => (
-            <Row key={k} icon={icon} to={"/" + k + "/new"} title={n} />
-          ))}
-        </div>
-      </>
-    );
-  if (!id) return <BoardList kind={kind} />;
+export function Boards({ parts: [kind, id, op], state }) {
   if (id === "new") return <Editor kind={kind} />;
-  return <Existing kind={kind} id={id} edit={op === "edit"} />;
+  return <Existing kind={kind} id={id} edit={op === "edit"} state={state} />;
 }
-function BoardList({ kind }) {
-  const [{page, q, type}, update] = useBoardView({page:0, q:"", type:""});
-  const size = communityPageSize;
-  const keyword = q.trim();
-  const query = kind === "community" ? communityBoardQuery(page)
-    : kind === "lost" ? ["items"] : ["board", page, size, keyword];
-  const state = useListData(kind, query,
-    async (s) => {
-      if (kind === "community") return readCommunityBoard(page, s);
-      if (kind === "errands") {
-        const d = await readErrandPage(page, size, keyword, s);
-        return { items: d.content, more: page + 1 < d.totalPages };
-      }
-      return L.listLostItems(undefined, s);
-    },
-  );
-  const [list, turn] = useBoardPaging(page, state.busy, update);
-  return (
-    <>
-      <Title
-        title={names[kind]}
-        action={
-          <Link to={"/" + kind + "/new"} className="primary">
-            <Pencil size={17} /> 글쓰기
-          </Link>
-        }
-      />
-      <div className="tools">
-        <SearchBox
-          value={q}
-          onChange={(v) => {
-            update({page: kind === "community" || v.trim() === keyword ? page : 0, q:v});
-          }}
-          placeholder={
-            kind === "community"
-              ? "현재 페이지 게시글 검색"
-              : kind === "lost"
-                ? "제목·내용·장소 검색"
-                : "제목 또는 키워드로 검색"
-          }
-        />
-        {kind === "lost" && (
-          <select
-            aria-label="분실·습득 유형"
-            value={type}
-            onChange={(e) => update({type:e.target.value})}
-          >
-            <option value="">전체</option>
-            <option value="LOST">분실물</option>
-            <option value="FOUND">습득물</option>
-          </select>
-        )}
-      </div>
-      <Result state={state}>
-        {(data) => {
-          const { items, more } = kind === "lost" ? { items: data, more: false } : data;
-          const rows = items.filter(
-            (x) => (!type || x.type === type) && (kind === "errands" || matchesBoardText(x, q)),
-          );
-          return (
-            <>
-              <h2 className="sr" aria-live="polite" aria-atomic="true">
-                {keyword || type ? "검색 결과" : "게시글 목록"} · {page + 1}페이지에 {rows.length}개
-              </h2>
-              {rows.length ? (
-                <div
-                  ref={list}
-                  className={
-                    kind === "community" ? "panel communitylist" : "boardtiles"
-                  }
-                >
-                  {rows.map((x, i) =>
-                    kind === "community" ? (
-                      <PostRow key={x.id} p={x} />
-                    ) : kind === "errands" ? (
-                      <ErrandCard key={x.id} item={x} index={i} />
-                    ) : (
-                      <FoundCard key={x.id} item={x} />
-                    ),
-                  )}
-                </div>
-              ) : (
-                <Empty>{q.trim() || type ? "검색 결과가 없어요." : undefined}</Empty>
-              )}
-              <Pager page={page} set={turn} more={more} />
-            </>
-          );
-        }}
-      </Result>
-    </>
-  );
-}
-function Existing({ kind, id, edit }) {
+function Existing({ kind, id, edit, state }) {
   const navigate = usePageNavigation();
   const change = useTask();
   const [write, setWrite] = useState(null);
-  const { user } = useApp(),
-    state = useData((s) => detail[kind](id, undefined, s), [kind, id]);
+  const { user } = useApp();
   const progress = useRef(null);
   const restoreProgress = useRef(false);
   useLayoutEffect(() => {
@@ -216,13 +84,7 @@ function Existing({ kind, id, edit }) {
             <article className="panel article">
               <div className="meta">
                 <img className="bylinepic" alt="" src="/brand/logo.webp" />
-                <span className="tag">
-                  {kind === "errands"
-                    ? getErrandStatusLabel(x.workflowStatus || x.status)
-                    : kind === "lost"
-                      ? getLostStatusLabel(x)
-                      : x.category}
-                </span>
+                <span className="tag">{boardConfig[kind].tag(x)}</span>
                 {(x.authorId ?? x.requesterId) && (
                   <Link to={"/members/" + (x.authorId ?? x.requesterId)}>
                     {x.name || x.requesterNickname || "작성자 프로필"}
@@ -566,7 +428,7 @@ function Comment({ x, post, parent, after }) {
         )}
         {mine ? (
           <>
-            <Extras title="내용 수정">
+            <CommentEditor>
               <Form
                 disabled={change.busy}
                 onSave={(d) => update(() => C.updateComment(post, x.id, commentText(d.content)))}
@@ -578,7 +440,7 @@ function Comment({ x, post, parent, after }) {
                   maxLength={1000}
                 />
               </Form>
-            </Extras>
+            </CommentEditor>
             <Action
               disabled={change.busy}
               ask="댓글을 삭제할까요?"
@@ -643,11 +505,25 @@ async function removePhoto(kind, item, photo, signal) {
     // A previous DELETE may have succeeded without a response. A 404 alone
     // doesn't tell us whether the photo, or the whole record, is missing.
     if (error.status !== 404 || signal.aborted || currentListCache() !== cache) throw error;
-    const fresh = await detail[kind](item.id, undefined, signal);
+    const fresh = await boardConfig[kind].read(item.id, undefined, signal);
     if (!Array.isArray(fresh.photos) || fresh.photos.some(same)) throw error;
     cache.invalidate(kind);
     return fresh.photos;
   }
+}
+function CommentEditor({ children }) {
+  // After the first open, folding the panel must keep an unsaved edit or a
+  // pending submission. Other rows need only their summary until then.
+  const [started, start] = useState(false);
+  return (
+    <details className="extra" onToggle={({ currentTarget }) => {
+      if (currentTarget.open) start(true);
+    }}>
+      {/* The native toggle event can arrive after a fast keyboard Tab. */}
+      <summary onClick={() => start(true)}>내용 수정</summary>
+      {started && <div>{children}</div>}
+    </details>
+  );
 }
 function Preview({ file }) {
   const [url, set] = useState("");
@@ -807,7 +683,7 @@ function Editor({ kind, item }) {
   };
   return (
     <>
-      <Title title={names[kind] + (item ? " 수정" : " 글쓰기")} back={back} />
+      <Title title={boardConfig[kind].title + (item ? " 수정" : " 글쓰기")} back={back} />
       <div className="panel editor posteditor" onChangeCapture={draft.cancel}>
         {old && (
           <Gallery

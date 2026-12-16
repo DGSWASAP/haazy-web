@@ -16,15 +16,29 @@ export function roomDate(value) {
   return stamp === null ? "" : shortDate.format(stamp);
 }
 
+// Formatting is independent of the active search, but a day divider depends
+// on the preceding visible row. Never keep a conversation alive for labels.
+const labels = new WeakMap();
+function messageDate(message) {
+  const saved = labels.get(message);
+  if (saved && saved.createdAt === message.createdAt) return saved;
+  const stamp = chatTimestamp(message.createdAt);
+  const next = {
+    createdAt: message.createdAt,
+    day: stamp === null ? null : fullDate.format(stamp),
+    time: stamp === null ? "" : clock.format(stamp),
+  };
+  labels.set(message, next);
+  return next;
+}
+
 export function datedMessages(messages) {
   let previousDay = null;
   return messages.map((message) => {
-    const stamp = chatTimestamp(message.createdAt);
-    if (stamp === null) return { message, divider: null, time: "" };
-    const day = fullDate.format(stamp);
+    const { day, time } = messageDate(message);
     const divider = day === previousDay ? null : day;
-    previousDay = day;
-    return { message, divider, time: clock.format(stamp) };
+    if (day) previousDay = day;
+    return { message, divider, time };
   });
 }
 

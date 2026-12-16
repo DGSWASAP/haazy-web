@@ -86,3 +86,19 @@ test("room choices distinguish identical names and retain exact IDs without part
   assert.ok(options.every(([, label]) => !label.includes("legacy")));
   assert.equal(options[2][1], "공부방");
 });
+
+test("filtering, replacing and editing messages recomputes Seoul day boundaries", () => {
+  const first = { id: "42", createdAt: "2027-01-01T00:01" };
+  const second = { id: "43", createdAt: "2027-01-01T00:02" };
+  const day = "2027년 1월 1일 금요일";
+  assert.equal(datedMessages([first, second])[1].divider, null);
+  assert.equal(datedMessages([second])[0].divider, day);
+  assert.equal(datedMessages([second, first])[1].divider, null);
+  const changed = { ...second, createdAt: "2027-01-02T00:03" };
+  assert.equal(datedMessages([first, changed])[1].divider, "2027년 1월 2일 토요일");
+  assert.equal(datedMessages([second])[0].time, "오전 12:02");
+  second.createdAt = null;
+  assert.deepEqual(datedMessages([second])[0], { message: second, divider: null, time: "" });
+  second.createdAt = "2027-01-01T01:00";
+  assert.equal(datedMessages([second])[0].time, "오전 01:00");
+});

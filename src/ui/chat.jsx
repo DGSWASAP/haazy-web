@@ -516,7 +516,7 @@ function orderedHistory(snapshot, previous = []) {
     const current = rows.get(message.id) ?? known.get(message.id);
     const older = current && (current.revision > message.revision ||
       (current.revision === message.revision && current.photo?.deletedAt && !message.photo?.deletedAt));
-    rows.set(message.id, older ? current : message);
+    rows.set(message.id, older || sameFields(current, message, true) ? current : message);
   }
   return [...rows.values()].sort((a, b) => Chat.compareChatIds(a.id, b.id));
 }
@@ -535,7 +535,7 @@ function sameFields(left, right, checkPhoto = false) {
 
 function refreshedHistory(list, previous) {
   const next = orderedHistory(list, previous);
-  const same = next.length === previous.length && next.every((item, i) => sameFields(item, previous[i], true));
+  const same = next.length === previous.length && next.every((item, i) => item === previous[i]);
   // Visibility and scroll anchoring still need a new snapshot after every
   // successful poll, even when the presentation can reuse its message list.
   return { messages: same ? previous : next };
@@ -826,6 +826,36 @@ function Room({ id }) {
     follow.current = true;
     applyConfirmed(message);
   }
+  function renderChatHeader() {
+    return (
+      <>
+        <div className="tools">
+          <span className="statuspill" title={connection} data-live={connection === "실시간 연결"}>{connection}</span>
+          <SearchBox label="대화 내용 검색" value={q} onChange={search} />
+          {unseen && <button className="latestmsg" onClick={showLatest}>새 메시지 보기 ↓</button>}
+        </div>
+        {unavailable ? (
+          <div className="chatnotice" role="alert">
+            대화방을 찾을 수 없거나 참여 중인 대화방이 아니에요.
+            <button onClick={() => { room.reload(); setFailure(null); }}>다시 확인</button>
+          </div>
+        ) : err && (
+          <div className="chatnotice" role="alert">
+            {err.message}{" "}
+            <button disabled={failure.retrying} aria-busy={failure.retrying} onClick={() => reload.current()}>
+              다시 확인
+            </button>
+          </div>
+        )}
+        {!unavailable && receipt.error && (
+          <div className="chatnotice" role="alert">
+            읽음 표시를 저장하지 못했어요. <button onClick={receipt.reload}>읽음 다시 시도</button>
+          </div>
+        )}
+        <MessageArrival ready={ready && !unavailable} messages={messages} userId={user.id} />
+      </>
+    );
+  }
   // Keep the entire scroll content stable during typing and unchanged polls.
   const loadingHistory = !ready && !err && !unavailable;
   const messageFlow = useMemo(
@@ -923,30 +953,7 @@ function Room({ id }) {
         </div>
       )}
       <section className="chatbox">
-        <div className="tools">
-          <span className="statuspill" title={connection} data-live={connection === "실시간 연결"}>{connection}</span>
-          <SearchBox label="대화 내용 검색" value={q} onChange={search} />
-          {unseen && <button className="latestmsg" onClick={showLatest}>새 메시지 보기 ↓</button>}
-        </div>
-        {unavailable ? (
-          <div className="chatnotice" role="alert">
-            대화방을 찾을 수 없거나 참여 중인 대화방이 아니에요.
-            <button onClick={() => { room.reload(); setFailure(null); }}>다시 확인</button>
-          </div>
-        ) : err && (
-          <div className="chatnotice" role="alert">
-            {err.message}{" "}
-            <button disabled={failure.retrying} aria-busy={failure.retrying} onClick={() => reload.current()}>
-              다시 확인
-            </button>
-          </div>
-        )}
-        {!unavailable && receipt.error && (
-          <div className="chatnotice" role="alert">
-            읽음 표시를 저장하지 못했어요. <button onClick={receipt.reload}>읽음 다시 시도</button>
-          </div>
-        )}
-        <MessageArrival ready={ready && !unavailable} messages={messages} userId={user.id} />
+        {renderChatHeader()}
         <div className="messages" ref={scroller} role="region" aria-label="대화 내용" tabIndex={0} onScroll={({currentTarget: el}) => {
           follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
           if (follow.current && latest.current) setUnseen(false);

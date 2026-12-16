@@ -107,4 +107,23 @@ def history_updates(page, handlers):
     expect(jump).to_have_count(0)
 
 
-run(midnight_and_search, history_updates)
+def corrected_timestamp(page, handlers):
+    rows = [message(i, "2027-01-01T03:00:00Z") for i in range(1, 4)]
+    open_room(page, handlers, rows)
+    days = page.locator(".messages").get_by_role("separator")
+    expect(days).to_have_text([JAN_1])
+    rows[1]["createdAt"] = "2027-01-02T04:01:00Z"
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(days).to_have_text([JAN_1, JAN_2, JAN_1])
+    expect(page.locator(".msgmeta").nth(1)).to_contain_text("오후 01:01")
+    field(page, "대화 내용 검색").fill("대화 3")
+    expect(days).to_have_text([JAN_1])
+    field(page, "대화 내용 검색").fill("")
+    expect(days).to_have_text([JAN_1, JAN_2, JAN_1])
+    rows[1]["createdAt"] = None
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(days).to_have_text([JAN_1])
+    expect(page.locator(".msgmeta").nth(1)).not_to_contain_text("오후 01:01")
+
+
+run(midnight_and_search, history_updates, corrected_timestamp)

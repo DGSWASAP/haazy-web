@@ -670,6 +670,12 @@ function Editor({ kind, item }) {
       result?.scrollIntoView({ block: "nearest" });
     }
   }, [submitting, uncertain, upload.error]);
+  function keepSelection(next) {
+    draft.cancel();
+    if (photoTarget === null) photoTask.setError("");
+    setPhotos(next);
+    picker.current?.focus();
+  }
   const editingPost = kind === "community" && !!item;
   const category = useData(
     async (s) => {
@@ -826,19 +832,20 @@ function Editor({ kind, item }) {
             <small id="post-photo-count" className="photocount" aria-live="polite" aria-atomic="true">
               {photos.length + (old?.photos?.length || 0)} / 5장
             </small>
+            {photos.length > 1 && (
+              <button type="button" className="clear-photos" disabled={locked} onClick={() => keepSelection([])}>
+                새 사진 {photos.length}장 모두 빼기
+              </button>
+            )}
             {photoTarget === null && <Feedback task={photoTask} reveal />}
             <div className="previews">
               {photos.map((a, i) => (
                 <div key={a.key}>
                   <Preview file={a.file} />
                   <button
+                    type="button"
                     disabled={locked}
-                    onClick={() => {
-                      draft.cancel();
-                      if (photoTarget === null) photoTask.setError("");
-                      setPhotos(photos.filter((_, j) => i !== j));
-                      picker.current?.focus();
-                    }}
+                    onClick={() => keepSelection(photos.filter((_, j) => i !== j))}
                   >
                     {i + 1}번 삭제
                   </button>

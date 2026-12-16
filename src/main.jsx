@@ -1,4 +1,4 @@
-import React, { lazy, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import {
@@ -33,20 +33,15 @@ import { Avatar, Context, Link, go, useData, Result, Action } from "./ui/common"
 import { Home } from "./ui/home";
 import { AuthPage } from "./ui/auth";
 import { boardConfig } from "./ui/boardConfig";
-import { RouteContent, RouteLoading } from "./ui/routeContent";
+import { lazyRoute as lazy, RouteContent } from "./ui/routeContent";
 import { VersionUpdate } from "./ui/versionUpdate";
 import "./style.css";
 import "./design.css";
 
-let exploreModule;
-const loadExplore = () => exploreModule ??= import("./ui/explore");
-const Explore = lazy(() => loadExplore().then(({ Explore }) => ({ default: Explore })));
-let boardsModule, chatModule;
-const loadBoards = () => boardsModule ??= import("./ui/boardList");
-const loadChat = () => chatModule ??= import("./ui/chat");
-const BoardList = lazy(loadBoards);
+const Explore = lazy(() => import("./ui/explore").then(({ Explore }) => ({ default: Explore })));
+const BoardList = lazy(() => import("./ui/boardList"));
 const Boards = lazy(() => import("./ui/boards").then(({ Boards }) => ({ default: Boards })));
-const ChatPages = lazy(() => loadChat().then(({ ChatPages }) => ({ default: ChatPages })));
+const ChatPages = lazy(() => import("./ui/chat").then(({ ChatPages }) => ({ default: ChatPages })));
 const AdminPages = lazy(() => import("./ui/admin").then(({ AdminPages }) => ({ default: AdminPages })));
 const Account = lazy(() => import("./ui/account").then(({ Account }) => ({ default: Account })));
 const GuidesPage = lazy(() => import("./ui/account").then(({ GuidesPage }) => ({ default: GuidesPage })));
@@ -58,11 +53,7 @@ function BoardPost({ parts }) {
   const state = useData((signal) => boardConfig[kind].read(id, undefined, signal), [kind, id], {
     enabled: id !== "new",
   });
-  return (
-    <React.Suspense fallback={<RouteLoading />}>
-      <Boards parts={parts} state={state} />
-    </React.Suspense>
-  );
+  return <Boards parts={parts} state={state} />;
 }
 
 const nav = [
@@ -383,15 +374,15 @@ function Main() {
       cancelEntry = undefined;
       const session = event.detail?.fromLink && getSession();
       if (session && ["/community", "/errands", "/lost"].includes(next)) {
-        const load = loadBoards();
+        const load = BoardList.preload();
         cancelEntry = prepareBoardList(next.slice(1));
         load.catch(cancelEntry);
       } else if (session && next === "/explore") {
-        const load = loadExplore();
+        const load = Explore.preload();
         cancelEntry = prepareExplore();
         load.catch(cancelEntry);
-      } else if (session && next === "/chats" && !chatModule) {
-        const load = loadChat();
+      } else if (session && next === "/chats" && !ChatPages.hasStarted()) {
+        const load = ChatPages.preload();
         cancelEntry = prepareChatPage(session);
         load.catch(cancelEntry);
       }

@@ -1,6 +1,6 @@
-import React, { Component, Suspense } from "react";
+import React, { Component, useSyncExternalStore } from "react";
 
-class RouteErrorBoundary extends Component {
+export class RouteContent extends Component {
   state = { failed: false };
 
   static getDerivedStateFromError() {
@@ -20,16 +20,36 @@ class RouteErrorBoundary extends Component {
   }
 }
 
-export function RouteLoading() {
-  return <div className="state" role="status">불러오는 중…</div>;
-}
-
-export function RouteContent({ children }) {
-  return (
-    <RouteErrorBoundary>
-      <Suspense fallback={<RouteLoading />}>
-        {children}
-      </Suspense>
-    </RouteErrorBoundary>
+// Route-only loader with React.lazy's default-export contract. Show the
+// existing status until the import settles, without waiting for Suspense
+// to retire its fallback. Never store props, session data or API results.
+export function lazyRoute(load) {
+  let request, result;
+  const read = () => result;
+  const preload = () => request ??= load().then(
+    ({ default: View }) => { result = { View }; },
+    (error) => {
+      result = { error };
+      throw error;
+    },
   );
+  function subscribe(notify) {
+    let active = true;
+    const settled = () => {
+      if (active) notify();
+    };
+    if (!result) preload().then(settled, settled);
+    return () => { active = false; };
+  }
+
+  function Route(props) {
+    const current = useSyncExternalStore(subscribe, read);
+    if (!current) return <div className="state" role="status">불러오는 중…</div>;
+    if ("error" in current) throw current.error;
+    const { View } = current;
+    return <View {...props} />;
+  }
+  Route.preload = preload;
+  Route.hasStarted = () => Boolean(request);
+  return Route;
 }

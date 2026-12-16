@@ -187,8 +187,28 @@ a.primary:hover {
 .homeheading {
   margin: 0 0 23px;
 }
+.home-modes,
+.home-modes a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.home-modes a {
+  gap: 6px;
+  padding: 8px 13px;
+  background: #000d1e;
+  border-radius: 24px;
+  color: white;
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.home-modes a:hover {
+  background: #203a5a;
+}
 .homeheading .search {
   max-width: 305px;
+  min-width: 0;
 }
 .search {
   border: 1px solid #e5e5e9;
@@ -807,6 +827,13 @@ a.primary:hover {
   .homeheading {
     margin: 0 0 19px;
     gap: 14px;
+  }
+  .home-modes {
+    gap: 8px;
+  }
+  .home-modes a {
+    padding: 7px 10px;
+    font-size: 13px;
   }
   .homeheading .search {
     max-width: 220px;

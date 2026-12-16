@@ -45,6 +45,7 @@ const Boards = lazy(() => loadBoards().then(({ Boards }) => ({ default: Boards }
 const ChatPages = lazy(() => loadChat().then(({ ChatPages }) => ({ default: ChatPages })));
 const AdminPages = lazy(() => import("./ui/admin").then(({ AdminPages }) => ({ default: AdminPages })));
 const Account = lazy(() => import("./ui/account").then(({ Account }) => ({ default: Account })));
+const RandomMatching = lazy(() => import("./ui/randomMatching"));
 const GuidesPage = lazy(() => import("./ui/account").then(({ GuidesPage }) => ({ default: GuidesPage })));
 
 const nav = [
@@ -116,6 +117,7 @@ function Layout({ user, route, onProfile, onLogout }) {
   );
   const newUntil = path === "/inbox" ? inboxUntil : inbox.data?.newUntil;
   const active =
+    (path === "/errands/random" && "랜덤 매칭") ||
     ([...nav, ...personal].find(([p]) =>
       p === "/" ? path === "/" : path === p || path.startsWith(p + "/"),
     ) || [])[1] ||
@@ -196,6 +198,7 @@ function Layout({ user, route, onProfile, onLogout }) {
   }, [open]);
   let content;
   if (key === "home") content = <Home />;
+  else if (path === "/errands/random") content = <RandomMatching />;
   else if (key === "explore") content = <Explore />;
   else if (["errands", "community", "lost", "write"].includes(key))
     content = <Boards parts={parts} />;

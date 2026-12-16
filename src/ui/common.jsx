@@ -44,10 +44,13 @@ export function go(path, replace = false, fromLink = false) {
     (board && [board, "/", "/explore"].includes(location.pathname)) ||
     (board && board !== "/notices" && /^\/chats\/\d+$/.test(location.pathname)) ||
     (board === "/community" && location.pathname === "/me/posts") ||
-    (board === "/errands" && /^\/(?:me\/errands|members\/\d+|admin\/reviews)$/.test(location.pathname)) ||
+    (board === "/errands" && /^\/(?:me\/errands|members\/\d+|admin\/reviews|errands\/random)$/.test(location.pathname)) ||
     detailList === location.pathname
   );
   const origin = fromInbox ? { fromInbox: true } : fromList ? { fromList: true } : {};
+  if (fromLink && !replace && path === "/errands/random" && location.pathname === "/") {
+    origin.fromHome = true;
+  }
   if (fromLink && !replace && path === "/guides" && location.pathname === "/settings") {
     origin.fromSettings = true;
   }
@@ -89,6 +92,7 @@ export function Link({ to, children, onNavigate, returnToList, ...other }) {
           e.preventDefault();
           onNavigate?.();
           const returning = (history.state?.fromInbox && to === "/inbox") ||
+            (history.state?.fromHome && to === "/") ||
             (history.state?.fromSettings && to === "/settings") ||
             history.state?.fromDetail === to ||
             ((history.state?.fromList || history.state?.fromBoard) && location.pathname.startsWith(to + "/"));

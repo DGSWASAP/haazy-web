@@ -453,7 +453,16 @@ export function Home() {
   return (
     <div className="homeview">
       <header className="homeheading">
-        <h1>홈</h1>
+        <div className="home-modes">
+          <h1>홈</h1>
+          <Link to="/errands/random">
+            <svg aria-hidden="true" width="15" height="20" viewBox="0 0 22 29" fill="none" stroke="currentColor">
+              <circle cx="10" cy="10" r="9" strokeWidth="2" />
+              <path d="M3 15.5V24C3 26.2 4.8 28 7 28H13C15.2 28 17 26.2 17 24V15.56M17 21L21.5 17" strokeWidth="2" />
+            </svg>
+            랜덤 매칭
+          </Link>
+        </div>
         <SearchBox
           label="홈에서 검색"
           placeholder="심부름, 분실물, 게시글 검색"

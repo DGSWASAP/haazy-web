@@ -59,6 +59,7 @@ Python Playwright와 Chromium이 있는 환경에서 아래 명령을 실행합�
 ```sh
 npm test
 npm run build:vercel
+python3 tests/random-matching.py
 python3 tests/password-reset.py
 for test in tests/*-state.py tests/chat-composer.py tests/chat-participants.py tests/room-refresh.py; do
   python3 "$test" || exit 1
@@ -126,6 +127,7 @@ python3 tests/design.py
 | --- | --- |
 | Login, Signup, EmailVerification, guides | /login, /signup, /guides. 이메일 인증·가입, 일반 로그인, 설정된 Google 계정, 안내 문서 |
 | Home, register, lost-found | /, /write, /explore. 홈 검색, 포스터, 글 종류 선택, 심부름·분실물 필터 |
+| random-matching | /errands/random. 홈의 랜덤 매칭에서 레버를 누르거나 아래로 당겨 모집 중인 글을 뽑고, 결과의 상세 보기 또는 신청하기를 선택합니다. |
 | CommunityScreen·PostEditor·댓글 | /community, /community/new, /community/:id 및 /edit. 기존 JSON과 사진 multipart, 인증 이미지, 좋아요·댓글·답글·수정·삭제·공유·신고 |
 | lost-found/write·detail | /lost, /lost/new, /lost/:id 및 /edit. 유형·날짜·장소, 위치 권한, 사진·AI 초안, 완료, 문의 대화 |
 | errands·errands-write·errand-detail | /errands, /errands/new, /errands/:id 및 /edit. 신청·철회·선정·랜덤 매칭, 완료·취소 요청, 응답·검토 의견 |
@@ -138,6 +140,10 @@ python3 tests/design.py
 | admin·admin-support·admin-reviews | /admin/users, /admin/inquiries, /admin/reports, /admin/reviews. 권한별 회원·포인트·문의·신고·심부름 검토 및 공지 관리 |
 
 ## 동작 및 검증 범위
+
+홈의 캡슐 뽑기는 haazy-app `22502955`의 추천 흐름을 따릅니다. 현재 사용자의 차단 목록과 신청 내역, 모집 목록을 읽어 본인 글과 차단된 작성자, 신청한 글, 수행자가 정해진 글을 제외합니다. 결과를 열 때 상세 정보를 다시 확인하며 **신청하기**를 눌러야 신청 요청이 전송됩니다. 재시도에는 같은 요청 ID를 사용합니다. 작성자가 상세에서 신청자를 무작위로 선정하는 기존 **랜덤 매칭**은 별도로 유지됩니다.
+
+키보드의 Enter 또는 Space로 레버를 작동할 수 있습니다. 동작 줄이기가 켜져 있으면 바로 결과를 확인하며, 동작 중에도 **결과 바로 보기**로 건너뛸 수 있습니다. 로컬 합성 미리보기에서는 조회만 가능하고 신청과 재시도는 격리 브라우저 검사에서 검증합니다.
 
 브라우저 뒤로가기, 직접 링크, 기본 링크 열기, 메뉴 키보드 이동, 네이티브 폼·dialog, 포커스 표시와 동작 줄이기 설정을 적용했습니다. 인증 이미지는 확인된 동일 API 경로에서 받아 객체 URL로 표시하며 화면 종료 시 해제합니다. 로그인 정보는 탭 단위이고 웹은 액세스 만료 후 다시 로그인합니다. 새로고침으로 메모리의 갱신 토큰이 사라진 경우에는 로그아웃의 서버 폐기를 확인할 수 없습니다.
 

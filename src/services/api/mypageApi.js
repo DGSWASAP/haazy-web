@@ -36,20 +36,22 @@ export async function updateProfile({ name, nickname, avatarId, introduction } =
   }
   if (!Object.keys(body).length) throw new Error("수정할 값을 입력해주세요.");
   let received = false;
-  let saved;
   try {
     const response = await request("/api/users/me", token, {
       method: "PATCH", body, json: integerJson,
     });
     received = true;
-    saved = normalizeProfile(response);
+    const saved = normalizeProfile(response);
+    // Display defaults can look like a confirmed clear or default avatar.
+    // Check the submitted fields against the actual PATCH response.
+    confirmPatch(body, response);
+    return saved;
   } catch (error) {
     // Invalid JSON rejects with a 2xx status. An empty or invalid profile
     // fails normalization after the request has already succeeded.
     if (received || (error.status >= 200 && error.status < 300)) throw unconfirmedPatch(error);
     throw error;
   }
-  return confirmPatch(body, saved);
 }
 
 /**

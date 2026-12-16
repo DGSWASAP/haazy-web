@@ -459,10 +459,12 @@ function PublicProfile({ id }) {
             <Section title="모집 중인 심부름">
               <div ref={list}>
                 {u.recruitingErrands.content.map((e) => (
-                  <Row key={e.id} to={"/errands/" + e.id} title={e.title} />
+                  <Row key={e.id} to={"/errands/" + e.id} title={e.title} end={fmt(e.price) + " P"} />
                 ))}
               </div>
-              {!u.recruitingErrands.content.length && <Empty />}
+              {!u.recruitingErrands.content.length && (
+                <Empty>{page ? "이 페이지에 모집 중인 심부름이 없어요." : "모집 중인 심부름이 없어요."}</Empty>
+              )}
               <Pager page={page} set={turn} more={u.recruitingErrands.hasNext} />
             </Section>
           </>

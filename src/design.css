@@ -1115,15 +1115,69 @@ a.primary:hover {
 .posteditor .gallery .error {
   margin-top: 8px;
 }
-.gallery figure > a,
-.bubble figure > a:not([download]) {
+.photo-open {
   display: block;
   width: fit-content;
   max-width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 18px;
+  background: transparent;
+  cursor: zoom-in;
+  -webkit-tap-highlight-color: transparent;
   scroll-margin-block: 8px;
 }
-.gallery figure > a {
-  border-radius: 18px;
+html:has(.photo-viewer[open]) {
+  overflow: hidden;
+}
+.photo-viewer {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: calc(68px + max(env(safe-area-inset-top), env(safe-area-inset-bottom))) 12px;
+  border-radius: 0;
+  background: transparent;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  container-type: size;
+}
+.photo-viewer[open] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.photo-viewer::backdrop {
+  background: rgb(8 10 14 / 88%);
+}
+.photo-viewer img {
+  width: 100%;
+  max-width: calc(100cqh * var(--photo-ratio));
+  max-height: 100%;
+  object-fit: contain;
+}
+.photo-viewer > button {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  right: calc(12px + env(safe-area-inset-right));
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: white;
+  background: #ffffff1f;
+  border: 1px solid #ffffff42;
+  border-radius: 50%;
+}
+.photo-viewer > button:hover { background: #ffffff36; }
+.photo-viewer > button:focus-visible { outline-color: white; }
+@media (orientation: landscape) {
+  .photo-viewer {
+    padding: 12px calc(68px + max(env(safe-area-inset-left), env(safe-area-inset-right)));
+  }
 }
 .gallery img {
   max-height: clamp(120px, 100dvh - 24px, 400px);
@@ -1517,7 +1571,7 @@ dl.admin-report-identities {
   color: #132f59;
   border-radius: 16px 16px 4px 16px;
 }
-.bubble figure > a:not([download]) {
+.bubble .photo-open {
   border-radius: 10px;
 }
 .bubble img {

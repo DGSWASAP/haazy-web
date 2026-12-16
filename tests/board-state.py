@@ -134,25 +134,37 @@ def photo_keyboard(page, handlers):
         page.set_viewport_size({"width": 768 if width == 390 else 1024, "height": 390})
     login(page, "/community")
     page.locator('main a[href="/community/6"]').click()
-    links = page.locator(".gallery figure a")
-    expect(links).to_have_count(2)
+    photos = page.locator(".gallery").get_by_role("button", name=re.compile("사진 [12] 크게 보기"))
+    expect(photos).to_have_count(2)
     page.wait_for_function("() => [...document.querySelectorAll('.gallery img')].every(x => x.naturalWidth)")
-    links.last.focus()
-    for key, link in [("Shift+Tab", links.first), ("Tab", links.last)]:
+    photos.last.focus()
+    for key, photo in [("Shift+Tab", photos.first), ("Tab", photos.last)]:
         page.keyboard.press(key)
-        expect(link).to_be_focused()
-        assert link.evaluate("""el => {
+        expect(photo).to_be_focused()
+        assert photo.evaluate("""el => {
             const r = el.getBoundingClientRect();
             const dock = document.querySelector('.dock').getBoundingClientRect();
             const bottom = dock.height ? dock.top : innerHeight;
             return el.matches(':focus-visible') && el.getClientRects().length === 1 &&
                 r.top >= 6 && r.bottom <= bottom - 6;
         }""")
-    with page.expect_popup() as opened:
-        page.keyboard.press("Enter")
-    expect(opened.value.locator("img")).to_be_visible()
-    opened.value.close()
-    expect(links.last).to_be_focused()
+    scroll = page.evaluate("scrollY")
+    src = photos.last.locator("img").get_attribute("src")
+    page.keyboard.press("Enter")
+    viewer = page.get_by_role("dialog")
+    expect(viewer.locator("img")).to_have_attribute("src", src)
+    expect(viewer.locator("img")).to_be_in_viewport(ratio=1)
+    assert len(page.context.pages) == 1
+    page.keyboard.press("Escape")
+    expect(viewer).to_have_count(0)
+    expect(photos.last).to_be_focused()
+    assert abs(page.evaluate("scrollY") - scroll) <= 1
+    first = photos.first.locator("img")
+    first.click()
+    expect(viewer.locator("img")).to_have_attribute("src", first.get_attribute("src"))
+    viewer.click(position={"x": 5, "y": 5})
+    expect(viewer).to_have_count(0)
+    expect(photos.first).to_be_focused()
 
 
 def photo_space(page, handlers):

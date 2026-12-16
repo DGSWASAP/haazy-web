@@ -1431,6 +1431,78 @@ dl.admin-report-identities {
   height: 1px;
   background: var(--border);
 }
+.msg:not(.mine) {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: 10px;
+  justify-items: start;
+}
+.msg:not(.mine) > small {
+  font-weight: 600;
+  color: var(--ink);
+}
+.msg:not(.mine) .bubble {
+  max-width: min(100%, 580px);
+}
+.msg > .sender-avatar,
+.sender-button {
+  grid-row: 1 / span 3;
+  grid-column: 1;
+}
+.sender-button {
+  padding: 0;
+  border: 0;
+  border-radius: 15px;
+  background: transparent;
+  scroll-margin-block: 8px;
+  -webkit-tap-highlight-color: transparent;
+}
+.sender-button:hover { filter: brightness(0.95); }
+.sender-button:active { filter: brightness(0.86); }
+.sender-avatar { display: inline-flex; }
+.sender-avatar .avatar {
+  background: #ececef;
+  color: var(--muted);
+  border-radius: 37%;
+  overflow: hidden;
+}
+.sender-avatar .avatar:not(.big) {
+  width: 40px;
+  height: 40px;
+  font-size: 17px;
+}
+.sender-avatar[data-tone="0"] .avatar { background: #dceafe; color: #295599; }
+.sender-avatar[data-tone="1"] .avatar { background: #ece5ff; color: #614497; }
+.sender-avatar[data-tone="2"] .avatar { background: #ffe3e4; color: #983e51; }
+.sender-avatar[data-tone="3"] .avatar { background: #d9f3e6; color: #17644f; }
+.sender-avatar[data-tone="4"] .avatar { background: #ffedcb; color: #855116; }
+.sender-profile {
+  width: min(340px, calc(100% - 32px));
+  border: 0;
+  border-radius: 24px;
+  padding: 36px 24px 26px;
+  text-align: center;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.sender-profile::backdrop { background: #22273862; }
+.sender-profile > button {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+}
+.sender-profile h2 { margin: 12px 0 2px; }
+.sender-profile p {
+  max-height: min(32dvh, 15em);
+  overflow: auto;
+  margin: 18px 0 0;
+  white-space: pre-wrap;
+  text-wrap: pretty;
+}
 .msgmeta a {
   /* Keep the sender and a short message in view when tabbing to Report. */
   scroll-margin-block: min(10em, 100cqh - 2em) 8px;

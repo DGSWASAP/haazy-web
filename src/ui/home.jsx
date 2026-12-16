@@ -199,15 +199,60 @@ const posterDescriptions = [
 ];
 function PosterGallery({ layoutReady }) {
   const count = posterDescriptions.length;
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [index, select] = useState(2),
     [open, setOpen] = useState(false),
+    [playing, setPlaying] = useState(!reducedMotion),
+    [hovered, setHovered] = useState(false),
+    [inView, setInView] = useState(() => typeof IntersectionObserver !== "function"),
+    [loaded, setLoaded] = useState(null),
     dialog = useRef(null);
   const image = useHomeImage(true, layoutReady);
   useEffect(() => {
     if (open) dialog.current.showModal();
   }, [open]);
+  useEffect(() => {
+    if (reducedMotion) setPlaying(false);
+  }, [reducedMotion]);
+  useEffect(() => {
+    if (!image.ready || typeof IntersectionObserver !== "function") return;
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting));
+    observer.observe(image.ref.current);
+    return () => observer.disconnect();
+  }, [image.ready, image.ref]);
+  useEffect(() => {
+    if (!playing || !inView || hovered || open || loaded !== index) return;
+    let timer;
+    function schedule() {
+      clearTimeout(timer);
+      if (!document.hidden) {
+        timer = setTimeout(() => select((index + 1) % count), 5500);
+      }
+    }
+    document.addEventListener("visibilitychange", schedule);
+    schedule();
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
+    };
+  }, [playing, inView, hovered, open, loaded, index, count]);
+  function move(direction) {
+    setPlaying(false);
+    select((index + direction + count) % count);
+  }
   return (
-    <section className="posterpanel" onFocus={image.reveal}>
+    <section
+      className="posterpanel"
+      aria-label="홍보 포스터"
+      onFocus={({ target }) => {
+        image.reveal();
+        if (target.matches(":focus-visible")) setPlaying(false);
+      }}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse") setHovered(true);
+      }}
+      onPointerLeave={() => setHovered(false)}
+    >
       <header>
         <h2>
           사용자와 만드는 <img src="/brand/wordmark-deco.svg" alt="haazy" />
@@ -225,29 +270,31 @@ function PosterGallery({ layoutReady }) {
       >
         <img
           src={image.ready ? "/brand/poster-" + (index + 1) + ".webp" : undefined}
+          onLoad={() => setLoaded(index)}
+          onError={() => setLoaded(index)}
           alt=""
         />
         <span>
           <ArrowUpRight size={16} />
         </span>
       </button>
-      <span id="poster-description" className="sr" aria-live="polite" aria-atomic="true">
+      <span id="poster-description" className="sr" aria-live={playing ? "off" : "polite"} aria-atomic="true">
         {count}장 중 {index + 1}번째. {posterDescriptions[index]}
       </span>
       <div className="posternav">
         <span>홍보 포스터</span>
         <div>
           <button
-            onClick={() => select((index + count - 1) % count)}
-            aria-label="이전 포스터"
+            aria-label={playing ? "포스터 자동 넘김 정지" : "포스터 자동 넘김 시작"}
+            onClick={() => setPlaying(!playing)}
           >
+            {playing ? <Pause size={14} /> : <Play size={14} />}
+          </button>
+          <button onClick={() => move(-1)} aria-label="이전 포스터">
             <ArrowLeft size={15} />
           </button>
           <small aria-hidden="true">{index + 1} / {count}</small>
-          <button
-            onClick={() => select((index + 1) % count)}
-            aria-label="다음 포스터"
-          >
+          <button onClick={() => move(1)} aria-label="다음 포스터">
             <ArrowRight size={15} />
           </button>
         </div>

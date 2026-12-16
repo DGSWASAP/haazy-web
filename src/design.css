@@ -492,18 +492,24 @@ a.primary:hover {
 }
 .posternav {
   justify-content: space-between;
+  flex-wrap: wrap;
   font-size: 12px;
   padding-top: 7px;
   color: var(--muted);
 }
 .posternav > div {
-  gap: 4px;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
 }
 .posternav button {
   border: 0;
   background: none;
+  min-width: 26px;
   min-height: 32px;
   padding: 4px;
+}
+.posternav button svg {
+  pointer-events: none;
 }
 .dock {
   display: none;

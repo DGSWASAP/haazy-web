@@ -128,7 +128,7 @@ def home_controls(page, handlers):
         link = main.get_by_role("link", name=name + " 전체보기", exact=True)
         expect(link).to_have_attribute("href", path)
     poster = button(page, "포스터 크게 보기")
-    description = page.locator(".posterpanel [aria-live=polite]")
+    description = page.locator("#poster-description")
     original = page.viewport_size
     if original["width"] == 320:
         page.set_viewport_size({"width": 568, "height": 320})

@@ -1796,6 +1796,7 @@ dl.admin-report-identities {
 .roomdetail {
   min-width: 0;
 }
+.room-refresh[aria-disabled="true"] { opacity: .55; cursor: progress; }
 .roomrail .pagehead {
   align-items: center;
   gap: 5px;

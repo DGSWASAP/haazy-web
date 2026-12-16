@@ -882,6 +882,7 @@ function Room({ id }) {
                         key={m.id + ":" + m.revision}
                         load={(s) => Media.getChatPhoto(id, m.id, s)}
                         label="채팅 사진"
+                        dimensions={Media.hasChatPhotoSize(m.photo) ? m.photo : undefined}
                         download
                       />
                     ) : shared ? (

@@ -5,15 +5,15 @@ import { appendPhoto, validateDraftImage } from "../photoFormData";
 import { requestPhoto } from "../photoResponse";
 import { normalizeChatRequestId, toMessage } from "./chatApi";
 
+// A legacy message can have a downloadable photo without usable dimensions.
+export function hasChatPhotoSize({ width, height }) {
+  return Number.isSafeInteger(width) && width > 0 &&
+    Number.isSafeInteger(height) && height > 0 && width * height <= 20000000;
+}
+
 export function validateChatPhoto(image) {
   validateDraftImage(image);
-  if (
-    !Number.isSafeInteger(image.width) ||
-    image.width <= 0 ||
-    !Number.isSafeInteger(image.height) ||
-    image.height <= 0 ||
-    image.width * image.height > 20000000
-  )
+  if (!hasChatPhotoSize(image))
     throw new Error("해상도를 확인할 수 있는 2천만 화소 이하의 사진을 선택해주세요.");
 }
 

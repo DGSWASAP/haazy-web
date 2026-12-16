@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ImagePlus, X } from "lucide-react";
+import { useImageVisibility } from "./useImageVisibility";
 
 function PhotoViewer({ url, label, close }) {
   const dialog = useRef(null);
@@ -35,12 +36,17 @@ function PhotoViewer({ url, label, close }) {
   );
 }
 
-export function SecureImage({ load, label, download = false }) {
+export function SecureImage({ load, label, dimensions, download = false }) {
+  const { ref, ready, reveal } = useImageVisibility(dimensions, {
+    eager: !dimensions, waitForScroll: true,
+  });
   const [url, set] = useState(""),
     [expanded, expand] = useState(false),
     [error, fail] = useState(false),
+    [mismatch, ignoreSize] = useState(false),
     [attempt, retry] = useState(0);
   useEffect(() => {
+    if (!ready) return;
     const c = new AbortController();
     let uri;
     load(c.signal).then(
@@ -58,7 +64,7 @@ export function SecureImage({ load, label, download = false }) {
       c.abort();
       if (uri) URL.revokeObjectURL(uri);
     };
-  }, [attempt]);
+  }, [attempt, ready]);
   return error ? (
     <span>
       <span role="alert">사진을 열 수 없어요.</span>
@@ -67,24 +73,37 @@ export function SecureImage({ load, label, download = false }) {
         aria-label={label + " 다시 불러오기"}
         onClick={() => {
           fail(false);
+          ignoreSize(false);
           retry((n) => n + 1);
         }}
       >
         다시 불러오기
       </button>
     </span>
-  ) : url ? (
-    <figure>
+  ) : url || dimensions ? (
+    <figure ref={ref}>
       <button
         className="photo-open"
         type="button"
-        aria-label={label + " 크게 보기"}
+        aria-label={label + (url ? " 크게 보기" : " 불러오는 중")}
+        aria-disabled={!url || undefined}
         aria-haspopup="dialog"
-        onClick={() => expand(true)}
+        onFocus={reveal}
+        onClick={() => url ? expand(true) : reveal()}
       >
         <img
-          src={url}
-          alt={label}
+          src={url || undefined}
+          alt={url ? label : ""}
+          className={dimensions && !mismatch ? "photo-space" : undefined}
+          style={dimensions && {
+            "--photo-width": dimensions.width + "px",
+            "--photo-ratio": dimensions.width / dimensions.height,
+          }}
+          onLoad={({ currentTarget: img }) => {
+            // Older clients may report a pre-rotation or otherwise stale size.
+            if (dimensions && (img.naturalWidth !== dimensions.width || img.naturalHeight !== dimensions.height))
+              ignoreSize(true);
+          }}
           onError={() => {
             expand(false);
             set("");
@@ -94,7 +113,7 @@ export function SecureImage({ load, label, download = false }) {
       </button>
       {expanded && <PhotoViewer url={url} label={label} close={() => expand(false)} />}
       {download && (
-        <a href={url} download="haazy-photo.jpg">
+        <a href={url || undefined} download="haazy-photo.jpg" style={url ? undefined : { visibility: "hidden" }}>
           사진 저장
         </a>
       )}

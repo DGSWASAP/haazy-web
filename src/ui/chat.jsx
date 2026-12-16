@@ -5,6 +5,7 @@ import {
   UserRound,
   X,
   Plus,
+  RefreshCw,
   Send,
   ImagePlus,
   ArrowUpRight,
@@ -89,12 +90,33 @@ function Rooms({ wide, active, view: { page, q }, update }) {
     { keepOnReload: true },
   );
   const reading = useRef(null);
+  const scheduled = useRef();
+  const manual = useRef(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const busy = !!(refreshing || state.busy || state.refreshing);
+  function refresh() {
+    if (busy || manual.current) return;
+    manual.current = true;
+    setRefreshing(true);
+    // Join a slow poll. Otherwise this read covers any event still waiting
+    // in the debounce window, so there is no need for a second request.
+    if (!reading.current) {
+      clearTimeout(scheduled.current);
+      scheduled.current = undefined;
+      state.reload();
+    }
+  }
   function loadRooms(signal) {
     const request = (!active && page === 0 ? takeChatPage(signal) : undefined) ??
       Chat.fetchConversationPage({ page, size: chatPageSize, signal });
     reading.current = request;
     return request.finally(() => {
-      if (reading.current === request) reading.current = null;
+      if (reading.current !== request) return;
+      reading.current = null;
+      if (manual.current && !signal.aborted) {
+        manual.current = false;
+        setRefreshing(false);
+      }
     });
   }
   const [list, turn] = useBoardPaging(page, state.data?.page !== page, update);
@@ -115,19 +137,19 @@ function Rooms({ wide, active, view: { page, q }, update }) {
   reload.current = state.reload;
   const ids = state.data?.page === page ? state.data.content.map((r) => r.id).sort().join(",") : "";
   useEffect(() => {
-    let timer, closed = false;
+    let closed = false;
     const tick = () => {
       // Do not restart a slow request for every event. Collect updates into
       // one follow-up, even when messages arrive faster than the request.
-      if (timer !== undefined) return;
-      timer = setTimeout(async () => {
+      if (scheduled.current !== undefined) return;
+      scheduled.current = setTimeout(async () => {
         try {
           await reading.current;
           if (!closed) reload.current();
         } catch {
           // useData reports this failure. Leave recovery to retry or polling.
         } finally {
-          timer = undefined;
+          if (!closed) scheduled.current = undefined;
         }
       }, 250);
     };
@@ -138,12 +160,13 @@ function Rooms({ wide, active, view: { page, q }, update }) {
     });
     if (live) live.setRooms(ids.split(","));
     const poll = setInterval(() => {
-      if (!document.hidden) tick();
+      if (!document.hidden && !manual.current) tick();
     }, 10000);
     return () => {
       closed = true;
       if (live) live.close();
-      clearTimeout(timer);
+      clearTimeout(scheduled.current);
+      scheduled.current = undefined;
       clearInterval(poll);
     };
   }, [ids]);
@@ -152,9 +175,16 @@ function Rooms({ wide, active, view: { page, q }, update }) {
       <Title
         title="채팅"
         action={
-          <Link className="primary" to="/chats/new">
-            <Plus size={17} /> 대화 시작
-          </Link>
+          <div className="between">
+            <button type="button" className="iconbtn room-refresh"
+              title="대화방 목록 새로고침" aria-label="대화방 목록 새로고침"
+              aria-busy={busy} aria-disabled={busy} onClick={refresh}>
+              <RefreshCw size={18} aria-hidden="true" />
+            </button>
+            <Link className="primary" to="/chats/new">
+              <Plus size={17} /> 대화 시작
+            </Link>
+          </div>
         }
       />
       <SearchBox

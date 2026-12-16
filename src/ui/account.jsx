@@ -601,10 +601,33 @@ function PointPreview({ user }) {
       <Result state={stored}>{amount => <>
         <p>체험 포인트 {fmt(amount)} P · 실제 사용 가능한 잔액과 별도로 보관합니다.</p>
         <Form label="체험 포인트 추가" onSave={add}>
-          <Field name="amount" type="number" min="1" label="체험 포인트" />
+          <PreviewAmount />
         </Form>
       </>}</Result>
     </Extras>
+  );
+}
+function PreviewAmount() {
+  const [input, setInput] = useState({ value: "" });
+  const [badInput, setBadInput] = useState(false);
+  const current = Number(input.value);
+  const invalid = badInput || current < 0 || !Number.isSafeInteger(current);
+  return (
+    <>
+      <Field name="amount" type="number" min="1" label="체험 포인트"
+        controlled value={input.value} onChange={(e) => setInput({ value: e.target.value })}
+        onInput={(e) => setBadInput(e.currentTarget.validity.badInput)} />
+      <div className="seg" role="group" aria-label="체험 금액 빠른 입력">
+        {[1000, 5000, 10000].map((step) => (
+          <button key={step} type="button"
+            disabled={invalid || !Number.isSafeInteger(current + step)}
+            onClick={() => setInput({ value: String(current + step), preset: true })}>
+            +{fmt(step)}
+          </button>
+        ))}
+      </div>
+      <span className="sr" role="status">{input.preset && "입력 금액 " + fmt(current) + " P"}</span>
+    </>
   );
 }
 function Points() {

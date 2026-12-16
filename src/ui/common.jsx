@@ -384,6 +384,54 @@ export function RecordActions({ task, editTo, remove, complete, ask = "이 글�
     </>
   );
 }
+function PasswordField({ label, input }) {
+  const [visible, show] = useState(false);
+  const control = useRef(null);
+  const uid = React.useId();
+  const id = input.id || uid;
+  // Keep the same input, its autocomplete role and its value. Only the
+  // visibility flag belongs to the toggle.
+  useEffect(() => {
+    if (!visible) return;
+    const hide = () => show(false);
+    const form = control.current.closest("form");
+    const outside = (event) => {
+      if (!control.current?.contains(event.target)) hide();
+    };
+    document.addEventListener("pointerdown", outside, true);
+    window.addEventListener("blur", hide);
+    form?.addEventListener("submit", hide);
+    form?.addEventListener("reset", hide);
+    document.addEventListener("visibilitychange", hide);
+    window.addEventListener("pagehide", hide);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      window.removeEventListener("blur", hide);
+      form?.removeEventListener("submit", hide);
+      form?.removeEventListener("reset", hide);
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("pagehide", hide);
+    };
+  }, [visible]);
+  useEffect(() => {
+    if (input.readOnly) show(false);
+  }, [input.readOnly]);
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <div className="password-field" ref={control}
+        onKeyDown={e => { if (e.key === "Escape") show(false); }}
+        onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) show(false); }}>
+        <input {...input} id={id} type={visible && !input.readOnly ? "text" : "password"}
+          spellCheck={false} autoCorrect="off" autoCapitalize="none" />
+        <button type="button" aria-controls={id} disabled={input.disabled || input.readOnly}
+          onClick={() => show(v => !v)}>
+          <span className="sr">{label} </span>{visible ? "숨기기" : "표시"}
+        </button>
+      </div>
+    </div>
+  );
+}
 export function Field({
   name,
   label,
@@ -395,6 +443,7 @@ export function Field({
   ...props
 }) {
   const common = { name, ...(controlled ? { value } : { defaultValue: value }), required: !optional, ...props };
+  if (type === "password") return <PasswordField label={label} input={common} />;
   return (
     <label className="field">
       <span>{label}</span>

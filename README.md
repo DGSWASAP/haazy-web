@@ -100,6 +100,12 @@ python3 demo/preview.py
 
 워드마크, 마스코트, 로그인 장식, 기본 이미지, 홍보 포스터와 Archivo Black은 해당 앱 자산을 사용합니다. 한국어는 기기의 Pretendard·Apple SD Gothic Neo·Noto Sans 계열을 사용하므로 OS에 따라 자폭이 달라질 수 있습니다. Figma 전체 화면을 페이지 배경으로 사용하지 않습니다.
 
+Archivo Black은 [SIL Open Font License](public/brand/ArchivoBlack-OFL.txt)에 따라 배포합니다. 브라우저는 모든 글리프를 담은 WOFF2를 먼저 읽고, 불러올 수 없으면 원본 TTF를 사용합니다. 원본을 교체할 때는 FontTools와 Brotli를 설치한 환경에서 다음 명령으로 WOFF2도 갱신합니다.
+
+```sh
+python3 -c "from fontTools.ttLib.woff2 import compress; compress('public/brand/ArchivoBlack-Regular.ttf', 'public/brand/ArchivoBlack-Regular.woff2')"
+```
+
 ## 실제 서버 계약으로 개발
 
 Node 22.12 이상, npm, 격리된 Haazy 서버가 필요합니다. 같은 출처에 서버가 있는 구성은 기본 브라우저 origin을 사용합니다. 별도 개발 서버는 시작 시 `VITE_API_ORIGIN`을 지정합니다. 이 값은 브라우저에 공개되는 **주소**입니다.

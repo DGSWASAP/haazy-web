@@ -70,6 +70,16 @@ const personal = [
   ["/me", "마이페이지", UserRound],
   ["/settings", "설정", Settings],
 ];
+// A late badge response should only update the bell. Keep the full page
+// independent of this small read, including while a form is being edited.
+function NotificationStatus({ path, inboxUntil }) {
+  const inbox = useData(
+    (s) => path === "/inbox" ? null : Inbox.listNotifications({ page: 0, size: 1 }, undefined, s),
+    [path],
+  );
+  const newUntil = path === "/inbox" ? inboxUntil : inbox.data?.newUntil;
+  return <NewNotification key={newUntil} until={newUntil} />;
+}
 function NewNotification({ until }) {
   const [now, setNow] = useState(Date.now);
   const deadline = Date.parse(until);
@@ -119,11 +129,6 @@ function Layout({ user, route, onProfile, onLogout }) {
     key = parts[0] || "home";
   // The desktop chat rail stays mounted when only the selected room changes.
   const pageKey = /^\/chats(?:\/\d+)?$/.test(path) ? "chats" : route;
-  const inbox = useData(
-    (s) => path === "/inbox" ? null : Inbox.listNotifications({ page: 0, size: 1 }, undefined, s),
-    [path],
-  );
-  const newUntil = path === "/inbox" ? inboxUntil : inbox.data?.newUntil;
   const active =
     ([...nav, ...personal].find(([p]) =>
       p === "/" ? path === "/" : path === p || path.startsWith(p + "/"),
@@ -304,7 +309,7 @@ function Layout({ user, route, onProfile, onLogout }) {
                 className="iconbtn bell"
               >
                 <Bell size={20} />
-                <NewNotification key={newUntil} until={newUntil} />
+                <NotificationStatus path={path} inboxUntil={inboxUntil} />
               </Link>
               <Link
                 className="accountlink"

@@ -1331,6 +1331,29 @@ main textarea {
 .profilemetrics b {
   font-size: 20px;
 }
+.moderation-notice {
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+.moderation-notice + .moderation-notice { border-top: 1px solid var(--border); }
+.moderation-notice h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  margin: 0 0 14px;
+}
+.moderation-notice h2 span {
+  border-radius: 12px;
+  padding: 3px 10px;
+  background: var(--wash);
+  font-size: 13px;
+}
+.moderation-notice [data-restored="true"] { color: var(--green); background: var(--mint); }
+.moderation-notice p { white-space: pre-wrap; margin: 8px 0; }
+.moderation-notice small { color: var(--muted); }
+.moderation-notice:focus-visible { outline: 2px solid var(--blue); outline-offset: -4px; }
 .menucards {
   display: grid;
   gap: 10px;

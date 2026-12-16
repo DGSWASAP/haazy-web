@@ -110,7 +110,11 @@ function Rooms({ wide, active, view: { page, q }, update }) {
     else update({ page: lastPage });
   }, [lastPage, turn, update]);
   const term = q.trim().toLowerCase();
-  const rooms = state.data?.content.filter((x) => x.name.toLowerCase().includes(term)) ?? [];
+  // Search what the row displays. Shared links include a hidden route and ID.
+  const rooms = state.data?.content.filter((x) =>
+    !term || x.name.toLowerCase().includes(term) ||
+    (x.lastMessage && roomPreview(x.lastMessage).toLowerCase().includes(term)),
+  ) ?? [];
   const reload = useRef(state.reload);
   reload.current = state.reload;
   const ids = state.data?.page === page ? state.data.content.map((r) => r.id).sort().join(",") : "";
@@ -160,7 +164,7 @@ function Rooms({ wide, active, view: { page, q }, update }) {
       <SearchBox
         value={q}
         onChange={(q) => update({ q })}
-        placeholder="현재 페이지 대화방 검색"
+        placeholder="현재 페이지 방 이름·최근 메시지 검색"
       />
       <div className="panel roomlist" ref={list}>
         <Result state={lastPage === null ? state : { busy: true }}>

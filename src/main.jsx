@@ -46,6 +46,21 @@ const AdminPages = lazy(() => import("./ui/admin").then(({ AdminPages }) => ({ d
 const Account = lazy(() => import("./ui/account").then(({ Account }) => ({ default: Account })));
 const GuidesPage = lazy(() => import("./ui/account").then(({ GuidesPage }) => ({ default: GuidesPage })));
 
+// A bookmark already identifies its screen. Overlap only static code with
+// the profile check. Mounting the page and reading its data still wait.
+function preloadBookmark(route) {
+  const path = route.split("?")[0];
+  let screen;
+  if (/^\/chats(?:\/(?:new|\d+(?:\/members)?))?$/.test(path)) screen = ChatPages;
+  else if (/^\/(?:inbox|me|settings|notices(?:\/\d+)?)$/.test(path)) screen = Account;
+  else if (path === "/explore") screen = Explore;
+  else if (/^\/(?:errands|lost|community)$/.test(path)) screen = BoardList;
+  else if (/^\/(?:errands|lost|community)\/\d+$/.test(path)) screen = Boards;
+
+  // RouteContent handles failed imports if this is still the destination.
+  screen?.preload().catch(() => {});
+}
+
 function BoardPost({ parts }) {
   const [kind, id] = parts;
   // Commit the read while the article/editor chunk loads. A route change
@@ -442,7 +457,9 @@ function SignedIn({ token, route, logout }) {
   const memberId = useRef(null);
   const profile = useData(
     async (signal) => {
-      const member = await Me.getMyProfile(token, signal);
+      const profileRead = Me.getMyProfile(token, signal);
+      if (memberId.current === null && !signal.aborted) preloadBookmark(route);
+      const member = await profileRead;
       if (!signal.aborted) {
         if (memberId.current !== null && memberId.current !== member.id)
           throw Error("회원 정보를 다시 확인해주세요.");

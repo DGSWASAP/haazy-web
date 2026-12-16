@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import {
   MessageCircle,
   Users,
@@ -10,7 +10,7 @@ import {
 import { Chat, Media } from "../data";
 import { watchChatRooms } from "../services/api/chat/chatRealtime";
 import { chatPageSize, takeChatPage } from "../services/initialChatPage";
-import { memberLabel, roomInitial } from "../services/chatLabels";
+import { datedMessages, memberLabel, roomDate, roomInitial } from "../services/chatLabels";
 import { isTemporaryReadError } from "../services/listCache";
 import { readSharedPost } from "../routes/sharedPost";
 import { ROUTES } from "../routes/routes";
@@ -42,7 +42,6 @@ import {
   useRequestScope,
   useMediaQuery,
   uuid,
-  date,
 } from "./common";
 // Invitation outcomes outlive individual search results.
 const InviteFailures = React.createContext([]);
@@ -183,7 +182,7 @@ function Rooms({ wide, active, view: { page, q }, update }) {
                     {x.unread ? (
                       <span className="unreaddot" role="img" aria-label="새 메시지" />
                     ) : (
-                      <small>{date(x.updatedAt)}</small>
+                      <small>{roomDate(x.updatedAt)}</small>
                     )}
                   </Link>
                 ))}
@@ -521,6 +520,10 @@ function orderedHistory(snapshot, previous = []) {
   return [...rows.values()].sort((a, b) => Chat.compareChatIds(a.id, b.id));
 }
 
+function rowTop(row, scroller) {
+  return row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+}
+
 function MessageArrival({ messages, ready, userId }) {
   const newest = useRef(null);
   const [arrival, setArrival] = useState(null);
@@ -568,6 +571,7 @@ function Room({ id }) {
     reload = useRef(),
     scroller = useRef(),
     flow = useRef(),
+    historyAnchor = useRef(null),
     follow = useRef(true),
     composing = useRef(false),
     [unseen, setUnseen] = useState(false);
@@ -575,9 +579,12 @@ function Room({ id }) {
   const unavailable = roomUnavailable(room.error) || roomUnavailable(err);
   const canSend = ready && !unavailable;
   const term = q.trim().toLowerCase();
-  const results = term ? messages.filter((m) =>
-    (readSharedPost(m.text)?.title ?? m.text).toLowerCase().includes(term),
-  ) : messages;
+  const results = useMemo(() => {
+    const visible = term ? messages.filter((m) =>
+      (readSharedPost(m.text)?.title ?? m.text).toLowerCase().includes(term),
+    ) : messages;
+    return datedMessages(visible);
+  }, [messages, term]);
   const { latest, receipt } = useVisibleRead(id, messages, q, room.data?.lastReadMessageId);
   function toLatest() {
     if (!scroller.current) return;
@@ -650,6 +657,10 @@ function Room({ id }) {
           signal: c.signal,
         });
         if (c.signal.aborted || before !== writes.current) return;
+        const first = !follow.current && flow.current?.querySelector(".msg");
+        if (first) {
+          historyAnchor.current = { first, top: rowTop(first, scroller.current), query: activeQuery.current };
+        }
         set((current) => orderedHistory(list, current));
         setReady(true);
         setFailure(null);
@@ -691,6 +702,15 @@ function Room({ id }) {
       document.removeEventListener("visibilitychange", refreshVisible);
     };
   }, [id, unavailable]);
+  useLayoutEffect(() => {
+    // Browser scroll anchoring skips the very top. Correct only the remaining
+    // shift if older rows were inserted above the same message and its divider moved.
+    const anchor = historyAnchor.current;
+    historyAnchor.current = null;
+    if (!anchor || follow.current || anchor.query !== q || !anchor.first.isConnected ||
+        anchor.first === flow.current.querySelector(".msg")) return;
+    scroller.current.scrollTop += rowTop(anchor.first, scroller.current) - anchor.top;
+  }, [messages, q]);
   const lastId = messages.at(-1)?.id;
   useLayoutEffect(() => {
     if (!lastId) return;
@@ -786,19 +806,21 @@ function Room({ id }) {
               {term ? "검색 결과가 없어요." : "첫 메시지를 보내보세요."}
             </Empty>
           )}
-          {results.map((m) => {
-              const own = m.senderId === String(user.id);
-              const shared = readSharedPost(m.text);
-              const dest =
-                shared &&
-                {
-                  [ROUTES.HOME]: "/community/",
-                  [ROUTES.ERRAND_DETAIL]: "/errands/",
-                  [ROUTES.LOST_FOUND_DETAIL]: "/lost/",
-                }[shared.href.pathname] +
-                  (shared.href.params.id || shared.href.params.postId);
-              return (
-                <div key={m.id} className={"msg " + (own ? "mine" : "")}>
+          {results.map(({ message: m, divider, time }) => {
+            const own = m.senderId === String(user.id);
+            const shared = readSharedPost(m.text);
+            const dest =
+              shared &&
+              {
+                [ROUTES.HOME]: "/community/",
+                [ROUTES.ERRAND_DETAIL]: "/errands/",
+                [ROUTES.LOST_FOUND_DETAIL]: "/lost/",
+              }[shared.href.pathname] +
+                (shared.href.params.id || shared.href.params.postId);
+            return (
+              <React.Fragment key={m.id}>
+                {divider && <div className="chatdate" role="separator" aria-label={divider}>{divider}</div>}
+                <div className={"msg " + (own ? "mine" : "")}>
                   <small>
                     {m.senderNickname || "발신자 정보 없음"}
                   </small>
@@ -819,11 +841,7 @@ function Room({ id }) {
                     )}
                   </div>
                   <div className="msgmeta">
-                    {m.createdAt &&
-                      new Date(m.createdAt).toLocaleTimeString("ko-KR", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
+                    {time}
                     {!own && (
                       <Link
                         to={"/me/report?type=CHAT_MESSAGE&id=" + m.id}
@@ -845,8 +863,9 @@ function Room({ id }) {
                     )}
                   </div>
                 </div>
-              );
-            })}
+              </React.Fragment>
+            );
+          })}
           </div>
         </div>
         <form

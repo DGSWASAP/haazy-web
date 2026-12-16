@@ -1,6 +1,35 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { memberLabel, roomInitial, roomOptions } from "../src/services/chatLabels.js";
+import { datedMessages, memberLabel, roomDate, roomInitial, roomOptions } from "../src/services/chatLabels.js";
+
+test("chat times, room previews and day boundaries agree at midnight in Seoul", () => {
+  const messages = [
+    { createdAt: "2026-12-31T14:59:59.999999Z" },
+    { createdAt: "2026-12-31T15:00:00Z" },
+    { createdAt: "2026-12-31T10:03:00-05:00" },
+    { createdAt: "2027-01-01T00:04:00.123456" },
+    { createdAt: "2027-01-01T09:00:00+09:00" },
+  ];
+  const rows = datedMessages(messages);
+  assert.deepEqual(rows.map((row) => row.message), messages);
+  assert.deepEqual(rows.map((row) => row.divider), [
+    "2026년 12월 31일 목요일", "2027년 1월 1일 금요일", null, null, null,
+  ]);
+  assert.deepEqual(rows.map((row) => row.time), [
+    "오후 11:59", "오전 12:00", "오전 12:03", "오전 12:04", "오전 09:00",
+  ]);
+  assert.equal(roomDate(messages[1].createdAt), "1월 1일");
+});
+
+test("undated messages neither invent a date nor restart the current day", () => {
+  const dated = { createdAt: "2027-01-01T00:00" };
+  const missing = { createdAt: null };
+  const rows = datedMessages([missing, dated, missing, dated]);
+  assert.deepEqual(rows.map((row) => row.divider), [null, "2027년 1월 1일 금요일", null, null]);
+  assert.equal(rows[0].time, "");
+  assert.equal(roomDate(null), "");
+  assert.deepEqual(datedMessages([]), []);
+});
 
 test("room initials preserve a whole emoji or Korean grapheme", () => {
   for (const initial of ["📚", "👩‍💻", "🇰🇷", "한", "한".normalize("NFD")])

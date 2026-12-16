@@ -71,6 +71,27 @@ function roomPreview(text) {
   return text || "대화를 시작해 보세요.";
 }
 
+// Polling replaces every room object. Only the visible fields of a row
+// determine its initial, preview and date. Keep navigation outside the memo.
+const RoomSummary = React.memo(function RoomSummary({ name, lastMessage, unread, updatedAt }) {
+  return (
+    <>
+      <span className="roomavatar" aria-hidden="true">
+        {roomInitial(name)}
+      </span>
+      <span className="rowbody">
+        <strong title={name}>{name}</strong>
+        <small>{roomPreview(lastMessage)}</small>
+      </span>
+      {unread ? (
+        <span className="unreaddot" role="img" aria-label="새 메시지" />
+      ) : (
+        <small>{roomDate(updatedAt)}</small>
+      )}
+    </>
+  );
+});
+
 function roomPrompt(state, hasRooms, term, page) {
   if (state.busy) return "대화방을 불러오고 있어요.";
   if (state.error) return "목록에서 다시 시도해 주세요.";
@@ -173,18 +194,8 @@ function Rooms({ wide, active, view: { page, q }, update }) {
                     }
                     to={"/chats/" + x.id}
                   >
-                    <span className="roomavatar" aria-hidden="true">
-                      {roomInitial(x.name)}
-                    </span>
-                    <span className="rowbody">
-                      <strong title={x.name}>{x.name}</strong>
-                      <small>{roomPreview(x.lastMessage)}</small>
-                    </span>
-                    {x.unread ? (
-                      <span className="unreaddot" role="img" aria-label="새 메시지" />
-                    ) : (
-                      <small>{roomDate(x.updatedAt)}</small>
-                    )}
+                    <RoomSummary name={x.name} lastMessage={x.lastMessage}
+                      unread={x.unread} updatedAt={x.updatedAt} />
                   </Link>
                 ))}
               {!rooms.length && (

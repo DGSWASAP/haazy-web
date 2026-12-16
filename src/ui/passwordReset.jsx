@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Auth } from "../data";
 import { validateNewPassword } from "../constants/password";
-import { Feedback, Field, Link, useTask } from "./common";
+import { Feedback, Field, useTask } from "./common";
 
 const pendingLabels = {
   send: "코드 요청 중…",
@@ -21,7 +21,7 @@ function resetError(error) {
   return "요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.";
 }
 
-export function PasswordReset() {
+export default function PasswordReset({ loginLink }) {
   const [email, setEmail] = useState("");
   const [draftEmail, setDraftEmail] = useState("");
   const [resent, setResent] = useState(false);
@@ -32,7 +32,6 @@ export function PasswordReset() {
   const task = useTask();
   const request = useRef(null);
   const form = useRef(null);
-  const loginLink = useRef(null);
   const [pending, setPending] = useState(null);
   const step = proof ? "complete" : email ? "verify" : "send";
 
@@ -199,6 +198,5 @@ export function PasswordReset() {
         </fieldset>
       </form>
     )}
-    <p className="joinline"><Link ref={loginLink} to="/login">로그인으로 돌아가기</Link></p>
   </>;
 }

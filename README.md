@@ -61,7 +61,7 @@ npm test
 npm run build:vercel
 python3 tests/password-reset.py
 for test in tests/*-state.py tests/board-entry.py tests/board-photos.py \
-  tests/list-entry.py tests/route-entry.py tests/chat-composer.py \
+  tests/list-entry.py tests/route-entry.py tests/reset-entry.py tests/chat-composer.py \
   tests/chat-history.py tests/chat-photos.py tests/chat-participants.py tests/room-refresh.py; do
   python3 "$test" || exit 1
 done

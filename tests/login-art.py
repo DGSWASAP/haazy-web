@@ -42,13 +42,20 @@ with sync_playwright() as playwright:
             if path.startswith(FONT):
                 fonts.append((path, len(response.body())))
 
-        page.on("response", record)
+        # Reading a response body yields to other Playwright callbacks. Record
+        # the responses synchronously, then read their bytes after decoding.
+        responses = []
+        page.on("response", lambda response: responses.append(response))
         page.goto(BASE + "/login")
         expect(page.get_by_label("학교 이메일")).to_be_editable()
         assert page.evaluate("async () => (await document.fonts.load('38px Archivo')).length === 1")
+        images = page.locator(".authheart, .authflower")
+        expect(images).to_have_count(2)
+        images.evaluate_all("imgs => Promise.all(imgs.map(img => img.decode()))")
+        for response in responses:
+            record(response)
         assert len(fonts) == 1 and fonts[0][0] == FONT + ".woff2", fonts
         assert 0 < fonts[0][1] < 32000
-        images = page.locator(".authheart, .authflower")
         assert images.evaluate_all(
             "imgs => imgs.every(img => img.complete && img.naturalWidth > 0 && img.clientWidth > 0)"
         )

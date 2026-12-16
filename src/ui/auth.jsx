@@ -3,7 +3,9 @@ import { Auth } from "../data";
 import { REGEX } from "../constants/regex";
 import { validateNewPassword } from "../constants/password";
 import { Form, Field, Action, Link, go, useRequestScope } from "./common";
-import { PasswordReset } from "./passwordReset";
+import { lazyRoute, RouteContent } from "./routeContent";
+
+const PasswordReset = lazyRoute(() => import("./passwordReset"));
 
 const googleLoadError = "Google 인증 화면을 열 수 없습니다.";
 const googleButtonUrl = "https://accounts.google.com/gsi/button";
@@ -226,6 +228,7 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
     [proof, setProof] = useState(null);
   const emailRequest = useRequestScope();
   const page = useRef(null);
+  const loginLink = useRef(null);
 
   async function loginWithEmail(email, password) {
     if (await Auth.login(email, password, emailRequest.start())) next();
@@ -307,7 +310,12 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
             이 브라우저에서는 로그아웃했지만 서버 세션 종료를 확인하지 못했습니다.
           </p>
         )}
-        {reset ? <PasswordReset /> : signup ? (
+        {reset ? (
+          <>
+            <RouteContent><PasswordReset loginLink={loginLink} /></RouteContent>
+            <p className="joinline"><Link ref={loginLink} to="/login">로그인으로 돌아가기</Link></p>
+          </>
+        ) : signup ? (
           <>
             {step === 0 ? (
               <Form

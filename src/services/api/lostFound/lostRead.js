@@ -70,7 +70,7 @@ export async function readLostPage(page, token, signal) {
   return { content: [...items.values()], more: batch.length >= size };
 }
 
-export async function listLostItems(token, signal, firstPage) {
+export async function listLostItems(token, signal, firstPage, preview) {
   const items = new Map();
   for (let page = 0; ; page += 1) {
     const batch = page === 0 && firstPage ? firstPage : await readLostPage(page, token, signal);
@@ -79,6 +79,10 @@ export async function listLostItems(token, signal, firstPage) {
     if (!batch.more) return [...items.values()];
     if (items.size === before)
       throw new Error("분실물 목록이 반복돼요. 잠시 후 다시 시도해주세요.");
+    if (preview && firstPage && !signal?.aborted && items.size >= preview.required) {
+      preview.show({ source: firstPage, items: [...items.values()], signal });
+      preview = null;
+    }
   }
 }
 

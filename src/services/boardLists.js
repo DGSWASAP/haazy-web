@@ -8,11 +8,11 @@ export const boardQuery = (kind, page, keyword) =>
   kind === "lost" ? ["items"] : ["board", page, boardPageSize, kind === "errands" ? keyword : ""];
 export const exploreQuery = (page, keyword) => ["explore", page, boardPageSize, keyword];
 
-export async function readBoardPage(kind, page, keyword, signal, reuse, required = Infinity) {
+export async function readBoardPage(kind, page, keyword, signal, reuse, required = Infinity, preview) {
   if (kind === "lost") {
     const first = reuse(boardQuery(kind));
     if (!first?.more && required !== Infinity) return readLostPage(0, undefined, signal);
-    const content = await listLostItems(undefined, signal, first?.more ? first : undefined);
+    const content = await listLostItems(undefined, signal, first?.more ? first : undefined, preview);
     return { content, more: false };
   }
   if (kind === "community") {

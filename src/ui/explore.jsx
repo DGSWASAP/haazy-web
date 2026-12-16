@@ -46,6 +46,23 @@ export const FoundCard = React.memo(function FoundCard({ item }) {
     </Link>
   );
 });
+function useExploreLost(required) {
+  const [preview, show] = React.useState(null);
+  // The same list subscription survives page turns. Give an extension the
+  // latest window, and never let a partial list answer a search.
+  const progress = React.useRef(null);
+  React.useLayoutEffect(() => {
+    progress.current = Number.isFinite(required) && required > 0 ? { required, show } : null;
+  }, [required]);
+  const state = useBoardItems("lost", 0, "", required, progress);
+  // This window belongs only to this view and this in-flight prefix.
+  const current = preview && !preview.signal.aborted && state.prefix === preview.source;
+  React.useEffect(() => {
+    if (preview && !current) show(null);
+  }, [preview, current]);
+  return current && preview.items.length >= required ? { data: preview.items, refreshing: true } : state;
+}
+
 export function Explore() {
   const [{q, filter, page}, update] = useBoardView({q:"", filter:"all", page:0});
   const size = boardPageSize;
@@ -61,7 +78,7 @@ export function Explore() {
   );
   // One extra row establishes whether the next page exists.
   const required = keyword ? Infinity : (page + 1) * size + 1;
-  const lost = useBoardItems("lost", 0, "", filter === "errands" ? 0 : required);
+  const lost = useExploreLost(filter === "errands" ? 0 : required);
   const incomplete = errands.error || lost.error;
   const busy = errands.busy || lost.busy;
   const sources = [

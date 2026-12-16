@@ -12,7 +12,7 @@ def ticket_status(page, handlers):
     for kind, status in [("inquiries", "OPEN"), ("inquiries", "CLOSED"),
                          ("reports", "DISMISSED"), ("reports", "RESOLVED"), ("reports", "PENDING")]:
         path = "/api/admin/" + kind + "/1"
-        submitted = []
+        submitted, reads = [], []
         if kind == "reports":
             record = {"report": {"id": 1, "reason": "확인", "status": status,
                                  "targetId": 2, "targetType": "COMMUNITY_POST"}}
@@ -30,7 +30,11 @@ def ticket_status(page, handlers):
                 record.update(data)
             route.fulfill(json=record)
 
-        handlers["GET", path] = lambda r: r.fulfill(json=detail)
+        def load(route):
+            reads.append(len(submitted))
+            route.fulfill(json=detail)
+
+        handlers["GET", path] = load
         handlers["PATCH", path] = save
         page.goto(BASE + "/admin/" + kind + "/1")
         select = page.get_by_role("combobox", name="처리 상태", exact=True)
@@ -54,11 +58,16 @@ def ticket_status(page, handlers):
             button(page, "처리 결과 저장").click()
             assert not submitted and not select.evaluate("s => s.validity.valid")
             select.select_option("RESOLVED")
-        handlers["GET", path] = lambda r: r.fulfill(status=503, json={})
+        # Inquiries check freshness before each save. Neither flow may
+        # depend on an extra GET after a successful PATCH.
+        assert reads == [0]
+        if kind == "reports":
+            handlers["GET", path] = lambda r: r.fulfill(status=503, json={})
         with page.expect_response(lambda r: r.request.method == "PATCH"):
             button(page, "처리 결과 저장").click()
         expect(page.get_by_text("처리 결과를 저장했어요.")).to_be_visible()
         assert len(submitted) == 1
+        assert reads == ([0, 0] if kind == "inquiries" else [0])
         assert submitted[0]["status"] == ("RESOLVED" if status == "PENDING" else status)
         assert submitted[0]["resolutionNote" if kind == "reports" else "answer"] == ""
         if kind == "reports":
@@ -71,6 +80,7 @@ def ticket_status(page, handlers):
             button(page, "처리 결과 저장").click()
             expect(page.get_by_text("답변 · 처리한 답변")).to_be_visible()
             expect(message).to_have_value("처리한 답변")
+            assert reads == [0, 0, 1] and len(submitted) == 2
 
 
 def processed_elsewhere(page, handlers):
@@ -235,9 +245,12 @@ def answer_confirmation(page, handlers):
     path = "/api/admin/inquiries/2"
     record = {"id": 2, "title": "합성 문의", "content": "내용", "status": "OPEN"}
     handlers["GET", path] = lambda r: r.fulfill(json=record)
-    handlers["PATCH", path] = lambda r: r.fulfill(json={
-        **record, "status": "ANSWERED", "answer": "이전 답변",
-    })
+
+    def mismatch(route):
+        record.update(status="ANSWERED", answer="이전 답변")
+        route.fulfill(json=record)
+
+    handlers["PATCH", path] = mismatch
     login(page, "/admin/inquiries/2")
     page.get_by_role("combobox", name="처리 상태").select_option("ANSWERED")
     draft = page.locator("main textarea")

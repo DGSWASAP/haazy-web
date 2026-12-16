@@ -33,6 +33,7 @@ import { Avatar, Context, Link, go, useData, Result, Action } from "./ui/common"
 import { Home } from "./ui/home";
 import { AuthPage } from "./ui/auth";
 import { RouteContent } from "./ui/routeContent";
+import { VersionUpdate } from "./ui/versionUpdate";
 import "./style.css";
 import "./design.css";
 
@@ -281,6 +282,7 @@ function Layout({ user, route, onProfile, onLogout }) {
               <Link to="/" className="crumbbrand" aria-label="Haazy 홈"><img src="/brand/wordmark-deco.svg" alt="" /></Link> <ChevronRight size={14} /> <strong>{active}</strong>
             </span>
             <div className="topactions">
+              <VersionUpdate />
               {document.querySelector('meta[name="haazy-fixture"]') && (
                 <small className="sampleflag">합성 미리보기</small>
               )}

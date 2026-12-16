@@ -38,6 +38,7 @@ import "./style.css";
 import "./design.css";
 
 const Explore = lazy(() => import("./ui/explore").then(({ Explore }) => ({ default: Explore })));
+const RandomMatching = lazy(() => import("./ui/randomMatching"));
 let boardsModule, chatModule;
 const loadBoards = () => boardsModule ??= import("./ui/boards");
 const loadChat = () => chatModule ??= import("./ui/chat");
@@ -116,6 +117,7 @@ function Layout({ user, route, onProfile, onLogout }) {
   );
   const newUntil = path === "/inbox" ? inboxUntil : inbox.data?.newUntil;
   const active =
+    (path === "/errands/random" && "랜덤 매칭") ||
     ([...nav, ...personal].find(([p]) =>
       p === "/" ? path === "/" : path === p || path.startsWith(p + "/"),
     ) || [])[1] ||
@@ -196,6 +198,7 @@ function Layout({ user, route, onProfile, onLogout }) {
   }, [open]);
   let content;
   if (key === "home") content = <Home />;
+  else if (path === "/errands/random") content = <RandomMatching />;
   else if (key === "explore") content = <Explore />;
   else if (["errands", "community", "lost", "write"].includes(key))
     content = <Boards parts={parts} />;

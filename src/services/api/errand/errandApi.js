@@ -261,7 +261,7 @@ export async function listMyErrandApplications({ page = 0, size = 20 } = {}, tok
     page
   );
 }
-export async function applyToErrand(errandId, { requestId, message } = {}, token) {
+export async function applyToErrand(errandId, { requestId, message } = {}, token, signal) {
   const body = {
     requestId: requestKey(requestId),
     message: text(message, { max: 500, required: false, label: "신청 메시지" }),
@@ -270,6 +270,8 @@ export async function applyToErrand(errandId, { requestId, message } = {}, token
     await request(`/api/errands/${pathId(errandId)}/applications`, token, {
       method: "POST",
       body,
+      signal,
+      json: integerJson,
     })
   );
 }

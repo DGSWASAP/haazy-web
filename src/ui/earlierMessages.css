@@ -1,0 +1,11 @@
+.messageflow:has(.history-controls[data-earlier="true"])::before { margin-top: 0; }
+.history-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-block: 6px 12px;
+}
+.history-controls small { flex-basis: 100%; text-align: center; }
+.history-controls button { font-size: 13px; min-height: 40px; padding-inline: 12px; }

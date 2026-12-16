@@ -1,10 +1,8 @@
 import { request } from "./api";
 import { normalizeErrand } from "./errand/errandApi";
 import { isPageRequest, matchesPage } from "./pagination";
-import { AVATAR_PRESETS } from "../../constants/profile";
 import { positiveId } from "./id";
 import { integerJson } from "./integerJson";
-import { confirmPatch, unconfirmedPatch } from "./patchResult";
 
 /**
  * 1. 마이페이지 내 정보 조회 (GET /api/users/me)
@@ -22,7 +20,7 @@ const PROFILE_TIERS = new Map([
 
 const activityCount = value => (Number.isSafeInteger(value) && value >= 0 ? value : null);
 
-function normalizeProfile(res, publicProfile = false) {
+export function normalizeProfile(res, publicProfile = false) {
   if (
     (!publicProfile &&
       (typeof res?.email !== "string" ||
@@ -46,48 +44,6 @@ function normalizeProfile(res, publicProfile = false) {
     completedErrandCount: activityCount(res.completedErrandCount),
     communityPostCount: activityCount(res.communityPostCount),
   };
-}
-
-/**
- * 2. 내 정보 수정 (PATCH /api/users/me)
- * 생략/null은 유지하고 빈 introduction은 삭제한다.
- */
-export async function updateProfile({ name, nickname, avatarId, introduction } = {}, token) {
-  const body = {};
-  for (const [field, value] of Object.entries({ name, nickname, introduction })) {
-    if (value == null) continue;
-    const limit = field === "introduction" ? 500 : 30;
-    if (
-      typeof value !== "string" ||
-      value.length > limit ||
-      (field !== "introduction" && !value.trim())
-    )
-      throw new Error(
-        `${field === "introduction" ? "자기소개는 500자" : "이름과 닉네임은 1~30자"}로 입력해주세요.`
-      );
-    body[field] = value.trim();
-  }
-  if (avatarId != null) {
-    if (!AVATAR_PRESETS.some(item => item.id === avatarId))
-      throw new Error("기본 이미지를 선택해주세요.");
-    body.avatarId = avatarId;
-  }
-  if (!Object.keys(body).length) throw new Error("수정할 값을 입력해주세요.");
-  let received = false;
-  let saved;
-  try {
-    const response = await request("/api/users/me", token, {
-      method: "PATCH", body, json: integerJson,
-    });
-    received = true;
-    saved = normalizeProfile(response);
-  } catch (error) {
-    // Invalid JSON rejects with a 2xx status. An empty or invalid profile
-    // fails normalization after the request has already succeeded.
-    if (received || (error.status >= 200 && error.status < 300)) throw unconfirmedPatch(error);
-    throw error;
-  }
-  return confirmPatch(body, saved);
 }
 
 export async function getPublicProfile(userId, { page = 0, size = 20 } = {}, token, signal) {

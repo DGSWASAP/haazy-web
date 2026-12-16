@@ -230,7 +230,9 @@ function ProfileField({ name, ...props }) {
 }
 export function Account({ parts: [root, page, id] }) {
   const { user, saveProfile } = useApp();
-  const saveChanges = useSaveChanges(user, saveProfile);
+  // Leave the write code in this lazy screen. The shell guards saves
+  // across route changes, including a second visit to this editor.
+  const saveChanges = useSaveChanges(user, changes => saveProfile(() => Me.updateProfile(changes)));
   const navigate = usePageNavigation();
   if (root === "members") return <PublicProfile id={page} />;
   if (root === "inbox") return <InboxPage />;

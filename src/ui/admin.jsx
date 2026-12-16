@@ -242,6 +242,8 @@ function UsersAdmin() {
 }
 function MemberControls({ who, update, remove, busy, run }) {
   const [stale, setStale] = useState(false);
+  const { user } = useApp();
+  const self = who.id === user.id || who.email.toLowerCase() === user.email.toLowerCase();
   async function save(data) {
     try {
       await update(data);
@@ -261,6 +263,9 @@ function MemberControls({ who, update, remove, busy, run }) {
       <Charge who={who} run={run} />
       <Action
         ask={"회원을 삭제할까요? " + who.email}
+        disabled={self}
+        aria-describedby={self ? "self-delete-reason" : undefined}
+        feedback={self && <small id="self-delete-reason">회원 관리에서는 본인 계정을 삭제할 수 없어요.</small>}
         kind="danger"
         fn={() => run(remove)}
       >

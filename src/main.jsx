@@ -38,7 +38,6 @@ import "./style.css";
 import "./design.css";
 
 const Explore = lazy(() => import("./ui/explore").then(({ Explore }) => ({ default: Explore })));
-const RandomMatching = lazy(() => import("./ui/randomMatching"));
 let boardsModule, chatModule;
 const loadBoards = () => boardsModule ??= import("./ui/boards");
 const loadChat = () => chatModule ??= import("./ui/chat");
@@ -46,6 +45,7 @@ const Boards = lazy(() => loadBoards().then(({ Boards }) => ({ default: Boards }
 const ChatPages = lazy(() => loadChat().then(({ ChatPages }) => ({ default: ChatPages })));
 const AdminPages = lazy(() => import("./ui/admin").then(({ AdminPages }) => ({ default: AdminPages })));
 const Account = lazy(() => import("./ui/account").then(({ Account }) => ({ default: Account })));
+const RandomMatching = lazy(() => import("./ui/randomMatching"));
 const GuidesPage = lazy(() => import("./ui/account").then(({ GuidesPage }) => ({ default: GuidesPage })));
 
 const nav = [

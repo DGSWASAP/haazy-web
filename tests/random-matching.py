@@ -49,6 +49,23 @@ def enter(page, handlers, reduced=True):
     handlers["GET", ERRANDS + "/7"] = lambda r: r.fulfill(json=ITEM)
 
 
+def missing_chunk(page, handlers):
+    login(page, "/login")
+    expect(page.locator(".showcase .offer").first).to_be_visible()
+    chunk = "**/assets/randomMatching-*.js"
+    page.route(chunk, lambda route: route.fulfill(status=404, body="missing"))
+    calls = []
+    page.on("request", lambda req: calls.append(urlsplit(req.url).path))
+    page.get_by_role("link", name="랜덤 매칭", exact=True).press("Enter")
+    expect(page.locator("main [role=alert]")).to_contain_text("화면을 불러오지 못했습니다.")
+    page.unroute(chunk)
+    button(page, "페이지 새로고침").click()
+    expect(page).to_have_url(BASE + MATCH)
+    expect(button(page, DRAW)).to_be_enabled()
+    assert not any(path in (BLOCKS, MINE, ERRANDS) or path.endswith("/applications") for path in calls)
+    assert not any(path.startswith(("/assets/boards-", "/assets/boardList-")) for path in calls)
+
+
 def apply_and_retry(page, handlers):
     enter(page, handlers)
     handlers["GET", BLOCKS] = pages([], [{"userId": 888, "nickname": "차단한 사용자"}])
@@ -239,4 +256,4 @@ def animation(page, handlers):
     expect(button(page, DRAW)).to_be_focused()
 
 
-run(apply_and_retry, empty_error_and_close, leave_during_read, leave_during_apply, animation)
+run(apply_and_retry, empty_error_and_close, leave_during_read, leave_during_apply, animation, missing_chunk)

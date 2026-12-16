@@ -4,6 +4,7 @@ import {
   ChevronRight,
   ChevronLeft,
   Search,
+  RefreshCw,
   Inbox,
   AlertCircle,
   ArrowUpRight,
@@ -206,7 +207,7 @@ export function useListData(domain, parameters, load) {
   const key = listKey(domain, parameters);
   const subscribe = useCallback(notify => cache.watch(domain, key, load, notify), [cache, domain, key]);
   const state = useSyncExternalStore(subscribe, () => cache.snapshot(key));
-  return { ...state, reload: () => cache.retry(key) };
+  return { ...state, reload: () => cache.retry(key), refresh: () => cache.refresh(key, load) };
 }
 export function Result({ state, children, refreshMessage = "최신 목록을 불러오지 못했어요." }) {
   if (state.busy)
@@ -237,6 +238,26 @@ export function Result({ state, children, refreshMessage = "최신 목록을 불
     </>
   );
 }
+export function ListRefresh({ lists, label }) {
+  const busy = lists.some((state) => state.busy || state.refreshing);
+  return (
+    <button
+      type="button"
+      className="iconbtn list-refresh"
+      aria-label={label}
+      title={label}
+      aria-disabled={busy}
+      aria-busy={busy}
+      onClick={() => {
+        if (busy) return;
+        for (const state of lists) (state.refresh ?? state.reload)();
+      }}
+    >
+      <RefreshCw size={17} aria-hidden="true" />
+    </button>
+  );
+}
+
 export function Empty({ children = "아직 등록된 항목이 없어요." }) {
   return (
     <div className="state">

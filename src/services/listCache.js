@@ -73,17 +73,18 @@ export class ListCache {
     for (const notify of entry.subscribers.keys()) notify();
   }
 
-  async fetch(entry) {
+  async fetch(entry, manualLoad) {
     if (!entry || this.disposed || entry.controller || !entry.subscribers.size) return;
     const controller = new AbortController();
     entry.controller = controller;
     if (!("data" in entry.state)) this.publish(entry, loading);
-    else if (entry.state.refreshError) this.publish(entry, { ...entry.state, refreshing: true });
+    else if (manualLoad || entry.state.refreshError) this.publish(entry, { ...entry.state, refreshing: true });
     try {
-      const load = entry.subscribers.values().next().value;
+      const load = manualLoad ?? entry.subscribers.values().next().value;
       // A page assembled from a cached prefix expires with its oldest source.
       let oldest;
       const reuse = parameters => {
+        if (manualLoad) return undefined;
         const source = this.entries.get(listKey(entry.domain, parameters));
         if (!source?.updated || source.controller || performance.now() - source.updated >= freshMs)
           return undefined;
@@ -107,6 +108,18 @@ export class ListCache {
     } finally {
       if (entry.controller === controller) entry.controller = null;
     }
+  }
+
+  // A deliberate refresh starts at the current query, even within the freshness window.
+  // An older prefix must not replace the fresh result on the next page turn.
+  refresh(key, load) {
+    const entry = this.entries.get(key);
+    if (!entry?.subscribers.size || entry.controller || this.disposed) return;
+    for (const [otherKey, other] of this.entries) {
+      if (other.domain === entry.domain && !other.subscribers.size) this.entries.delete(otherKey);
+    }
+    entry.updated = 0;
+    return this.fetch(entry, load);
   }
 
   retry(key) {

@@ -7,6 +7,7 @@ import {
   Link,
   Title,
   SearchBox,
+  ListRefresh,
   Empty,
   useListData,
   useBoardView,
@@ -78,10 +79,13 @@ export function Explore() {
       <Title
         title="전체보기"
         action={
-          <Link to="/write" className="primary">
-            <Plus size={16} />
-            등록하기
-          </Link>
+          <div className="explore-actions">
+            <ListRefresh lists={sources.map(({ state }) => state)} label="전체보기 목록 새로고침" />
+            <Link to="/write" className="primary">
+              <Plus size={16} />
+              등록하기
+            </Link>
+          </div>
         }
       />
       <div className="browsebar">

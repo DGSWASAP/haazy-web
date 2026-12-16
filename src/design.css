@@ -201,6 +201,14 @@ a.primary:hover {
   font-size: 14px;
   padding: 10px 0;
 }
+.homeheading .search { margin-inline-start: auto; min-width: 0; }
+.explore-actions { display: flex; align-items: center; gap: 8px; }
+.list-refresh[aria-disabled="true"] { opacity: .55; cursor: progress; }
+@media (max-width: 480px) {
+  .homeheading:has(> :first-child a) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .homeheading > :first-child:has(a) { grid-column: 1 / -1; }
+  .homeview .homeheading .search { width: 100%; max-width: none; }
+}
 .homecolumns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(235px, 27%);

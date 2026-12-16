@@ -24,6 +24,7 @@ import {
   Section,
   Row,
   Result,
+  ListRefresh,
   Empty,
   useData,
   useListData,
@@ -413,6 +414,7 @@ export function Home() {
           value={search}
           onChange={search => updateView({ search })}
         />
+        <ListRefresh lists={[errands, lost, community, notices]} label="홈 목록 새로고침" />
       </header>
       <div className="homecolumns">
         <div className="homestream">

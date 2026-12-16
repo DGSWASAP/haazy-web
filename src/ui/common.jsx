@@ -42,6 +42,7 @@ export function go(path, replace = false, fromLink = false) {
   const fromInbox = !replace && location.pathname === "/inbox" && /^\/(?:notices|errands|chats)\/\d+$/.test(path);
   const fromList = fromLink && !replace && (
     (board && [board, "/", "/explore"].includes(location.pathname)) ||
+    (location.pathname === "/chats" && /^\/chats\/\d+\/members$/.test(path)) ||
     (board && board !== "/notices" && /^\/chats\/\d+$/.test(location.pathname)) ||
     (board === "/community" && location.pathname === "/me/posts") ||
     (board === "/errands" && /^\/(?:me\/errands|members\/\d+|admin\/reviews)$/.test(location.pathname)) ||

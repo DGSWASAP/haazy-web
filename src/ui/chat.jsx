@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import {
   MessageCircle,
+  Settings,
   Users,
   UserRound,
   X,
@@ -12,7 +13,7 @@ import {
 import { Chat, Media, Me } from "../data";
 import { watchChatRooms } from "../services/api/chat/chatRealtime";
 import { chatPageSize, takeChatPage } from "../services/initialChatPage";
-import { datedMessages, memberLabel, messageSender, roomDate, roomInitial } from "../services/chatLabels";
+import { datedMessages, memberLabel, messageSender, roomDate, roomInitial, roomOptions } from "../services/chatLabels";
 import { isTemporaryReadError } from "../services/listCache";
 import { readSharedPost } from "../routes/sharedPost";
 import { ROUTES } from "../routes/routes";
@@ -82,7 +83,7 @@ function roomPrompt(state, hasRooms, term, page) {
   return "친구와 대화를 시작해 보세요.";
 }
 
-function Rooms({ wide, active, view: { page, q }, update }) {
+function Rooms({ wide, active, view: { page, q, showInfo = false }, update }) {
   const state = useData(
     loadRooms,
     [page],
@@ -147,6 +148,8 @@ function Rooms({ wide, active, view: { page, q }, update }) {
       clearInterval(poll);
     };
   }, [ids]);
+  // Keep a live conversation and its draft independent of list management.
+  const labels = !active && showInfo ? new Map(roomOptions(rooms)) : null;
   const content = (
     <>
       <Title
@@ -157,18 +160,26 @@ function Rooms({ wide, active, view: { page, q }, update }) {
           </Link>
         }
       />
-      <SearchBox
+      <div className="room-search"><SearchBox
         value={q}
         onChange={(q) => update({ q })}
         placeholder="현재 페이지 대화방 검색"
       />
+        {!active && (
+          <button type="button" className="iconbtn" title="대화방 정보 버튼 표시"
+            aria-label="대화방 정보 버튼 표시" aria-pressed={showInfo}
+            onClick={() => update({ showInfo: !showInfo })}>
+            <Settings size={19} aria-hidden="true" />
+          </button>
+        )}
+      </div>
       <div className="panel roomlist" ref={list}>
         <Result state={lastPage === null ? state : { busy: true }}>
           {(r) => (
             <>
               {rooms.map((x) => (
+                <div className="roomline" key={x.id}>
                   <Link
-                    key={x.id}
                     className="roomrow"
                     aria-current={
                       String(active) === String(x.id) ? "page" : undefined
@@ -188,7 +199,14 @@ function Rooms({ wide, active, view: { page, q }, update }) {
                       <small>{roomDate(x.updatedAt)}</small>
                     )}
                   </Link>
-                ))}
+                  {labels && (
+                    <Link className="iconbtn" to={"/chats/" + x.id + "/members"}
+                      title="대화방 정보" aria-label={labels.get(x.id) + " 대화방 정보"}>
+                      <Users size={18} aria-hidden="true" />
+                    </Link>
+                  )}
+                </div>
+              ))}
               {!rooms.length && (
                 <Empty>
                   {term ? "검색 결과가 없어요." : page > 0 ? "이 페이지에 대화방이 없어요." : "참여 중인 대화방이 없어요."}
@@ -372,7 +390,7 @@ function Members({ id }) {
   const [leaving, setLeaving] = useState(false);
   return (
     <>
-      <Title title="대화방 정보" back={"/chats/" + id} />
+      <Title title="대화방 정보" back={history.state?.fromList ? "/chats" : "/chats/" + id} />
       <Result state={state}>
         {(room) => (
           <div className="panel article">

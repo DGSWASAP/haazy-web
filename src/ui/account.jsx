@@ -637,7 +637,7 @@ function AdminReportParties({ item }) {
   );
 }
 
-function Tickets({ kind, id, admin = false }) {
+function Tickets({ kind, id, admin = false, Conversation }) {
   const navigate = usePageNavigation();
   const report = kind === "reports",
     base = (admin ? "/admin/" : "/me/") + kind,
@@ -666,7 +666,7 @@ function Tickets({ kind, id, admin = false }) {
         </Form>
       </Simple>
     );
-  if (id) return <TicketDetail {...{ report, admin, id, base }} />;
+  if (id) return <TicketDetail {...{ report, admin, id, base, Conversation }} />;
   return <TicketList {...{ report, admin, title, base }} />;
 }
 function TicketReceipt({ item, report }) {
@@ -756,7 +756,7 @@ function TicketList({ report, admin, title, base }) {
     </>
   );
 }
-function TicketDetail({ id, report, admin, base }) {
+function TicketDetail({ id, report, admin, base, Conversation }) {
   const [selectedStatus, setSelectedStatus] = useState(null);
   const [alreadyProcessed, setAlreadyProcessed] = useState(false);
   const [saved, setSaved] = useState(null);
@@ -802,6 +802,9 @@ function TicketDetail({ id, report, admin, base }) {
                   ? x.target.title || x.target.text
                   : "확인할 수 없는 대상"}
               </p>
+            )}
+            {admin && report && x.targetType === "CHAT_MESSAGE" && Conversation && (
+              <Conversation key={x.id} report={x} />
             )}
             {admin && report && x.status !== "PENDING" && (
               <p className="prose">

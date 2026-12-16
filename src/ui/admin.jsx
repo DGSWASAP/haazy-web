@@ -8,6 +8,7 @@ import { isTemporaryReadError } from "../services/listCache";
 import { Action, Empty, Extras, Field, Form, Link, Row, Title, fmt, useApp, useRequestScope } from "./common";
 import { Menu, PageList, Simple, Tickets } from "./account";
 import { Opinions } from "./workflow";
+import { ReportConversation } from "./reportConversation";
 
 const adminMenu = [
   ["/admin/users", "회원 · 포인트 관리", UserRound],
@@ -27,7 +28,7 @@ export function AdminPages({ parts: [_, kind, id] }) {
     );
   if (kind === "users") return <UsersAdmin />;
   if (kind === "inquiries" || kind === "reports")
-    return <Tickets kind={kind} id={id} admin />;
+    return <Tickets kind={kind} id={id} admin Conversation={ReportConversation} />;
   if (kind === "reviews") return <ReviewQueue />;
   return <p>관리 메뉴를 확인해주세요.</p>;
 }

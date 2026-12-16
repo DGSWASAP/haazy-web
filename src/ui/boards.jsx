@@ -375,6 +375,38 @@ function Likes({ id }) {
     </Result>
   );
 }
+function DeviceShare({ open, title, url }) {
+  const task = useTask();
+  const { setError } = task;
+  const { start, cancel } = useRequestScope();
+  useLayoutEffect(() => {
+    if (!open) {
+      cancel();
+      setError("");
+    }
+  }, [open, cancel, setError]);
+  if (typeof navigator.share !== "function") return null;
+  async function share() {
+    const view = start();
+    const post = { title, url };
+    try {
+      // Keep this inside the user's click so the browser can open its chooser.
+      if (navigator.canShare && !navigator.canShare(post)) throw Error();
+      await navigator.share(post);
+    } catch (error) {
+      if (!view.aborted && error?.name !== "AbortError")
+        throw Error("기기 공유를 열지 못했어요. 웹 링크 복사를 이용해 주세요.");
+    }
+  }
+  return (
+    <span className="action">
+      <button type="button" disabled={task.busy} aria-busy={task.busy} onClick={() => task.run(share)}>
+        기기로 공유
+      </button>
+      <Feedback task={task} />
+    </span>
+  );
+}
 function Share({ kind, item }) {
   const [open, set] = useState(null);
   return (
@@ -409,23 +441,26 @@ function SharePicker({ kind, item, open }) {
   }, [open]);
   return (
     <div className="inset" hidden={!open}>
-      <Action
-        fn={async () => {
-          const view = copying.start();
-          try {
-            await navigator.clipboard.writeText(link);
-            if (view.aborted) return;
-            setManual(false);
-            announce("웹 링크를 복사했어요.");
-          } catch {
-            if (view.aborted) return;
-            setManual(true);
-            address.current?.focus();
-          }
-        }}
-      >
-        웹 링크 복사
-      </Action>
+      <div className="actions">
+        <DeviceShare open={open} title={item.title} url={link} />
+        <Action
+          fn={async () => {
+            const view = copying.start();
+            try {
+              await navigator.clipboard.writeText(link);
+              if (view.aborted) return;
+              setManual(false);
+              announce("웹 링크를 복사했어요.");
+            } catch {
+              if (view.aborted) return;
+              setManual(true);
+              address.current?.focus();
+            }
+          }}
+        >
+          웹 링크 복사
+        </Action>
+      </div>
       {manual && (
         <label className="field">
           <span role="status">자동으로 복사할 수 없어요. 아래 링크를 직접 복사해 주세요.</span>

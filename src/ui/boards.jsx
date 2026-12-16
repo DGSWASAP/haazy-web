@@ -9,6 +9,7 @@ import {
 import { C, E, L, AI, Chat, Safety } from "../data";
 import { boardConfig } from "./boardConfig";
 import { ROUTES } from "../routes/routes";
+import { PostDraft } from "./postDraft";
 import { sharedPostMessage } from "../routes/sharedPost";
 import { requestPhoto } from "../services/api/photoResponse";
 import { currentListCache, isTemporaryReadError } from "../services/listCache";
@@ -534,6 +535,13 @@ function Preview({ file }) {
   }, [file]);
   return url && <img src={url} alt={file.name} />;
 }
+async function generateDraft({ photo, postType, context }, signal) {
+  try {
+    return await AI.generatePostDraft(photo, postType, context, undefined, signal);
+  } catch (error) {
+    throw Error(AI.draftErrorMessage(error));
+  }
+}
 function Editor({ kind, item }) {
   const { announce } = useApp();
   const picker = useRef(null);
@@ -695,6 +703,7 @@ function Editor({ kind, item }) {
               kind === "community"
                 ? undefined
                 : (photo, button) => photoTask.run(async () => {
+                    draft.cancel();
                     setPhotoTarget(photo);
                     if (button === document.activeElement) deleting.current = button;
                     const photos = await removePhoto(kind, old, photo, submission.start());
@@ -749,46 +758,22 @@ function Editor({ kind, item }) {
           </>
         )}
         {photos.length > 0 && !saved && !uncertain && (
-          <Extras title="사진으로 AI 초안 작성">
-            <label className="field">
-              추가 설명
-              <input
-                value={ctx}
-                disabled={locked}
-                onChange={(e) => setCtx(e.target.value)}
-                maxLength={1000}
-              />
-            </label>
-            <Action
-              disabled={locked}
-              pendingText="AI 초안을 만들고 있어요. 입력 내용을 바꾸면 요청이 취소됩니다."
-              ask={
-                title || content
-                  ? "작성한 제목과 본문을 초안으로 바꿀까요?"
-                  : null
-              }
-              fn={async () => {
-                const signal = draft.start();
-                try {
-                  const d = await AI.generatePostDraft(
-                    photos[0],
-                    kind === "lost" ? type : kind === "errands" ? "ERRAND" : "COMMUNITY",
-                    ctx,
-                    undefined,
-                    signal,
-                  );
-                  if (signal.aborted) return;
-                  setTitle(d.title);
-                  setBody(d.content);
-                  announce("AI 초안을 제목과 내용에 넣었어요.");
-                } catch (error) {
-                  if (!signal.aborted) throw Error(AI.draftErrorMessage(error));
-                }
-              }}
-            >
-              첫 사진으로 초안 만들기
-            </Action>
-          </Extras>
+          <PostDraft
+            photos={photos}
+            postType={kind === "lost" ? type : kind === "errands" ? "ERRAND" : "COMMUNITY"}
+            context={ctx}
+            setContext={setCtx}
+            title={title}
+            content={content}
+            disabled={locked}
+            request={draft}
+            generate={generateDraft}
+            apply={(result) => {
+              setTitle(result.title);
+              setBody(result.content);
+              announce("AI 초안을 제목과 내용에 넣었어요.");
+            }}
+          />
         )}
         <Result state={category}>
           {(cats) => (

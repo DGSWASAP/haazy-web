@@ -45,6 +45,7 @@ def protect_draft(page, handlers):
     generate = button(page, "첫 사진으로 초안 만들기")
     with page.expect_request(BASE + path + "*"):
         generate.click()
+        button(page, "동의하고 생성").click()
     field(page, "제목").fill("직접 입력")
     page.get_by_role("textbox", name="내용", exact=True).fill("수정한 본문")
     pending.pop().fulfill(json={"title": "이전 제안", "content": "이전 초안"})
@@ -55,6 +56,7 @@ def protect_draft(page, handlers):
     page.get_by_role("textbox", name="내용", exact=True).fill("")
     with page.expect_request(BASE + path + "*"):
         generate.click()
+        button(page, "동의하고 생성").click()
     button(page, "1번 삭제").press("Enter")
     expect(pick).to_be_focused()
     expect(pick).to_have_accessible_description("0 / 5장")
@@ -78,6 +80,7 @@ def retry_draft(page, handlers):
     progress = page.locator("main [role=status]")
     with page.expect_request(BASE + path + "*"):
         generate.press("Enter")
+        button(page, "동의하고 생성").press("Enter")
     expect(progress).to_contain_text("AI 초안을 만들고 있어요")
     expect(generate).to_be_disabled()
     pending.pop().fulfill(status=503, json={"code": "AI_UNAVAILABLE", "message": "서버의 API 설정을 확인해주세요."})
@@ -86,7 +89,11 @@ def retry_draft(page, handlers):
     expect(field(page, "추가 설명")).to_have_value("학교 소식")
     with page.expect_request(BASE + path + "*"):
         generate.click()
+        button(page, "동의하고 생성").click()
     pending.pop().fulfill(json={"title": "동아리", "content": "모집 안내"})
+    expect(page.get_by_role("dialog", name="AI 초안 검토")).to_contain_text("모집 안내")
+    expect(field(page, "제목")).to_have_value("")
+    button(page, "초안 적용").press("Enter")
     expect(field(page, "제목")).to_have_value("동아리")
     expect(page.get_by_role("textbox", name="내용", exact=True)).to_have_value("모집 안내")
     expect(page.get_by_role("alert")).to_have_count(0)

@@ -1259,6 +1259,32 @@ html:has(.photo-viewer[open]) {
 main textarea {
   scroll-margin-block: 8px;
 }
+.draft-fields > .field { margin-bottom: 12px; }
+.draft-dialog {
+  width: min(480px, 92vw);
+  max-height: 90dvh;
+  padding: 22px;
+  color: var(--ink);
+}
+.draft-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.draft-dialog h2 { margin: 0; font-size: 21px; }
+.draft-body {
+  overflow: auto;
+  padding: 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.draft-body > * { margin: 0; }
+.draft-body > * + * { display: block; margin-top: 8px; }
+.draft-body:focus-visible { outline: 2px solid #325ebc; outline-offset: 2px; }
+.draft-body small { color: var(--muted); }
+.draft-dialog .actions { flex-wrap: wrap; justify-content: flex-end; }
+.draft-progress { display: grid; gap: 8px; justify-items: start; margin-top: 12px; }
 .posteditor {
   max-width: 760px;
 }

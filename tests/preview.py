@@ -44,6 +44,9 @@ def run(p):
   assert route.request.method=="POST" and "postType=COMMUNITY" in route.request.url and b'filename="sample.png"' in route.request.post_data_buffer
   reply(route,{"title":"도서관 안내","content":"동아리 친구들과 만나요."})
  p.route("**/api/ai/post-drafts?*",ai);p.get_by_role("button",name="첫 사진으로 초안 만들기").click()
+ p.get_by_role("button",name="동의하고 생성",exact=True).click()
+ expect(p.get_by_role("dialog",name="AI 초안 검토")).to_contain_text("도서관 안내")
+ p.get_by_role("button",name="초안 적용",exact=True).click()
  expect(p.get_by_label("제목",exact=True)).to_have_value("도서관 안내")
  creates=[]
  def unavailable(route):

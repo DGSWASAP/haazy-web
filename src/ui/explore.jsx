@@ -62,7 +62,6 @@ export function Explore() {
   // One extra row establishes whether the next page exists.
   const required = keyword ? Infinity : (page + 1) * size + 1;
   const lost = useBoardItems("lost", 0, "", filter === "errands" ? 0 : required);
-  const found = (lost.data || []).filter((x) => matchesBoardText(x, q));
   const incomplete = errands.error || lost.error;
   const busy = errands.busy || lost.busy;
   const sources = [
@@ -71,9 +70,9 @@ export function Explore() {
   ].filter((source) => filter === "all" || source.key === filter);
   const waiting = sources.filter(({ state }) => state.busy).map(({ name }) => name).join("과 ");
   const [list, turn] = useBoardPaging(page, busy, update);
-  const { items, more } = mergedBoardPage(
+  const { items, more } = busy ? { items: [], more: false } : mergedBoardPage(
     errands.data?.content || [],
-    found,
+    keyword ? (lost.data || []).filter((x) => matchesBoardText(x, keyword)) : lost.data || [],
     incomplete ? 0 : page,
     size,
   );

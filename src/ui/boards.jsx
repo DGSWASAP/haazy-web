@@ -387,26 +387,43 @@ function Share({ kind, item }) {
   );
 }
 function SharePicker({ kind, item, open }) {
-  const rooms = useData((s) => Chat.fetchConversations({ signal: s }), [], { keepOnReload: true }),
-    key = useRequestKey(),
+  const [ready, setReady] = useState(false);
+  const rooms = useData(async (signal) => {
+    const [picker, first] = await Promise.all([
+      import("./shareRooms").catch(() => {
+        throw Error("공유 화면을 불러오지 못했어요. 페이지를 새로고침해주세요.");
+      }),
+      Chat.fetchConversationPage({ signal }),
+    ]);
+    if (!signal.aborted) setReady(true);
+    return { ...picker, first };
+  }, [], { keepOnReload: true, enabled: open });
+  const key = useRequestKey(),
     sharing = useRequestScope(),
     copying = useRequestScope(),
     [manual, setManual] = useState(false),
     address = useRef(null),
     link = location.origin + location.pathname,
-    reopen = useRef(false),
-    [shared, setShared] = useState(""),
+    [shared, setShared] = useState([]),
     { announce } = useApp();
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) {
-      // Only cancel navigation. A sent request may still reach the room.
+      // A request already sent can still succeed. Never start the next one after close.
       sharing.cancel();
       copying.cancel();
-      reopen.current = true;
-    } else if (reopen.current) {
-      rooms.reload();
+      setReady(false);
     }
   }, [open]);
+  async function share(targets, multiple) {
+    const view = sharing.start();
+    const path = { errands: ROUTES.ERRAND_DETAIL, lost: ROUTES.LOST_FOUND_DETAIL, community: ROUTES.HOME }[kind];
+    const content = sharedPostMessage({ title: item.title, path, params: { id: item.id, postId: item.id } });
+    setShared([]);
+    const result = await rooms.data.deliver(targets, content, key, view);
+    if (result.sent.length && !multiple && !view.aborted) go("/chats/" + result.sent[0].id);
+    else setShared(result.sent);
+    return result;
+  }
   return (
     <div className="inset" hidden={!open}>
       <Action
@@ -439,67 +456,21 @@ function SharePicker({ kind, item, open }) {
           />
         </label>
       )}
-      {shared && <p role="status">공유했어요. <Link to={"/chats/" + shared}>대화방 보기</Link></p>}
       <Result state={rooms}>
-        {(list) =>
-          list.length ? (
-            <Form
-              label="채팅으로 공유"
-              onSave={async (d) => {
-                setShared("");
-                const view = sharing.start();
-                const path = {
-                  errands: ROUTES.ERRAND_DETAIL,
-                  lost: ROUTES.LOST_FOUND_DETAIL,
-                  community: ROUTES.HOME,
-                }[kind];
-                await Chat.createChatMessage({
-                  conversationId: d.room,
-                  content: sharedPostMessage({
-                    title: item.title,
-                    path,
-                    params: { id: item.id, postId: item.id },
-                  }),
-                  requestId: key.get(d.room),
-                });
-                key.confirm(d.room);
-                if (view.aborted) setShared(d.room);
-                else go("/chats/" + d.room);
-              }}
-            >
-              <ShareDestination rooms={list} />
-            </Form>
-          ) : (
-            <Empty>공유할 대화방이 없어요.</Empty>
-          )
-        }
+        {({ ShareRooms, first }) => (
+          <ShareRooms first={first} open={open} ready={ready && !rooms.refreshError} share={share}>
+            {shared.length > 0 && (
+              <div role="status" className="actions">
+                {shared.length}개 대화방에 공유했어요.
+                {roomOptions(shared).map(([id, label]) => (
+                  <Link key={id} to={"/chats/" + id}>{label} 대화방 보기</Link>
+                ))}
+              </div>
+            )}
+          </ShareRooms>
+        )}
       </Result>
     </div>
-  );
-}
-function ShareDestination({ rooms }) {
-  const [room, setRoom] = useState("");
-  const options = roomOptions(rooms);
-  const destination = options.find(([id]) => String(id) === room)?.[1];
-  // The native selector resets when a refresh removes the chosen option.
-  useLayoutEffect(() => {
-    if (room && !destination) setRoom("");
-  }, [room, destination]);
-  return (
-    <>
-      <Field
-        name="room"
-        label="공유할 대화방"
-        value=""
-        options={[["", "대화방 선택"], ...options]}
-        onChange={(event) => setRoom(event.target.value)}
-      />
-      {destination && (
-        <small>
-          <strong>{destination}</strong> 대화방에 이 글의 링크를 보냅니다.
-        </small>
-      )}
-    </>
   );
 }
 function commentText(value) {

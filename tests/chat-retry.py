@@ -83,7 +83,10 @@ def alternate_drafts(page, handlers):
 
 def share_again(page, handlers):
     pending = []
-    handlers["GET", "/api/chat/rooms/my"] = lambda r: r.fulfill(json=[DEMO[ROOM]["json"]])
+    handlers["GET", "/api/chat/rooms/my/page"] = lambda r: r.fulfill(json={
+        "content": [DEMO[ROOM]["json"]], "page": 0, "size": 20,
+        "hasNext": False, "totalPages": 1, "totalElements": 1,
+    })
     handlers["POST", MESSAGES] = pending.append
     handlers["PUT", ROOM + "/read"] = lambda r: r.fulfill(status=204)
     login(page, "/community/1")

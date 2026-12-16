@@ -1,5 +1,6 @@
 import { Client, ReconnectionTimeMode } from "@stomp/stompjs";
 import { apiUrl, getValidAccessToken } from "../api";
+import { positiveId } from "../id";
 import { subscribeSession } from "../../session";
 import { parseChatJson, toMessage } from "./chatApi";
 
@@ -87,11 +88,13 @@ export function watchChatRooms({ onUpdate, onReady, onUnavailable }) {
         if (closed || !roomIds.includes(id)) return;
         let receipt;
         try {
-          receipt = parseChatJson(frame.body);
+          const data = parseChatJson(frame.body);
+          if (positiveId(data.chatRoomId) !== id) return;
+          receipt = { readerId: positiveId(data.readerId), position: positiveId(data.lastReadMessageId) };
         } catch {
           return;
         }
-        if (String(receipt?.chatRoomId) === id) onUpdate(id);
+        onUpdate(id, undefined, receipt);
       }),
     ]);
     needsCatchUp = true;

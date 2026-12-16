@@ -632,13 +632,35 @@ function MessageArrival({ messages, ready, userId }) {
   );
 }
 
+// Only count active peers in the current room. Read positions are server IDs,
+// which can be larger than Number.MAX_SAFE_INTEGER.
+function outgoingReads(messages, members, userId) {
+  const peers = members?.filter((m) => m.id !== userId && m.available !== false);
+  if (!peers?.length) return {};
+  const cursor = peers.reduce((min, peer) =>
+    Chat.compareChatIds(peer.lastReadMessageId, min) < 0 ? peer.lastReadMessageId : min,
+    peers[0].lastReadMessageId);
+  let pending = false;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (message.senderId !== userId) continue;
+    if (Chat.compareChatIds(message.id, cursor) <= 0) return { id: message.id, pending };
+    pending = true;
+  }
+  return { pending };
+}
+
 function Room({ id }) {
   // The desktop room list and the message search can share a history entry.
   const [{ q }, saveFilter] = useBoardView({ q: "" }, "messageFilter");
   const search = (q) => saveFilter({ q });
   const activeQuery = useRef(null);
   const picker = useRef(null);
-  const room = useData((s) => Chat.getChatRoom(id, undefined, s)),
+  const details = useRef(null);
+  const room = useData((signal) => {
+    details.current = Chat.getChatRoom(id, undefined, signal);
+    return details.current;
+  }, [id], { keepOnReload: true }),
     { user } = useApp(),
     [history, setHistory] = useState({ messages: [] }),
     [draft, write] = useState(""),
@@ -660,6 +682,13 @@ function Room({ id }) {
   const err = failure?.error;
   const unavailable = roomUnavailable(room.error) || roomUnavailable(err);
   const canSend = ready && !unavailable;
+  const read = useMemo(() => outgoingReads(messages, room.data?.members, String(user.id)),
+    [messages, room.data?.members, user.id]);
+  const metadata = useRef(null);
+  metadata.current = {
+    reload: room.reload, members: room.data?.members,
+    pending: read.pending, retry: !!room.refreshError && !room.refreshing,
+  };
   const term = q.trim().toLowerCase();
   const results = useMemo(() => {
     const visible = term ? messages.filter((m) =>
@@ -764,28 +793,65 @@ function Room({ id }) {
     const refreshVisible = () => {
       if (!document.hidden) refresh();
     };
+    // A receipt is a hint. Confirm group membership and positions together,
+    // without reloading message history or restarting a slow room request.
+    let infoTimer, disconnected = false, missed = false;
+    function syncInfo() {
+      if (document.hidden) {
+        missed = true;
+        return;
+      }
+      if (infoTimer !== undefined) return;
+      infoTimer = setTimeout(async () => {
+        try {
+          await details.current;
+        } catch (error) {
+          if (!isTemporaryReadError(error)) return;
+        } finally {
+          infoTimer = undefined;
+        }
+        if (c.signal.aborted) return;
+        missed = document.hidden;
+        if (!missed) metadata.current.reload();
+      }, 250);
+    }
+    function resume() {
+      refreshVisible();
+      const { pending, retry } = metadata.current;
+      if (!document.hidden && (missed || retry || (disconnected && pending))) syncInfo();
+    }
     live = watchChatRooms({
       onReady: () => {
         setConnection("실시간 연결");
+        if (disconnected) syncInfo();
+        disconnected = false;
         refresh();
       },
-      // A read receipt changes the room badge, not the message history.
-      onUpdate: (_, message) => {
-        if (message) refreshVisible();
+      onUpdate: (_, message, update) => {
+        if (message) return refreshVisible();
+        if (update.readerId === String(user.id)) return;
+        const member = metadata.current.members?.find((m) => m.id === update.readerId);
+        if (member && (member.available === false ||
+            Chat.compareChatIds(update.position, member.lastReadMessageId) <= 0)) return;
+        syncInfo();
       },
-      onUnavailable: () => setConnection(document.querySelector('meta[name="haazy-fixture"]') ? "저장된 대화" : "주기 조회"),
+      onUnavailable: () => {
+        disconnected = !document.querySelector('meta[name="haazy-fixture"]');
+        setConnection(disconnected ? "주기 조회" : "저장된 대화");
+      },
     });
     live.setRooms([id]);
-    const timer = setInterval(refreshVisible, 10000);
-    document.addEventListener("visibilitychange", refreshVisible);
+    const timer = setInterval(resume, Chat.CHAT_REFRESH_INTERVAL_MS);
+    document.addEventListener("visibilitychange", resume);
     return () => {
       reload.current = null;
       c.abort();
       live.close();
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", refreshVisible);
+      clearTimeout(infoTimer);
+      document.removeEventListener("visibilitychange", resume);
     };
-  }, [id, unavailable]);
+  }, [id, unavailable, user.id]);
   useLayoutEffect(() => {
     // Browser scroll anchoring skips the very top. Correct only the remaining
     // shift if older rows were inserted above the same message and its divider moved.
@@ -918,6 +984,7 @@ function Room({ id }) {
                   </div>
                   <div className="msgmeta">
                     {time}
+                    {read.id === m.id && <span className="read-receipt">읽음</span>}
                     {!own && (
                       <Link
                         to={"/me/report?type=CHAT_MESSAGE&id=" + m.id}

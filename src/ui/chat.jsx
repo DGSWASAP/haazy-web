@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { Chat, Media, Me } from "../data";
 import { watchChatRooms } from "../services/api/chat/chatRealtime";
+import { EarlierControls, useEarlierMessages } from "./earlierMessages";
 import { chatPageSize, takeChatPage } from "../services/initialChatPage";
 import { datedMessages, memberLabel, messageSender, roomDate, roomInitial } from "../services/chatLabels";
 import { isTemporaryReadError } from "../services/listCache";
@@ -66,6 +67,15 @@ export function ChatPages({ parts: [_, id, mode] }) {
     </div>
   );
 }
+function messageRows(messages, term, members) {
+  const visible = term ? messages.filter((m) =>
+    (readSharedPost(m.text)?.title ?? m.text).toLowerCase().includes(term),
+  ) : messages;
+  return datedMessages(visible).map((row) => ({
+    ...row, sender: messageSender(row.message, members),
+  }));
+}
+
 function roomPreview(text) {
   const post = readSharedPost(text);
   if (post) return post.board + " · " + post.title;
@@ -690,13 +700,8 @@ function Room({ id }) {
     pending: read.pending, retry: !!room.refreshError && !room.refreshing,
   };
   const term = q.trim().toLowerCase();
-  const results = useMemo(() => {
-    const visible = term ? messages.filter((m) =>
-      (readSharedPost(m.text)?.title ?? m.text).toLowerCase().includes(term),
-    ) : messages;
-    return datedMessages(visible).map((row) => ({
-      ...row, sender: messageSender(row.message, room.data?.members),
-    }));
+  const recentResults = useMemo(() => {
+    return messageRows(messages, term, room.data?.members);
   }, [messages, term, room.data?.members]);
   const { latest, receipt } = useVisibleRead(id, history, q, room.data?.lastReadMessageId);
   function toLatest() {
@@ -705,7 +710,28 @@ function Room({ id }) {
     scroller.current.scrollTop = scroller.current.scrollHeight;
     setUnseen(false);
   }
+  const earlier = useEarlierMessages(id, unavailable, setFailure, orderedHistory);
+  const results = useMemo(() => earlier.page
+    ? messageRows(earlier.page.rows ?? [], term, room.data?.members)
+    : recentResults,
+  [earlier.page, recentResults, term, room.data?.members]);
+  const browsing = useRef(false);
+  useLayoutEffect(() => {
+    if (earlier.before) {
+      follow.current = false;
+      scroller.current.scrollTop = 0;
+      scroller.current.focus({ preventScroll: true });
+    } else if (browsing.current && !unavailable && !term) {
+      toLatest();
+    }
+    browsing.current = !!earlier.before;
+  }, [earlier.before]);
   function showLatest() {
+    if (earlier.before) {
+      earlier.close();
+      // Check the latest snapshot again before marking newly visible rows read.
+      reload.current?.();
+    }
     follow.current = true;
     if (q) search("");
     else toLatest();
@@ -714,7 +740,7 @@ function Room({ id }) {
   useLayoutEffect(() => {
     activeQuery.current = q;
     // Clearing a filter can add rows below the old end of the list.
-    if (!q.trim() && follow.current) toLatest();
+    if (!q.trim() && follow.current && !browsing.current) toLatest();
     return () => { activeQuery.current = null; };
   }, [q]);
   useEffect(() => {
@@ -730,7 +756,7 @@ function Room({ id }) {
     window.addEventListener("resize", resize);
     view?.addEventListener("resize", resize);
     const observer = new ResizeObserver(() => {
-      if (follow.current && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
+      if (follow.current && !browsing.current && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
     });
     observer.observe(flow.current);
     observer.observe(scroller.current);
@@ -764,13 +790,15 @@ function Room({ id }) {
       reading = true;
       setFailure((current) => current && { ...current, retrying: true });
       const before = writes.current;
+      const openPage = earlier.control.current;
       try {
         const list = await Chat.fetchChatMessages({
           conversationId: id,
           signal: c.signal,
         });
         if (c.signal.aborted || before !== writes.current) return;
-        const first = !follow.current && flow.current?.querySelector(".msg");
+        if (openPage && openPage === earlier.control.current) openPage.refresh();
+        const first = !follow.current && !browsing.current && flow.current?.querySelector(".msg");
         if (first) {
           historyAnchor.current = { first, top: rowTop(first, scroller.current), query: activeQuery.current };
         }
@@ -869,6 +897,7 @@ function Room({ id }) {
   }, [lastId]);
   const applyConfirmed = React.useCallback((message) => {
     if (!reload.current) return;
+    if (message.photo?.deletedAt) earlier.control.current?.deleted(message);
     // A successful write already contains the validated message. An older poll
     // must not undo it while the follow-up read is pending or unavailable.
     writes.current++;
@@ -901,6 +930,7 @@ function Room({ id }) {
     }
     // A late send must not write into another page or clear a newer search.
     if (q && activeQuery.current === q) search("");
+    earlier.close();
     follow.current = true;
     applyConfirmed(message);
   }
@@ -942,10 +972,12 @@ function Room({ id }) {
         <div className="messageflow" ref={flow}>
           {loadingHistory && <p>대화를 불러오는 중…</p>}
           {ready && !results.length && (
-            <Empty>
-              {term ? "검색 결과가 없어요." : "첫 메시지를 보내보세요."}
-            </Empty>
+            !earlier.page && <Empty>{term ? "검색 결과가 없어요." : "첫 메시지를 보내보세요."}</Empty>
           )}
+          {ready && !unavailable && (
+            <EarlierControls earlier={earlier} messages={messages} showLatest={showLatest} searching={!!term} />
+          )}
+          {earlier.page?.rows?.length > 0 && !results.length && <Empty>검색 결과가 없어요.</Empty>}
           {results.map(({ message: m, divider, time, sender }) => {
             const own = m.senderId === String(user.id);
             const shared = readSharedPost(m.text);
@@ -965,7 +997,7 @@ function Room({ id }) {
                     ? <SenderButton key={sender.id} sender={sender} />
                     : <SenderAvatar {...sender} />)}
                   <small>{sender.label}</small>
-                  <div className="bubble" id={"message-" + m.id} ref={m.id === lastId ? latest : null}>
+                  <div className="bubble" id={"message-" + m.id} ref={!earlier.before && m.id === lastId ? latest : null}>
                     {m.photo && !m.photo.deletedAt ? (
                       <SecureImage
                         key={m.id + ":" + m.revision}

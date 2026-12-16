@@ -27,7 +27,7 @@ import {
 import { Auth, Me, Inbox } from "./data";
 import { unconfirmedPatch } from "./services/api/patchResult";
 import { getSession, getSessionRevision, sessionCleanupFailed, subscribeSession } from "./services/session";
-import { prepareCommunityBoard } from "./services/communityBoard";
+import { prepareBoardList, prepareExplore } from "./services/boardLists";
 import { prepareChatPage } from "./services/initialChatPage";
 import { Avatar, Context, Link, go, useData, Result, Action } from "./ui/common";
 import { Home } from "./ui/home";
@@ -38,7 +38,9 @@ import { VersionUpdate } from "./ui/versionUpdate";
 import "./style.css";
 import "./design.css";
 
-const Explore = lazy(() => import("./ui/explore").then(({ Explore }) => ({ default: Explore })));
+let exploreModule;
+const loadExplore = () => exploreModule ??= import("./ui/explore");
+const Explore = lazy(() => loadExplore().then(({ Explore }) => ({ default: Explore })));
 let boardsModule, chatModule;
 const loadBoards = () => boardsModule ??= import("./ui/boardList");
 const loadChat = () => chatModule ??= import("./ui/chat");
@@ -380,9 +382,13 @@ function Main() {
       cancelEntry?.();
       cancelEntry = undefined;
       const session = event.detail?.fromLink && getSession();
-      if (session && next === "/community" && !boardsModule) {
+      if (session && ["/community", "/errands", "/lost"].includes(next)) {
         const load = loadBoards();
-        cancelEntry = prepareCommunityBoard();
+        cancelEntry = prepareBoardList(next.slice(1));
+        load.catch(cancelEntry);
+      } else if (session && next === "/explore") {
+        const load = loadExplore();
+        cancelEntry = prepareExplore();
         load.catch(cancelEntry);
       } else if (session && next === "/chats" && !chatModule) {
         const load = loadChat();

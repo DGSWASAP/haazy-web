@@ -1,5 +1,6 @@
 import React from "react";
 import { MapPin, Plus } from "lucide-react";
+import { boardPageSize, exploreQuery } from "../services/boardLists";
 import { mergedBoardPage } from "../services/boardOrder";
 import { matchesBoardText, readErrandPrefix } from "../services/boardSearch";
 import { L } from "../data";
@@ -12,7 +13,6 @@ import {
   useBoardView,
   useBoardPaging,
   Pager,
-  date,
 } from "./common";
 import { getLostStatusLabel } from "../constants/lostFound";
 import { useImageVisibility } from "./useImageVisibility";
@@ -47,9 +47,9 @@ export function FoundCard({ item }) {
 }
 export function Explore() {
   const [{q, filter, page}, update] = useBoardView({q:"", filter:"all", page:0});
-  const size = 12;
+  const size = boardPageSize;
   const keyword = q.trim();
-  const errandQuery = (n) => ["explore", n, size, keyword];
+  const errandQuery = (n) => exploreQuery(n, keyword);
   const errands = useListData("errands", filter === "lost" ? ["explore-skipped"] : errandQuery(page),
     async (signal, reuse) => {
       if (filter === "lost") return { content: [], more: false };

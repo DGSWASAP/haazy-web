@@ -1,8 +1,7 @@
 import React from "react";
 import { Pencil, HandHelping, MessagesSquare, ScanSearch } from "lucide-react";
-import { L } from "../data";
-import { communityBoardQuery, communityPageSize, readCommunityBoard } from "../services/communityBoard";
-import { matchesBoardText, readErrandPage } from "../services/boardSearch";
+import { boardQuery, readBoardPage } from "../services/boardLists";
+import { matchesBoardText } from "../services/boardSearch";
 import {
   Link, Row, Empty, Title, SearchBox, Pager, Result, useListData, useBoardView, useBoardPaging,
 } from "./common";
@@ -31,19 +30,9 @@ export default function BoardList({ kind }) {
 
 function List({ kind }) {
   const [{page, q, type}, update] = useBoardView({page:0, q:"", type:""});
-  const size = communityPageSize;
   const keyword = q.trim();
-  const query = kind === "community" ? communityBoardQuery(page)
-    : kind === "lost" ? ["items"] : ["board", page, size, keyword];
-  const state = useListData(kind, query,
-    async (s) => {
-      if (kind === "community") return readCommunityBoard(page, s);
-      if (kind === "errands") {
-        const d = await readErrandPage(page, size, keyword, s);
-        return { items: d.content, more: page + 1 < d.totalPages };
-      }
-      return L.listLostItems(undefined, s);
-    },
+  const state = useListData(kind, boardQuery(kind, page, keyword),
+    (signal) => readBoardPage(kind, page, keyword, signal),
   );
   const [list, turn] = useBoardPaging(page, state.busy, update);
   return (

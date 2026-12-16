@@ -17,7 +17,12 @@ export class ListCache {
   }
 
   prepare(domain, key, load) {
-    if (this.disposed || this.entries.has(key)) return () => {};
+    if (this.disposed) return () => {};
+    const existing = this.entries.get(key);
+    // A pending read can already belong to the departing home screen. Keep
+    // one subscriber until the next screen mounts, without extending freshness.
+    if (existing && (!existing.controller || existing.prepared)) return () => {};
+    const hadData = existing && "data" in existing.state;
     const notify = () => {};
     const release = this.watch(domain, key, load, notify);
     const entry = this.entries.get(key);
@@ -27,7 +32,7 @@ export class ListCache {
       if (entry.prepared !== notify) return;
       entry.prepared = undefined;
       release();
-      if (this.entries.get(key) === entry) this.entries.delete(key);
+      if (!hadData && !entry.subscribers.size && this.entries.get(key) === entry) this.entries.delete(key);
     };
   }
 

@@ -1,7 +1,11 @@
+import { memberLabel } from "./chatNames.js";
+export { memberLabel, roomOptions } from "./chatNames.js";
+
+// Name-only screens should not instantiate the conversation formatters.
 const seoulFormat = (options) => new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", ...options });
-const shortDate = seoulFormat({ month: "short", day: "numeric" });
-const fullDate = seoulFormat({ dateStyle: "full" });
-const clock = seoulFormat({ hour: "2-digit", minute: "2-digit" });
+const shortDate = /* @__PURE__ */ seoulFormat({ month: "short", day: "numeric" });
+const fullDate = /* @__PURE__ */ seoulFormat({ dateStyle: "full" });
+const clock = /* @__PURE__ */ seoulFormat({ hour: "2-digit", minute: "2-digit" });
 
 function chatTimestamp(value) {
   if (!value) return null;
@@ -18,7 +22,7 @@ export function roomDate(value) {
 
 // Formatting is independent of the active search, but a day divider depends
 // on the preceding visible row. Never keep a conversation alive for labels.
-const labels = new WeakMap();
+const labels = /* @__PURE__ */ new WeakMap();
 function messageDate(message) {
   const saved = labels.get(message);
   if (saved && saved.createdAt === message.createdAt) return saved;
@@ -42,13 +46,6 @@ export function datedMessages(messages) {
   });
 }
 
-// Show a distinguishing number only when the visible names would otherwise match.
-// Old participant arrays may contain email addresses. Never render their values.
-export function memberLabel(member, peers) {
-  const duplicate = peers.some((peer) => peer.id !== member.id && peer.nickname === member.nickname);
-  return duplicate ? `${member.nickname} · 회원 번호 ${member.id}` : member.nickname;
-}
-
 export function messageSender(message, members = []) {
   const id = message.senderId;
   const name = typeof message.senderNickname === "string" ? message.senderNickname.trim() : "";
@@ -69,23 +66,11 @@ export function messageSender(message, members = []) {
 }
 
 const graphemes = typeof Intl.Segmenter === "function"
-  ? new Intl.Segmenter("ko", { granularity: "grapheme" })
+  ? /* @__PURE__ */ new Intl.Segmenter("ko", { granularity: "grapheme" })
   : null;
 
 export function roomInitial(name) {
   const text = name.trim();
   if (!text) return "H";
   return graphemes ? graphemes.segment(text).containing(0).segment : String.fromCodePoint(text.codePointAt(0));
-}
-
-export function roomOptions(rooms) {
-  const counts = new Map();
-  for (const room of rooms) counts.set(room.name, (counts.get(room.name) || 0) + 1);
-  return rooms.map((room) => {
-    if (counts.get(room.name) === 1) return [room.id, room.name];
-    const type = { DIRECT: "1:1", GROUP: "그룹", LOST_ITEM: "분실물", ERRAND: "심부름" }[room.kind];
-    const count = room.participantCount ? room.participantCount + "명" : "";
-    const label = [`방 번호 ${room.id}`, type, count, room.name].filter(Boolean).join(" · ");
-    return [room.id, label];
-  });
 }

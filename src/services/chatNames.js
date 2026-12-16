@@ -1,0 +1,18 @@
+// Show a distinguishing number only when the visible names would otherwise match.
+// Old participant arrays may contain email addresses. Never render their values.
+export function memberLabel(member, peers) {
+  const duplicate = peers.some((peer) => peer.id !== member.id && peer.nickname === member.nickname);
+  return duplicate ? `${member.nickname} · 회원 번호 ${member.id}` : member.nickname;
+}
+
+export function roomOptions(rooms) {
+  const counts = new Map();
+  for (const room of rooms) counts.set(room.name, (counts.get(room.name) || 0) + 1);
+  return rooms.map((room) => {
+    if (counts.get(room.name) === 1) return [room.id, room.name];
+    const type = { DIRECT: "1:1", GROUP: "그룹", LOST_ITEM: "분실물", ERRAND: "심부름" }[room.kind];
+    const count = room.participantCount ? room.participantCount + "명" : "";
+    const label = [`방 번호 ${room.id}`, type, count, room.name].filter(Boolean).join(" · ");
+    return [room.id, label];
+  });
+}

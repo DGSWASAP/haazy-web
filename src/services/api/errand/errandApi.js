@@ -1,6 +1,5 @@
-import { validateDraftImage } from "../ai/postDraftApi";
 import { request } from "../api";
-import { appendPhoto } from "../photoFormData";
+import { appendPhoto, validateDraftImage } from "../photoFormData";
 import { positiveId } from "../id";
 import { integerJson } from "../integerJson";
 

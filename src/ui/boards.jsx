@@ -42,15 +42,13 @@ import {
   Feedback,
   useTask,
   Extras,
-  SecureImage,
-  FilePick,
-  asset,
   useRequestKey,
   useRequestScope,
   uuid,
   fmt,
   date,
 } from "./common";
+import { FilePick, SecureImage, asset } from "./photos";
 import { matchesBoardText, readErrandPage } from "../services/boardSearch";
 import { ErrandCard, PostRow } from "./home";
 import { FoundCard } from "./explore";

@@ -1,8 +1,7 @@
 import { request } from "../api";
 import { positiveId } from "../id";
-import { appendPhoto } from "../photoFormData";
+import { appendPhoto, validateDraftImage } from "../photoFormData";
 import { requestPhoto } from "../photoResponse";
-import { validateDraftImage } from "../ai/postDraftApi";
 import { integerJson } from "../integerJson";
 
 function requestCommunity(path, token, options) {

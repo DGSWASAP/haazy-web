@@ -38,14 +38,12 @@ import {
   useBoardPaging,
   Pager,
   Extras,
-  FilePick,
-  asset,
-  SecureImage,
   useRequestKey,
   useRequestScope,
   useMediaQuery,
   uuid,
 } from "./common";
+import { FilePick, SecureImage, asset } from "./photos";
 // Invitation outcomes outlive individual search results.
 const InviteFailures = React.createContext([]);
 

@@ -1,9 +1,8 @@
 import { request } from "../api";
 import { positiveId } from "../id";
 import { integerJson } from "../integerJson";
-import { appendPhoto } from "../photoFormData";
+import { appendPhoto, validateDraftImage } from "../photoFormData";
 import { requestPhoto } from "../photoResponse";
-import { validateDraftImage } from "../ai/postDraftApi";
 import { normalizeChatRequestId, toMessage } from "./chatApi";
 
 export function validateChatPhoto(image) {

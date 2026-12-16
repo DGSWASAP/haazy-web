@@ -628,22 +628,46 @@ function Points() {
       ) : (
         <PointPreview user={user} />
       )}
-      <Section title="거래 내역">
-        <PageList
-          load={Me.listMyPointTransactions}
-          render={(x) => (
-            <Row
-              pageItem
-              title={x.title}
-              meta={x.date}
-              end={(x.amount > 0 ? "+" : "") + fmt(x.amount) + " P"}
-            />
-          )}
-        />
-      </Section>
+      <PointTransactions />
     </>
   );
 }
+function PointTransactions() {
+  const [{ page, type }, update] = useBoardView({ page: 0, type: "all" });
+  const s = useData((signal) => Me.listMyPointTransactions({ page, size: 20 }, undefined, signal), [page]);
+  const filtered = s.data && type !== "all"
+    ? { ...s, data: { ...s.data, content: s.data.content.filter((x) => x.type === type) } }
+    : s;
+  return (
+    <Section title="거래 내역">
+      <div className="seg" role="group" aria-label="현재 페이지 거래 유형">
+        {[["all", "전체"], ["earn", "적립 (+)"], ["spend", "사용 (-)"]].map(([value, label]) => (
+          <button key={value} aria-pressed={type === value} onClick={() => update({ type: value })}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <p role="status">현재 페이지 기준{filtered.data && " · " + filtered.data.content.length + "건"}</p>
+      <PageRows
+        s={filtered}
+        page={page}
+        set={(page) => update({ page })}
+        empty={type !== "all"
+          ? <span data-page-item tabIndex={-1}>현재 페이지에 이 유형의 거래가 없어요.</span>
+          : "거래 내역이 없습니다."}
+        render={(x) => (
+          <Row
+            pageItem
+            title={x.title}
+            meta={x.date}
+            end={(x.amount > 0 ? "+" : "") + fmt(x.amount) + " P"}
+          />
+        )}
+      />
+    </Section>
+  );
+}
+
 function ReportForm() {
   const navigate = usePageNavigation();
   const q = new URLSearchParams(location.search),

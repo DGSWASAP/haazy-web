@@ -12,6 +12,7 @@ import {
   Lock,
   LogOut,
   Settings as Cog,
+  RefreshCw,
   Megaphone,
   Flag,
   UserMinus,
@@ -1376,19 +1377,51 @@ function InboxPage() {
   const { setInboxUntil } = useApp();
   const selection = useRef(null);
   const [{ page }, update] = useBoardView({ page: 0 });
-  const s = useData(
-    (signal) => Inbox.listNotifications({ page, size: 20 }, undefined, signal),
-    [page],
-    { keepOnReload: true },
-  );
+  const [loading, setLoading] = useState("page");
+  const [writes, setWrites] = useState(0);
+  const s = useData(async (signal) => {
+    if (signal.aborted) return;
+    setLoading(current => current || "page");
+    try {
+      return await Inbox.listNotifications({ page, size: 20 }, undefined, signal);
+    } finally {
+      if (!signal.aborted) setLoading(null);
+    }
+  }, [page], { keepOnReload: true });
+  // A receipt or invitation decision can trigger its own refresh. Do not
+  // replace those rows until the user's action has resolved.
+  function runAction(task, action) {
+    setWrites(n => n + 1);
+    return task.run(action).finally(() => setWrites(n => n - 1));
+  }
+  const busy = !!(loading || writes || s.busy || s.refreshing);
+  const label = page ? "최신 알림 보기" : "알림 새로고침";
+  function refresh() {
+    if (busy) return;
+    setLoading("manual");
+    if (page) update({ page: 0 });
+    else s.reload();
+  }
   // Each inbox page already carries the server's notification deadline.
   useEffect(() => {
     setInboxUntil(s.data?.newUntil);
     return () => setInboxUntil(null);
   }, [s.data?.newUntil, setInboxUntil]);
   return (
-    <InboxSelection.Provider value={{ selection, refreshError: s.refreshError && !s.refreshing }}>
-      <Title title="알림함" />
+    <InboxSelection.Provider value={{
+      selection, runAction, refreshing: loading === "manual", refreshError: s.refreshError && !s.refreshing,
+    }}>
+      <Title title="알림함" action={
+        <div className="between">
+          <button type="button" className="iconbtn inbox-refresh" title={label} aria-label={label}
+            aria-disabled={busy} aria-busy={!!loading} onClick={refresh}>
+            <RefreshCw size={18} aria-hidden="true" />
+          </button>
+          <Link to="/settings/notifications" className="iconbtn" aria-label="알림 설정" title="알림 설정">
+            <Cog size={18} aria-hidden="true" />
+          </Link>
+        </div>
+      } />
       <PageRows
         s={s}
         page={page}
@@ -1403,7 +1436,7 @@ const activityTime = new Intl.DateTimeFormat("ko-KR", {
 });
 
 function InboxRow({ x, reload }) {
-  const { selection, refreshError } = React.useContext(InboxSelection);
+  const { selection, refreshError, refreshing, runAction } = React.useContext(InboxSelection);
   const { announce } = useApp();
   const navigate = usePageNavigation();
   const [show, set] = useState(false),
@@ -1420,7 +1453,7 @@ function InboxRow({ x, reload }) {
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const invite = x.type === "CHAT_INVITATION";
   const status = confirmed ?? x.invitationStatus;
-  const disabled = decision.busy || stale === x || (invite && status === "DECLINED" && read);
+  const disabled = refreshing || decision.busy || stale === x || (invite && status === "DECLINED" && read);
   function close() {
     open.current = false;
     set(false);
@@ -1439,7 +1472,7 @@ function InboxRow({ x, reload }) {
   }, [invite, show, status, decision.busy, stale, x, refreshError]);
   function decide(choice) {
     if (status !== "PENDING" || stale === x) return;
-    decision.run(async () => {
+    runAction(decision, async () => {
       let result;
       try {
         result = await Chat.decideChatInvitation(x.id, choice);
@@ -1472,7 +1505,7 @@ function InboxRow({ x, reload }) {
       open.current = true;
       set(true);
       if (!read) {
-        task.run(async () => {
+        runAction(task, async () => {
           await Inbox.markNotificationRead(x);
           if (!live.current) return;
           setMarked(true);
@@ -1481,7 +1514,7 @@ function InboxRow({ x, reload }) {
       }
       return;
     }
-    task.run(async () => {
+    runAction(task, async () => {
       const url =
         x.type === "NOTICE"
           ? "/notices/"

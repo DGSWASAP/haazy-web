@@ -6,7 +6,7 @@ import { isPageRequest, matchesPage } from "../pagination";
 export const REPORT_STATUSES = { PENDING: "대기", RESOLVED: "해결", DISMISSED: "기각" };
 export const INQUIRY_STATUSES = { OPEN: "접수", ANSWERED: "답변 완료", CLOSED: "종료" };
 const text = value => typeof value === "string";
-function optionalUserId(value) {
+function optionalId(value) {
   try {
     return positiveId(value);
   } catch {
@@ -16,7 +16,7 @@ function optionalUserId(value) {
 function partyNickname(userId, profile) {
   // Older responses omit profiles. An explicit null means no profile is available.
   if (profile === undefined) return undefined;
-  return userId && optionalUserId(profile?.id) === userId && text(profile.nickname)
+  return userId && optionalId(profile?.id) === userId && text(profile.nickname)
     ? profile.nickname.trim() : null;
 }
 function invalid() {
@@ -43,8 +43,8 @@ function report(value) {
     (value.resolutionNote != null && !text(value.resolutionNote))
   )
     invalid();
-  const reporterId = optionalUserId(value.reporterId);
-  const targetAuthorId = optionalUserId(value.targetAuthorId);
+  const reporterId = optionalId(value.reporterId);
+  const targetAuthorId = optionalId(value.targetAuthorId);
   return {
     ...item,
     id: positiveId(item.id),
@@ -86,7 +86,9 @@ export async function getAdminReport(reportId, token, signal) {
     (value.target.text != null && !text(value.target.text))
   )
     invalid();
-  return { ...item, target: value.target };
+  const reviewPostId = item.targetType === "COMMUNITY_POST" ? item.targetId
+    : item.targetType === "COMMUNITY_COMMENT" ? optionalId(item.containerId) : null;
+  return { ...item, target: value.target, reviewPostId };
 }
 export async function getAdminInquiry(inquiryId, token, signal) {
   const id = positiveId(inquiryId);

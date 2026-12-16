@@ -3,6 +3,7 @@ import { listPosts } from "./community/communityApi";
 import { getErrandRole, normalizeErrand } from "./errand/errandApi";
 import { validateNewPassword } from "../../constants/password";
 import { getMyProfile } from "./profileApi";
+import { isTemporaryReadError } from "../listCache";
 
 export { getMyProfile, getMyPointSummary, getPublicProfile, updateProfile } from "./profileApi";
 
@@ -121,12 +122,14 @@ async function myErrandItems(path, requestedOnly, { page = 0, size = 20 }, token
 /**
  * 8. 내가 작성한 게시글 목록 조회
  */
-export async function getMyPosts(token, signal, currentUserId) {
+export async function getMyPosts(token, signal, currentUserId, countHint) {
   const accessToken = token ?? (await getValidAccessToken());
   const author = String(currentUserId ?? (await getMyProfile(accessToken, signal)).id);
   const mine = new Map();
   const seen = new Set();
-  // shortcut: 작성자 필터 API가 없어 전체 페이지를 조회한다, 게시글 증가 시 서버의 본인 글 조회로 전환한다.
+  // A login snapshot can be stale. Use its count only to decide when to ask
+  // for a fresh one, never to skip a page by itself.
+  let expected = countHint;
   for (let page = 0; ; page += 1) {
     const posts = await listPosts(accessToken, signal, { page, size: 100 });
     let added = 0;
@@ -137,6 +140,18 @@ export async function getMyPosts(token, signal, currentUserId) {
     }
     if (posts.length < 100) break;
     if (!added) throw new Error("게시글 페이지가 진행되지 않습니다. 다시 조회해주세요.");
+    if (mine.size === expected) {
+      let profile;
+      try {
+        profile = await getMyProfile(accessToken, signal);
+      } catch (error) {
+        if (signal?.aborted || !isTemporaryReadError(error)) throw error;
+      }
+      if (profile && profile.id !== author) throw Error("로그인 정보를 다시 확인해주세요.");
+      if (profile?.communityPostCount === expected) break;
+      // A changed or unavailable count falls back to the original full scan.
+      expected = null;
+    }
   }
   return [...mine.values()];
 }

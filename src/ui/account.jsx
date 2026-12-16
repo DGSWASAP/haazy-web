@@ -423,7 +423,7 @@ function PublicProfile({ id }) {
 }
 function MyPosts() {
   const { user } = useApp();
-  const s = useData((sig) => Me.getMyPosts(undefined, sig, user.id), [user.id]);
+  const s = useData((sig) => Me.getMyPosts(undefined, sig, user.id, user.communityPostCount), [user.id, user.communityPostCount]);
   return (
     <>
       <Title title="내 게시글" back="/me" />

@@ -157,11 +157,11 @@ function BoardList({ kind }) {
                     kind === "community" ? "panel communitylist" : "boardtiles"
                   }
                 >
-                  {rows.map((x, i) =>
+                  {rows.map((x) =>
                     kind === "community" ? (
                       <PostRow key={x.id} p={x} />
                     ) : kind === "errands" ? (
-                      <ErrandCard key={x.id} item={x} index={i} />
+                      <ErrandCard key={x.id} item={x} deferPhoto />
                     ) : (
                       <FoundCard key={x.id} item={x} />
                     ),

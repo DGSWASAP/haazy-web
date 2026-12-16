@@ -1,4 +1,5 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { useImageVisibility } from "./useImageVisibility";
 import { matchesBoardText } from "../services/boardSearch";
 import {
   ArrowLeft,
@@ -34,43 +35,6 @@ import {
   date,
   SearchBox,
 } from "./common";
-
-function useHomeImage(defer, layoutReady) {
-  const mobileQuery = "(max-width: 700px)";
-  const margin = 120;
-  const ref = useRef(null);
-  const [near, setNear] = useState(() =>
-    defer && (!matchMedia(mobileQuery).matches || typeof IntersectionObserver !== "function"),
-  );
-  const ready = !defer || near;
-  const reveal = () => setNear(true);
-
-  useLayoutEffect(() => {
-    const target = ref.current;
-    if (ready || !layoutReady || !target) return;
-    const mobile = matchMedia(mobileQuery);
-    const { top, bottom } = target.getBoundingClientRect();
-    if (!mobile.matches || typeof IntersectionObserver !== "function" ||
-        (top < innerHeight + margin && bottom > -margin)) {
-      setNear(true);
-      return;
-    }
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) setNear(true);
-    }, { rootMargin: `${margin}px 0px` });
-    const resize = () => {
-      if (!mobile.matches) setNear(true);
-    };
-    observer.observe(target);
-    mobile.addEventListener("change", resize);
-    return () => {
-      observer.disconnect();
-      mobile.removeEventListener("change", resize);
-    };
-  }, [ready, layoutReady]);
-
-  return { ref, ready, reveal };
-}
 
 export function ItemPicture({ url, load, alt = "", kind, ready = true }) {
   const [src, setSrc] = useState(null);
@@ -109,16 +73,19 @@ export function ItemPicture({ url, load, alt = "", kind, ready = true }) {
     />
   );
 }
-export function ErrandCard({ item, compact = false, board = false }) {
+export function ErrandCard({ item, compact = false, board = false, deferPhoto = board }) {
   const photo = E.getErrandPhotos(item)[0],
     status = item.workflowStatus || item.status;
+  const image = useImageVisibility(deferPhoto && photo?.url);
   return (
     <Link
       className={compact ? "offer compact" : "offer"}
       to={"/errands/" + item.id}
+      onFocus={image.reveal}
     >
-      <div className="offerimg">
+      <div className="offerimg" ref={image.ref}>
         <ItemPicture
+          ready={image.ready}
           kind={board ? "errand" : undefined}
           url={photo?.url}
           load={(signal) => requestPhoto(photo.url, undefined, signal)}
@@ -145,11 +112,11 @@ export function ErrandCard({ item, compact = false, board = false }) {
     </Link>
   );
 }
-export function PostRow({ p, deferPhoto = false, layoutReady = true }) {
+export function PostRow({ p, eager = false, layoutReady = true }) {
   const photo = p.imageUrls?.[0];
-  const image = useHomeImage(deferPhoto && Boolean(photo), layoutReady);
+  const image = useImageVisibility(photo, { eager, layoutReady });
   return (
-    <Link to={"/community/" + p.id} className="postrow" onFocus={deferPhoto && photo ? image.reveal : undefined}>
+    <Link to={"/community/" + p.id} className="postrow" onFocus={image.reveal}>
       {p.imageUrls?.length > 0 && (
         <span className="postthumb" ref={image.ref}>
           <ItemPicture
@@ -197,12 +164,12 @@ const posterDescriptions = [
   "혼자 고민하던 순간, 연결이 시작된다. 코드가 안 풀리거나 물건을 잃어버렸다면 우리 학교에 물어봐요.",
   "학교생활 퀘스트, 혼자 깨지 마. 막힌 코드 질문하기, 필요한 도움 부탁하기, 분실물 등록하기.",
 ];
-function PosterGallery({ layoutReady }) {
+function PosterGallery({ eager, layoutReady }) {
   const count = posterDescriptions.length;
   const [index, select] = useState(2),
     [open, setOpen] = useState(false),
     dialog = useRef(null);
-  const image = useHomeImage(true, layoutReady);
+  const image = useImageVisibility(true, { eager, layoutReady });
   useEffect(() => {
     if (open) dialog.current.showModal();
   }, [open]);
@@ -386,7 +353,7 @@ function Balance() {
 export function Home() {
   const { user } = useApp(),
     [{ search }, updateView] = useBoardView({ search: "" }),
-    showBalance = !useMediaQuery("(max-width: 700px)");
+    desktop = !useMediaQuery("(max-width: 700px)");
   const errands = useListData("errands", ["home", 0, 20], (s) => E.listErrands({ size: 20 }, undefined, s));
   const community = useListData("community", ["home", 0, 8], (s) =>
     C.listPosts(undefined, s, { page: 0, size: 8 }),
@@ -475,7 +442,7 @@ export function Home() {
                       .filter(matches)
                       .slice(0, 3)
                       .map((p) => (
-                        <PostRow key={p.id} p={p} deferPhoto layoutReady={communityPositionReady} />
+                        <PostRow key={p.id} p={p} eager={desktop} layoutReady={communityPositionReady} />
                       ))
                   ) : (
                     <Empty>{noResults}</Empty>
@@ -497,9 +464,9 @@ export function Home() {
                 <ChevronRight size={17} />
               </Link>
             </div>
-            {showBalance && <Balance />}
+            {desktop && <Balance />}
           </div>
-          <PosterGallery layoutReady={communityPositionReady && !community.busy} />
+          <PosterGallery eager={desktop} layoutReady={communityPositionReady && !community.busy} />
           <Section title="공지사항" to="/notices" moreLabel="공지사항 전체보기">
             <div className="panel">
               <Result state={notices}>

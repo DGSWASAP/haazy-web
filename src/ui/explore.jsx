@@ -15,14 +15,17 @@ import {
   date,
 } from "./common";
 import { getLostStatusLabel } from "../constants/lostFound";
+import { useImageVisibility } from "./useImageVisibility";
 import { ErrandCard, ItemPicture } from "./home";
 
 export function FoundCard({ item }) {
   const photo = item.photos?.[0];
+  const image = useImageVisibility(photo?.id);
   return (
-    <Link className="offer foundcard" to={"/lost/" + item.id}>
-      <div className="offerimg">
+    <Link className="offer foundcard" to={"/lost/" + item.id} onFocus={image.reveal}>
+      <div className="offerimg" ref={image.ref}>
         <ItemPicture
+          ready={image.ready}
           kind={item.type === "FOUND" ? "found" : "lost"}
           url={photo?.id ? item.id + "/" + photo.id : null}
           load={(s) => L.getLostPhoto(item.id, photo.id, undefined, s)}

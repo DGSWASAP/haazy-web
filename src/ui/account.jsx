@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { getErrandStatusLabel } from "../constants/errands";
+import { getErrandStatusLabel, getErrandStatusOptions } from "../constants/errands";
 import {
   UserRound,
   Coins,
@@ -504,31 +504,50 @@ function MyPostList({ posts }) {
   );
 }
 function MyErrands() {
-  const [{ tab, page }, update] = useBoardView({ tab: 0, page: 0 });
+  const [{ tab, page, status }, update] = useBoardView({ tab: 0, page: 0, status: "" });
   const load = [E.listMyErrands, E.listMyErrandsHistory, E.listMyErrandApplications][tab];
   const s = useData((signal) => load({ page, size: 20 }, undefined, signal), [tab, page]);
+  const statusOf = (item) => tab === 2 ? item.status : item.workflowStatus || item.status;
+  // These endpoints paginate before filtering. Keep their page count even
+  // when the selected status has no matches on the current page.
+  const filtered = s.data && status
+    ? { ...s, data: { ...s.data, content: s.data.content.filter((x) => statusOf(x) === status) } }
+    : s;
   return (
     <>
       <Title title="내 심부름" back="/me" />
       <div className="seg">
         {["요청한 심부름", "활동 내역", "내 신청"].map((n, i) => (
           <button key={n} aria-pressed={tab === i} onClick={() => {
-            if (tab !== i) update({ tab: i, page: 0 });
+            if (tab !== i) update({ tab: i, page: 0, status: "" });
           }}>
             {n}
           </button>
         ))}
       </div>
+      <div className="tools">
+        <label className="field">
+          현재 페이지 상태
+          <select value={status} onChange={(event) => update({ status: event.target.value })}>
+            <option value="">전체</option>
+            {getErrandStatusOptions(tab === 2).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </label>
+        {filtered.data && <small role="status">{filtered.data.content.length}건</small>}
+      </div>
       <PageRows
-        s={s}
+        s={filtered}
         page={page}
         set={(page) => update({ page })}
+        empty={status ? <span data-page-item tabIndex={-1}>현재 페이지에 이 상태의 내역이 없어요.</span> : undefined}
         render={(x) => (
           <Row
             to={"/errands/" + (x.errandId || x.id)}
             title={x.title || x.errandTitle || "심부름 신청"}
-            meta={x.message}
-            end={x.price == null ? getErrandStatusLabel(x.status) : fmt(x.price) + " P"}
+            meta={x.price == null ? x.message : [getErrandStatusLabel(statusOf(x)), x.message].filter(Boolean).join(" · ")}
+            end={x.price == null ? getErrandStatusLabel(statusOf(x)) : fmt(x.price) + " P"}
           />
         )}
       />

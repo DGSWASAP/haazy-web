@@ -1,8 +1,10 @@
+import { isWithdrawnAuthor } from "./withdrawnAuthors";
 import { listErrands } from "./api/errand/errandApi";
 
 export function matchesBoardText(item, query) {
   const term = query.trim().toLowerCase();
-  return !term || [item.title, item.body, item.content, item.location, item.name].some(
+  const name = isWithdrawnAuthor(item) ? "탈퇴한 회원" : item.name;
+  return !term || [item.title, item.body, item.content, item.location, name].some(
     (text) => typeof text === "string" && text.toLowerCase().includes(term),
   );
 }

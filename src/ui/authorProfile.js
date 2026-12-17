@@ -38,7 +38,7 @@ export function useAuthorProfile(id, enabled) {
     return read.promise;
   }, [id], { enabled });
   function onNavigate() {
-    if (enabled && !state.error && pending.current && !pending.current.controller.signal.aborted)
+    if (enabled && state.busy && !state.error && pending.current && !pending.current.controller.signal.aborted)
       profileHandoff.current = pending.current;
   }
   return { ...state, onNavigate };

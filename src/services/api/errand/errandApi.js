@@ -58,6 +58,11 @@ export function normalizeErrand(item) {
   )
     throw new Error("심부름 정보가 올바르지 않습니다.");
   const normalized = { ...item, id: String(item.id) };
+  if (item.authorWithdrawn === true) {
+    normalized.requesterNickname = "탈퇴한 회원";
+    normalized.requesterAvatarId = null;
+    delete normalized.requester;
+  }
   if (typeof item.content !== "string") return normalized;
   const match = LOCATION_HEADER.exec(item.content);
   if (match) {

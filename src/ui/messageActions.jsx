@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Ellipsis, Reply, Trash2, UserRound } from "lucide-react";
 import { canReplyTo, readReply, replyExcerpt } from "../services/chatReply";
 import { Feedback, useTask } from "./common";
+import { ChatReport } from "./chatReport";
 import { CopyMessage } from "./copyMessage";
 import "./messageActions.css";
 
@@ -31,7 +32,7 @@ function useDeleteOptions(watch, clockOffset, textDeadline, photoDeadline) {
   return { text, photo };
 }
 
-function MessageMenu({ anchor, trigger, close, reply, copy, remove, removeText, profile, message }) {
+function MessageMenu({ anchor, trigger, close, reply, copy, remove, removeText, profile, canReport, message }) {
   const { id } = message;
   const [choosing, choose] = useState(false);
   const mixed = !!(remove && removeText);
@@ -114,6 +115,7 @@ function MessageMenu({ anchor, trigger, close, reply, copy, remove, removeText, 
         {profile && <button role="menuitem" type="button" tabIndex={-1} aria-haspopup="dialog" onClick={profile}>
           <UserRound size={17} aria-hidden="true" /> 프로필 보기
         </button>}
+        {canReport && <ChatReport id={id} closeMenu={close} />}
         {(removeText || remove) && <button role="menuitem" type="button" tabIndex={-1}
           aria-haspopup={mixed ? "menu" : undefined}
           onClick={mixed ? () => choose(true) : removeText || remove}>
@@ -141,7 +143,9 @@ export function MessageRow({ message, own, sender, continued, label, renderProfi
   const hasPhoto = !!message.photo && !message.photo.deletedAt;
   const replyable = canReplyTo(message);
   const copy = hasText && (parsed?.body ?? visible);
-  const otherActions = replyable || copy || renderProfile;
+  // A fully removed row keeps its existing inline link, without reopening a menu.
+  const canReport = !own && !message.system && (hasText || hasPhoto);
+  const otherActions = replyable || copy || renderProfile || canReport;
   const allowed = own && !deletion.busy;
   const options = useDeleteOptions(!!anchor || (own && hasPhoto && !otherActions), clockOffset,
     allowed && hasText ? message.textDeleteUntil : null,
@@ -217,7 +221,7 @@ export function MessageRow({ message, own, sender, continued, label, renderProfi
         {deletion.busy && <span role="status">삭제 중…</span>}
         <Feedback task={deletion} />
         {open && <MessageMenu anchor={anchor} trigger={trigger} close={close} message={message}
-          reply={replyable ? reply : null} copy={copy}
+          reply={replyable ? reply : null} copy={copy} canReport={canReport}
           removeText={options.text ? removeText : null}
           profile={renderProfile && (() => { close(); setViewProfile(true); })}
           remove={options.photo ? remove : null} />}

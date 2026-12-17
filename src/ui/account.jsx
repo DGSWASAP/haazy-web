@@ -706,14 +706,18 @@ function ReportForm() {
   const navigate = usePageNavigation();
   const q = new URLSearchParams(location.search),
     key = useRequestKey();
+  const chatTarget = q.get("type") === "CHAT_MESSAGE" && /^[1-9][0-9]*$/.test(q.get("id")) &&
+    /^\/chats\/\d+$/.test(history.state?.fromDetail) ? q.get("id") : null;
   return (
     <Simple title="신고하기" back={history.state?.fromDetail || "/me/reports"}>
       <Form
         label="신고 접수"
         onSave={async (d) => {
+          const targetType = chatTarget ? "CHAT_MESSAGE" : d.targetType;
+          const targetId = chatTarget || d.targetId;
           await Safety.createReport({
-            ...d,
-            requestId: key.get(JSON.stringify([d.targetType, d.targetId, d.reason.trim()])),
+            targetType, targetId, reason: d.reason,
+            requestId: key.get(JSON.stringify([targetType, targetId, d.reason.trim()])),
           });
           navigate("/me/reports");
         }}
@@ -722,12 +726,14 @@ function ReportForm() {
           label="대상 유형"
           name="targetType"
           options={Object.entries(Safety.REPORT_TARGETS)}
+          disabled={!!chatTarget}
           value={q.get("type") || "USER"}
         />
         <Field
           label="대상 번호"
           name="targetId"
           pattern="[1-9][0-9]*"
+          readOnly={!!chatTarget}
           value={q.get("id") || ""}
         />
         <Field

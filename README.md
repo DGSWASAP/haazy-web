@@ -55,6 +55,7 @@ Vercel 빌드는 스크립트와 스타일 파일명이 포함된 HTML에서 버
 ## 채팅 메시지 사용법
 
 - 말풍선을 우클릭하거나 메시지 메뉴(…)를 열면 답장과 복사, 본인 메시지의 ‘삭제하기’를 선택할 수 있습니다. 사진과 글을 모두 삭제할 수 있을 때는 글만 지울지, 사진만 지울지 먼저 고릅니다. 키보드로는 메뉴 버튼에서 Enter를 누르고 방향키로 이동합니다. Esc로 닫습니다. 공유 글은 제목만 복사하고, 직접 입력한 일반 링크는 그대로 복사합니다.
+- 상대방의 메시지 메뉴에서 ‘메시지 신고’를 선택하거나 메시지 아래 ‘신고’를 누릅니다. 신고 화면에서 선택한 메시지 번호를 확인하고 사유를 입력한 뒤 ‘신고 접수’를 누릅니다.
 - 답장 아이콘을 누르면 인용 미리보기가 열립니다. 답장은 원문에서 최대 80자를 추린 한 줄과 답장 본문을 기존 텍스트 메시지로 저장합니다. 인용을 포함해 최대 1,000자입니다. 글이 없는 사진은 ‘사진’으로 인용합니다. 답장 복사는 본문만 복사합니다.
 - 일부라도 삭제된 메시지에는 답장할 수 없습니다. 작성 중 원문이 삭제되면 인용만 취소하고 작성한 글과 첨부는 유지합니다. 전송 직전에도 원문을 다시 확인하며, 확인에 실패하면 전송을 중단합니다.
 - 다른 클라이언트에는 인용과 본문이 두 줄로 표시됩니다. 인용은 보낸 시점의 문구이므로 원본과 연결되거나 원본 상태에 따라 갱신되지 않습니다. 발신자 정보와 권한은 서버 응답으로만 판단합니다.
@@ -76,6 +77,7 @@ python3 tests/chat-actions.py
 python3 tests/chat-album.py
 python3 tests/chat-continuity.py
 python3 tests/chat-copy.py
+python3 tests/chat-report.py
 for test in tests/*-state.py tests/board-entry.py tests/board-photos.py tests/lost-prefix.py \
   tests/list-entry.py tests/route-entry.py tests/reset-entry.py tests/chat-composer.py \
   tests/chat-history.py tests/chat-photos.py tests/chat-participants.py tests/room-refresh.py; do

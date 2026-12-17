@@ -1,3 +1,4 @@
+import { ChatReport } from "./chatReport";
 import { ChatSearch } from "./chatSearch";
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import {
@@ -1137,15 +1138,7 @@ function Room({ id }) {
                   meta={<>
                     {time}
                     {read.id === m.id && <span className="read-receipt">읽음</span>}
-                    {!own && (
-                      <Link
-                        to={"/me/report?type=CHAT_MESSAGE&id=" + m.id}
-                        aria-label={sender.id ? sender.label + "님의 메시지 신고" : "메시지 신고"}
-                        aria-describedby={"message-" + m.id}
-                      >
-                        신고
-                      </Link>
-                    )}
+                    {!own && <ChatReport id={m.id} sender={sender} />}
                   </>}>
                   {m.photo && !m.photo.deletedAt ? <ChatPhotos message={m} /> : null}
                 </MessageRow>

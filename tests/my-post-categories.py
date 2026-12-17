@@ -99,4 +99,25 @@ def single_or_empty(page, handlers):
     expect(page.get_by_role("heading", name="내 게시글")).to_be_visible()
 
 
-run(categories_across_pages, return_from_detail, long_or_reserved_label, single_or_empty)
+def mixed_default(page, handlers):
+    rows = [post(6, None), post(5, "학교 행사"), post(4, "카테고리4"), post(3, "카테고리  4")]
+    handlers["GET", PATH] = lambda r: r.fulfill(json=rows)
+    handlers["GET", PATH + "/5"] = lambda r: r.fulfill(json=rows[1])
+    login(page, "/me/posts")
+    expect(page.locator(".post-categories button")).to_have_text(["전체", "기본 분류", "학교 행사"])
+    expect(page.locator(".postrow small")).to_have_text(["학교 행사"])
+    expect(page.locator(".postrow > div > span")).to_have_text([f"사용자 {ME}"] * 4)
+    choose(page, "기본 분류")
+    expect(page.locator(".postrow h3")).to_have_text(["내 글 6", "내 글 4", "내 글 3"])
+    page.locator(".postrow").first.click()
+    expect(page.locator("article .meta")).to_be_visible()
+    expect(page.locator("article .tag")).to_have_count(0)
+    page.locator("main a.back").click()
+    expect(button(page, "기본 분류")).to_have_attribute("aria-pressed", "true")
+    choose(page, "학교 행사")
+    expect(page.locator(".postrow h3")).to_have_text(["내 글 5"])
+    page.locator(".postrow").click()
+    expect(page.locator("article .tag")).to_have_text("학교 행사")
+
+
+run(categories_across_pages, return_from_detail, long_or_reserved_label, single_or_empty, mixed_default)

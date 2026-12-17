@@ -8,6 +8,7 @@ import {
   MessageSquarePlus,
 } from "lucide-react";
 import { C, E, L, AI, Chat, Safety } from "../data";
+import { COMMUNITY_CATEGORY_ID } from "../constants/community";
 import { boardConfig } from "./boardConfig";
 import { ROUTES } from "../routes/routes";
 import { PostDraft } from "./postDraft";
@@ -640,9 +641,6 @@ async function generateDraft({ photo, postType, context }, signal) {
     throw Error(AI.draftErrorMessage(error));
   }
 }
-// Both community create endpoints require the same category as the app.
-const COMMUNITY_CATEGORY_ID = 4;
-
 function Editor({ kind, item }) {
   const { announce } = useApp();
   const picker = useRef(null);
@@ -700,7 +698,7 @@ function Editor({ kind, item }) {
         return categories;
       }
       if (kind === "errands") return [{ id: item?.categoryId ?? 1, name: "심부름" }];
-      return creatingPost ? [] : [{ id: item.categoryId, name: item.category }];
+      return creatingPost ? [] : [{ id: item.categoryId, name: item.category ?? "기본 분류" }];
     },
     [kind, item],
   );

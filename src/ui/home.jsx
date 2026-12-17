@@ -132,10 +132,10 @@ export function PostRow({ p, eager = false, layoutReady = true }) {
         </span>
       )}
       <div>
-        <small>{p.category}</small>
+        {p.category && <small>{p.category}</small>}
         <h3>{p.title}</h3>
         <span>
-          <ListAuthor item={p}>{p.name}</ListAuthor> · {p.time}
+          <ListAuthor item={p}>{p.name}</ListAuthor>{p.time && <> · {p.time}</>}
         </span>
       </div>
       {(p.likesCount != null || p.commentsCount != null) && (

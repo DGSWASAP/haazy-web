@@ -41,7 +41,7 @@ export function PostByline({ id, kind, item, badge }) {
           <RotateCw size={16} />
         </button>
       )}
-      <span className="tag">{badge}</span>
+      {badge && <span className="tag">{badge}</span>}
       <span>{item.time || date(item.createdAt)}</span>
     </div>
   );

@@ -482,23 +482,25 @@ function MyPosts() {
   );
 }
 function MyPostList({ posts }) {
-  const [{ category }, update] = useBoardView({ category: null });
-  const categories = [...new Set(posts.map((p) => p.category).filter(Boolean))];
-  const selected = categories.includes(category) ? category : null;
+  // A null category is a filterable group of posts without a public label.
+  const [{ category }, update] = useBoardView({});
+  const categories = [...new Set(posts.map((p) => p.category))];
+  const selected = categories.includes(category) ? category : undefined;
+  const defaultLabel = categories.includes("기본 분류") ? "기본 분류 (이름 없음)" : "기본 분류";
   // Only a successful load can retire a category from this history entry.
   useLayoutEffect(() => {
-    if (category && !selected) update({ category: null });
+    if (category !== selected) update({ category: undefined });
   }, [category, selected, update]);
   if (!posts.length) return <Empty />;
-  const visible = selected ? posts.filter((p) => p.category === selected) : posts;
+  const visible = selected === undefined ? posts : posts.filter((p) => p.category === selected);
   return (
     <>
       {categories.length > 1 && (
         <div className="seg post-categories" role="group" aria-label="내 게시글 카테고리">
-          <button aria-pressed={!selected} onClick={() => update({ category: null })}>전체</button>
+          <button aria-pressed={selected === undefined} onClick={() => update({ category: undefined })}>전체</button>
           {categories.map((name) => (
-            <button key={name} aria-pressed={name === selected} onClick={() => update({ category: name })}>
-              {name === "전체" ? "전체 (카테고리)" : name}
+            <button key={name ?? ""} aria-pressed={name === selected} onClick={() => update({ category: name })}>
+              {name === "전체" ? "전체 (카테고리)" : name ?? defaultLabel}
             </button>
           ))}
         </div>

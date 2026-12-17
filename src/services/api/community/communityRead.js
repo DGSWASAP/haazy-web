@@ -1,3 +1,4 @@
+import { communityCategoryLabel } from "../../../constants/community";
 import { request } from "../api";
 import { positiveId } from "../id";
 import { requestPhoto } from "../photoResponse";
@@ -47,7 +48,7 @@ export function normalizePost(post) {
       post.name ||
       (post.authorId == null ? "작성자 미제공" : `사용자 ${post.authorId}`),
     time: post.createdAt ? new Date(post.createdAt).toLocaleDateString("ko-KR") : "",
-    category: post.categoryName || post.category?.name || `카테고리 ${post.categoryId}`,
+    category: communityCategoryLabel(post),
     likesCount: post.likesCount ?? post.likeCount,
     commentsCount: post.commentsCount ?? post.commentCount,
     imageUrls: Array.isArray(post.imageUrls)

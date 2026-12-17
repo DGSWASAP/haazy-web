@@ -93,23 +93,6 @@
   background: transparent;
   padding: 0;
 }
-.composer .attachment {
-  flex: 0 0 100%;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--muted);
-}
-.composer .attachment > button {
-  min-width: 0;
-  max-width: 100%;
-  min-height: 32px;
-  padding: 4px 10px;
-  font-size: 13px;
-}
-.attachment > small { flex: none; font-size: inherit; }
 .composer .error { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
 
 /* Make room for the extra row while the mobile keyboard is up. */
@@ -120,14 +103,6 @@
 :root[data-compact-chat] .composer:has(.reply-preview) .attachment {
   flex: 1 1 40%;
 }
-:root[data-compact-chat] .composer:has(.reply-preview) .attachment small {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
 /* Copy feedback should leave the message input and send button reachable. */
 .workspace:has(.chatbox .composer) > .toast {
   top: max(6px, env(safe-area-inset-top));

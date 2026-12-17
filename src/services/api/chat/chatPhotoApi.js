@@ -3,7 +3,7 @@ import { positiveId } from "../id";
 import { integerJson } from "../integerJson";
 import { appendPhoto, validateDraftImage } from "../photoFormData";
 import { requestPhoto } from "../photoResponse";
-import { normalizeChatRequestId, toMessage } from "./chatApi";
+import { CHAT_ALBUM_LIMIT, normalizeChatRequestId, toMessage } from "./chatApi";
 
 // A legacy message can have a downloadable photo without usable dimensions.
 export function hasChatPhotoSize({ width, height }) {
@@ -38,9 +38,34 @@ export async function sendChatPhoto({ conversationId, image, requestId, signal }
   return message;
 }
 
-export async function getChatPhoto(conversationId, messageId, signal) {
+export async function sendChatAlbum({ conversationId, images, content, requestId, signal }) {
+  const id = positiveId(conversationId);
+  const key = normalizeChatRequestId(requestId);
+  if (!key || !images.length || images.length > CHAT_ALBUM_LIMIT ||
+      images.reduce((size, image) => size + image.file.size, 0) > 5 * 1024 * 1024)
+    throw new Error("사진은 최대 5장, 합계 5 MiB까지 보낼 수 있어요.");
+  const body = new FormData();
+  body.append("requestId", key);
+  if (content) body.append("content", content);
+  for (const image of images) {
+    validateChatPhoto(image);
+    appendPhoto(body, image, "images");
+  }
+  const response = await request(`/api/chat/rooms/${id}/albums`, undefined, {
+    method: "POST", body, signal, timeoutMs: 60000, json: integerJson,
+  });
+  const message = toMessage(response, id);
+  if (response.requestId !== key || !message.photo || message.photo.deletedAt ||
+      message.contentDeletedAt || message.caption !== content ||
+      1 + (message.additionalPhotos?.length ?? 0) !== images.length)
+    throw new Error("묶음 전송 결과를 확인하지 못했어요. 같은 내용으로 다시 시도해 주세요.");
+  return message;
+}
+
+export async function getChatPhoto(conversationId, messageId, signal, position = 1) {
   return requestPhoto(
-    `/api/chat/rooms/${positiveId(conversationId)}/messages/${positiveId(messageId)}/photo`,
+    `/api/chat/rooms/${positiveId(conversationId)}/messages/${positiveId(messageId)}/photo` +
+      (position === 1 ? "" : "/" + positiveId(position)),
     undefined,
     signal,
     "채팅 사진 응답을 확인하지 못했습니다."

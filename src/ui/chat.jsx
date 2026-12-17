@@ -47,9 +47,9 @@ import {
   useRequestKey,
   useRequestScope,
   useMediaQuery,
-  uuid,
 } from "./common";
-import { FilePick, SecureImage, asset } from "./photos";
+import { FilePick } from "./photos";
+import { appendDraftPhotos, ChatAttachments, ChatPhotos } from "./chatAlbum";
 // Invitation outcomes outlive individual search results.
 const InviteFailures = React.createContext([]);
 
@@ -595,7 +595,8 @@ function orderedHistory(snapshot, previous = []) {
   for (const message of snapshot) {
     const current = rows.get(message.id) ?? known.get(message.id);
     const older = current && (current.revision > message.revision ||
-      (current.revision === message.revision && current.photo?.deletedAt && !message.photo?.deletedAt));
+      (current.revision === message.revision &&
+        ((current.photo?.deletedAt && !message.photo?.deletedAt) || (current.contentDeletedAt && !message.contentDeletedAt))));
     rows.set(message.id, older || sameFields(current, message, true) ? current : message);
   }
   return [...rows.values()].sort((a, b) => Chat.compareChatIds(a.id, b.id));
@@ -609,7 +610,9 @@ function sameFields(left, right, checkPhoto = false) {
   const keys = Object.keys(left);
   return keys.length === Object.keys(right).length && keys.every((key) =>
     Object.hasOwn(right, key) && (left[key] === right[key] ||
-      (checkPhoto && key === "photo" && sameFields(left.photo, right.photo))),
+      (checkPhoto && key === "photo" && sameFields(left.photo, right.photo)) ||
+      (checkPhoto && key === "additionalPhotos" && left[key]?.length === right[key]?.length &&
+        left[key]?.every((part, i) => sameFields(part, right[key][i])))),
   );
 }
 
@@ -735,7 +738,8 @@ function Room({ id }) {
     { user } = useApp(),
     [history, setHistory] = useState({ messages: [] }),
     [draft, write] = useState(""),
-    [photo, setPhoto] = useState(null),
+    [photos, setPhotos] = useState([]),
+    albumRequests = useRequestKey(),
     [failure, setFailure] = useState(null),
     [connection, setConnection] = useState("연결 중"),
     [ready, setReady] = useState(false),
@@ -958,13 +962,14 @@ function Room({ id }) {
   }, [lastId]);
   const applyConfirmed = React.useCallback((message) => {
     if (!reload.current) return;
-    if (message.photo?.deletedAt) earlier.control.current?.deleted(message);
+    const deletion = message.photo?.deletedAt || message.contentDeletedAt;
+    if (deletion) earlier.control.current?.deleted(message);
     // A successful write already contains the validated message. An older poll
     // must not undo it while the follow-up read is pending or unavailable.
     writes.current++;
     setHistory((current) => {
       const list = current.messages;
-      if (message.photo?.deletedAt && !list.some((item) => item.id === message.id)) return current;
+      if (deletion && !list.some((item) => item.id === message.id)) return current;
       return { messages: orderedHistory([...list, message]) };
     });
     reload.current();
@@ -987,7 +992,16 @@ function Room({ id }) {
   const body = Chat.normalizeChatText(draft);
   const content = quotedText(reply, body);
   const excess = content.length - Chat.CHAT_MESSAGE_LIMIT;
-  const submittable = canSend && !task.busy && excess <= 0 && (!!body || (!!photo && !reply));
+  // A rolling server update must never turn an unacknowledged album into
+  // two new requests. Keep the negotiated capability for this room session.
+  const seenAlbums = useRef(false);
+  const albumSupported = seenAlbums.current || room.data?.albumSupported === true;
+  useLayoutEffect(() => {
+    if (albumSupported) seenAlbums.current = true;
+  }, [albumSupported]);
+  const photo = photos[0];
+  const submittable = canSend && !task.busy && excess <= 0 && (!!body || (!!photo && !reply))
+    && (!photo || !!room.data);
 
   async function send() {
     const signal = delivery.start();
@@ -997,14 +1011,28 @@ function Room({ id }) {
       follow.current = true;
       applyConfirmed(message);
     }
-    // The API saves one message per request. Do not start the text until the
-    // photo acknowledgement is validated, or after navigating away.
+    // Never split a multi-image draft or downgrade an unconfirmed album request.
+    if (photos.length > 1 || (photo && body && albumSupported)) {
+      if (!albumSupported) throw new Error("이 대화방에서는 아직 사진 묶음을 보낼 수 없어요.");
+      const key = JSON.stringify([photos.map(item => item.requestId), content]);
+      const message = await Media.sendChatAlbum({
+        conversationId: id, images: photos, content, requestId: albumRequests.get(key), signal,
+      });
+      if (signal.aborted) return;
+      albumRequests.confirm(key);
+      setPhotos([]);
+      write("");
+      setReply(null);
+      confirmed(message);
+      return;
+    }
+    // Older servers only support a single photo and a separate text request.
     if (photo) {
       const message = await Media.sendChatPhoto({
         conversationId: id, image: photo, requestId: photo.requestId, signal,
       });
       if (signal.aborted) return;
-      setPhoto(null);
+      setPhotos([]);
       confirmed(message);
     }
     if (!body || signal.aborted) return;
@@ -1084,9 +1112,13 @@ function Room({ id }) {
               <React.Fragment key={m.id}>
                 {divider && <div className="chatdate" role="separator" aria-label={divider}>{divider}</div>}
                 <MessageRow message={m} own={own} title={shared?.title}
+                  textLink={shared && <Link to={dest}>
+                    {shared.title} <ArrowUpRight size={14} />
+                  </Link>}
                   bubbleRef={!earlier.before && m.id === lastId ? latest : null}
                   onReply={startReply}
                   onRemove={async () => applyConfirmed(await Media.deleteChatPhoto(id, m.id))}
+                  onDeleteText={async () => applyConfirmed(await Chat.deleteChatText(id, m.id))}
                   sender={<>
                     {!own && (sender.id
                       ? <SenderButton key={sender.id} sender={sender} />
@@ -1106,19 +1138,7 @@ function Room({ id }) {
                       </Link>
                     )}
                   </>}>
-                  {m.photo && !m.photo.deletedAt ? (
-                    <SecureImage
-                      key={m.id + ":" + m.revision}
-                      load={(s) => Media.getChatPhoto(id, m.id, s)}
-                      label="채팅 사진"
-                      dimensions={Media.hasChatPhotoSize(m.photo) ? m.photo : undefined}
-                      download
-                    />
-                  ) : shared ? (
-                    <Link to={dest}>
-                      {shared.title} <ArrowUpRight size={14} />
-                    </Link>
-                  ) : null}
+                  {m.photo && !m.photo.deletedAt ? <ChatPhotos message={m} /> : null}
                 </MessageRow>
               </React.Fragment>
             );
@@ -1170,39 +1190,25 @@ function Room({ id }) {
             </div>
           )}
           {photo && (
-            <div className="attachment">
-              <button
-                type="button"
-                disabled={task.busy}
-                aria-label={photo.file.name + " 선택 취소"}
-                onClick={() => {
-                  setPhoto(null);
-                  picker.current?.focus();
-                }}
-              >
-                <span className="attachment-name">{photo.file.name}</span>
-                <span aria-hidden="true">×</span>
-              </button>
-              {body && <small>사진 먼저, 글은 따로 전송</small>}
-            </div>
+            <ChatAttachments photos={photos} busy={task.busy} remove={key => {
+              setPhotos(current => current.filter(item => item.requestId !== key));
+              task.setError("");
+              picker.current?.focus();
+            }} />
           )}
           <span className="sr" id="chat-attachment" role="status">
-            {photo && photo.file.name + " 첨부 대기"}
+            {photo && `사진 ${photos.length}장 첨부 대기`}
           </span>
           <FilePick
             inputRef={picker}
             describedBy="chat-attachment"
-            multiple={false}
-            disabled={task.busy || unavailable}
-            onFiles={(files) =>
-              task.run(async () => {
-                if (files.length) {
-                  setPhoto(null);
-                  const image = await asset(files[0]);
-                  setPhoto({ ...image, requestId: uuid() });
-                }
-              })
-            }
+            multiple={albumSupported}
+            disabled={task.busy || unavailable || !room.data}
+            onFiles={files => task.run(async () => {
+              if (!files.length) return;
+              if (!albumSupported) setPhotos([]);
+              setPhotos(await appendDraftPhotos(albumSupported ? photos : [], files));
+            })}
           />
           <input
             aria-label="메시지"

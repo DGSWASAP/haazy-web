@@ -141,6 +141,9 @@ def search_last_message(page, handlers):
         {"content": "발표 준비\nhaazyrn:///features/home/Home?postId=9007199254740993"},
         {"kind": "PHOTO", "content": "전송용 사진 정보"},
         None,
+        {"kind": "PHOTO", "content": "단체 여행", "additionalPhotos": []},
+        {"kind": "PHOTO", "content": "삭제된 메시지", "additionalPhotos": [],
+         "contentDeletedAt": "2026-12-17T11:02:03"},
     ]
     requests = []
 
@@ -153,9 +156,10 @@ def search_last_message(page, handlers):
     handlers["GET", ROOMS] = listing
     login(page, "/chats")
     names = page.locator(".roomrow strong")
-    expect(names).to_have_count(4)
+    expect(names).to_have_count(len(latest))
     search = field(page, "검색")
-    for term, number in [(" cAfE ", 1), ("발표", 2), ("커뮤니티", 2), ("사진", 3), ("모임 4", 4)]:
+    for term, number in [(" cAfE ", 1), ("발표", 2), ("커뮤니티", 2), ("사진", 3), ("모임 4", 4),
+                         ("단체 여행", 5), ("삭제된 메시지", 6)]:
         search.fill(term)
         expect(names).to_have_text(f"모임 {number}")
     for term in ["haazyrn", "9007199254740993", "전송용", "대화를 시작해"]:
@@ -171,7 +175,7 @@ def search_last_message(page, handlers):
     expect(search).to_be_focused()
     expect(search).to_have_value("학교 앞")
     search.fill("")
-    expect(names).to_have_count(4)
+    expect(names).to_have_count(len(latest))
     assert len(requests) == 2
 
 

@@ -1,4 +1,5 @@
 """Verify the last outgoing message read by all active peers using local REST and STOMP."""
+import time
 import json
 
 from playwright.sync_api import expect
@@ -77,7 +78,7 @@ def no_member_positions(page, handlers):
 def photo(page, handlers):
     path = ROOM + f"/messages/{BIG}/photo"
     handlers["GET", path] = lambda r: r.fulfill(status=404, json={})
-    row = {**ROWS[2], "kind": "PHOTO", "photo": {"url": path}}
+    row = {**ROWS[2], "kind": "PHOTO", "photoDeleteUntil": int(time.time() * 1000) + 1200000, "photo": {"url": path}}
     open_room(page, handlers, snapshot(BIG), [row])
     expect(page.get_by_text("읽음", exact=True)).to_be_visible()
     expect(page.get_by_text("사진 삭제", exact=True)).to_have_count(0)

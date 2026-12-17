@@ -1,22 +1,41 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Ellipsis, Reply, Trash2 } from "lucide-react";
+import { Ellipsis, Reply, Trash2, UserRound } from "lucide-react";
 import { readReply, replyExcerpt } from "../services/chatReply";
 import { Feedback, useTask } from "./common";
 import { CopyMessage } from "./copyMessage";
 import "./messageActions.css";
 
-function MessageMenu({ anchor, trigger, close, reply, copy, remove, removeText, deadline, id }) {
-  const deleteItem = useRef(null);
-  const [expired, setExpired] = useState(() => !deadline || Date.now() >= deadline);
+// Only open menus need timers. Recheck the absolute deadline on wake-up
+// (including after a suspended tab or a clock correction).
+function DeleteAction({ deadline, clockOffset, remove, children }) {
+  const item = useRef(null);
+  const [expired, setExpired] = useState(() => Date.now() + clockOffset > deadline);
   useLayoutEffect(() => {
-    if (expired || !removeText) return;
-    const timer = setTimeout(() => {
-      if (document.activeElement === deleteItem.current) panel.current?.querySelector("button")?.focus();
-      setExpired(true);
-    }, Math.min(300000, deadline - Date.now()));
-    return () => clearTimeout(timer);
-  }, [expired, deadline, removeText]);
+    let timer;
+    function check() {
+      clearTimeout(timer);
+      const left = deadline - (Date.now() + clockOffset);
+      if (left < 0 && item.current && document.activeElement === item.current)
+        item.current.closest('[role="menu"]').querySelector("button").focus({ preventScroll: true });
+      setExpired(left < 0);
+      if (left >= 0) timer = setTimeout(check, Math.min(left + 1, 2147483647));
+    }
+    check();
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [deadline, clockOffset]);
+  if (expired) return null;
+  return <button ref={item} role="menuitem" type="button" tabIndex={-1} onClick={remove}>
+    <Trash2 size={17} aria-hidden="true" /> {children}
+  </button>;
+}
+
+function MessageMenu({ anchor, trigger, close, reply, copy, remove, removeText, profile, message, clockOffset }) {
+  const { id, textDeleteUntil, photoDeleteUntil } = message;
   const panel = useRef(null);
   useLayoutEffect(() => {
     const menu = panel.current;
@@ -81,17 +100,20 @@ function MessageMenu({ anchor, trigger, close, reply, copy, remove, removeText, 
         <Reply size={17} aria-hidden="true" /> 답장하기
       </button>
       {copy && <CopyMessage id={id} text={copy} close={close} />}
-      {removeText && !expired && <button ref={deleteItem} role="menuitem" type="button" tabIndex={-1} onClick={removeText}>
-        <Trash2 size={17} aria-hidden="true" /> 글 삭제
+      {profile && <button role="menuitem" type="button" tabIndex={-1} aria-haspopup="dialog" onClick={profile}>
+        <UserRound size={17} aria-hidden="true" /> 프로필 보기
       </button>}
-      {remove && <button role="menuitem" type="button" tabIndex={-1} onClick={remove}>
-        <Trash2 size={17} aria-hidden="true" /> 사진 삭제
-      </button>}
+      {removeText && textDeleteUntil != null &&
+        <DeleteAction deadline={textDeleteUntil} clockOffset={clockOffset} remove={removeText}>글 삭제</DeleteAction>}
+      {remove && photoDeleteUntil != null &&
+        <DeleteAction deadline={photoDeleteUntil} clockOffset={clockOffset} remove={remove}>사진 삭제</DeleteAction>}
     </div>, document.body,
   );
 }
 
-export function MessageRow({ message, own, sender, bubbleRef, meta, title, textLink, children, onReply, onRemove, onDeleteText }) {
+export function MessageRow({ message, own, sender, continued, label, renderProfile, clockOffset,
+  bubbleRef, meta, title, textLink, children, onReply, onRemove, onDeleteText }) {
+  const [viewProfile, setViewProfile] = useState(false);
   const [anchor, setAnchor] = useState(null);
   const trigger = useRef(null);
   const deletion = useTask();
@@ -116,22 +138,25 @@ export function MessageRow({ message, own, sender, bubbleRef, meta, title, textL
     close();
     onReply(replyExcerpt(visible));
   }
-  function remove() {
+  function confirmDeletion(deadline, question, action) {
     close();
-    const question = message.additionalPhotos ? "묶음의 사진을 모두 삭제할까요?" : "이 사진을 삭제할까요?";
-    if (canRemove && window.confirm(question)) deletion.run(onRemove);
-  }
-  function removeText() {
-    close();
-    if (!window.confirm("이 글을 삭제할까요?")) return;
-    if (Date.now() >= message.textDeleteUntil) {
-      deletion.setError("전송 후 5분이 지나 글을 삭제할 수 없어요.");
+    if (deadline == null || deletion.busy || !window.confirm(question)) return;
+    if (Date.now() + clockOffset > deadline) {
+      deletion.setError("삭제할 수 있는 시간이 지났어요.");
       return;
     }
-    deletion.run(onDeleteText);
+    deletion.run(action);
+  }
+  function remove() {
+    const question = message.additionalPhotos ? "묶음의 사진을 모두 삭제할까요?" : "이 사진을 삭제할까요?";
+    if (canRemove) confirmDeletion(message.photoDeleteUntil, question, onRemove);
+  }
+  function removeText() {
+    if (own && hasText) confirmDeletion(message.textDeleteUntil, "이 글을 삭제할까요?", onDeleteText);
   }
   return (
-    <div className={"msg " + (own ? "mine" : "")}>
+    <div role="group" aria-label={label}
+      className={"msg" + (own ? " mine" : "") + (continued ? " continued" : "")}>
       {sender}
       <div className="bubble" id={"message-" + id} ref={bubbleRef}
         onContextMenu={event => {
@@ -167,11 +192,13 @@ export function MessageRow({ message, own, sender, bubbleRef, meta, title, textL
         </span>
         {deletion.busy && <span role="status">삭제 중…</span>}
         <Feedback task={deletion} />
-        {open && <MessageMenu anchor={anchor} trigger={trigger} close={close} id={id}
+        {open && <MessageMenu anchor={anchor} trigger={trigger} close={close} message={message}
           reply={reply} copy={hasText && (parsed?.body ?? visible)}
           removeText={own && hasText && !deletion.busy ? removeText : null}
-          deadline={message.textDeleteUntil}
+          clockOffset={clockOffset}
+          profile={renderProfile && (() => { close(); setViewProfile(true); })}
           remove={canRemove && !deletion.busy ? remove : null} />}
+        {viewProfile && renderProfile && renderProfile(() => setViewProfile(false))}
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 """Browser regression for the actual composer and message actions with synthetic traffic."""
+import time
 import re
 from playwright.sync_api import expect
 from isolated_web import BASE, DEMO, ROOT, button, field, login, run
@@ -201,7 +202,7 @@ def photo_only(page, handlers):
         key = photo_key(route)
         photos.append(key)
         rows.append({**SAMPLE[2], "id": 21, "requestId": key, "kind": "PHOTO",
-                     "content": None, "photo": {"url": path}})
+                     "content": None, "photoDeleteUntil": int(time.time() * 1000) + 1200000, "photo": {"url": path}})
         route.fulfill(json=rows[-1])
 
     handlers["GET", path] = lambda r: r.fulfill(path=IMAGE, content_type="image/jpeg")

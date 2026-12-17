@@ -72,10 +72,8 @@ export function ChatPages({ parts: [_, id, mode] }) {
   );
 }
 function messageRows(messages, term, members) {
-  const visible = term ? messages.filter((m) =>
-    (readSharedPost(m.text)?.title ?? m.text).toLowerCase().includes(term),
-  ) : messages;
-  return datedMessages(visible).map((row) => ({
+  const matches = term ? (m) => (readSharedPost(m.text)?.title ?? m.text).toLowerCase().includes(term) : null;
+  return datedMessages(messages, matches).map((row) => ({
     ...row, sender: messageSender(row.message, members),
   }));
 }
@@ -1097,8 +1095,8 @@ function Room({ id }) {
             <EarlierControls earlier={earlier} messages={messages} showLatest={showLatest} searching={!!term} />
           )}
           {earlier.page?.rows?.length > 0 && !results.length && <Empty>검색 결과가 없어요.</Empty>}
-          {results.map(({ message: m, divider, time, sender }) => {
-            const own = m.senderId === String(user.id);
+          {results.map(({ message: m, divider, time, sender, continued }) => {
+            const own = !m.system && m.senderId === String(user.id);
             const shared = readSharedPost(m.text);
             const dest =
               shared &&
@@ -1112,6 +1110,10 @@ function Room({ id }) {
               <React.Fragment key={m.id}>
                 {divider && <div className="chatdate" role="separator" aria-label={divider}>{divider}</div>}
                 <MessageRow message={m} own={own} title={shared?.title}
+                  continued={continued} label={own ? "내 메시지" : sender.label + "님의 메시지"}
+                  clockOffset={room.data?.clockOffset ?? 0}
+                  renderProfile={!own && continued && sender.id && (close =>
+                    <SenderProfile key={sender.id} id={sender.id} close={close} />)}
                   textLink={shared && <Link to={dest}>
                     {shared.title} <ArrowUpRight size={14} />
                   </Link>}
@@ -1119,10 +1121,8 @@ function Room({ id }) {
                   onReply={startReply}
                   onRemove={async () => applyConfirmed(await Media.deleteChatPhoto(id, m.id))}
                   onDeleteText={async () => applyConfirmed(await Chat.deleteChatText(id, m.id))}
-                  sender={<>
-                    {!own && (sender.id
-                      ? <SenderButton key={sender.id} sender={sender} />
-                      : <SenderAvatar {...sender} />)}
+                  sender={!own && !continued && <>
+                    {sender.id ? <SenderButton key={sender.id} sender={sender} /> : <SenderAvatar {...sender} />}
                     <small>{sender.label}</small>
                   </>}
                   meta={<>
@@ -1146,7 +1146,7 @@ function Room({ id }) {
         </div>
       );
     },
-    [loadingHistory, ready, term, results, user.id, id, lastId, latest, applyConfirmed, startReply, read.id],
+    [loadingHistory, ready, term, results, user.id, id, lastId, latest, applyConfirmed, startReply, read.id, room.data?.clockOffset],
   );
   return (
     <>
@@ -1168,7 +1168,10 @@ function Room({ id }) {
       <section className="chatbox">
         {renderChatHeader()}
         <div className="messages" ref={scroller} role="region" aria-label="대화 내용" tabIndex={0} onScroll={({currentTarget: el}) => {
-          follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
+          // A compact match near the bottom can fall within the auto-follow
+          // threshold even while the user is reading an older search result.
+          const nearEnd = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
+          follow.current = nearEnd && !(term && el.querySelector('.bubble[aria-current="true"]'));
           if (follow.current && latest.current) setUnseen(false);
         }}>
           {messageFlow}

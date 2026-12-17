@@ -1,4 +1,5 @@
 """An older room snapshot must not restore a deleted photo or move the read cursor back."""
+import time
 from playwright.sync_api import expect
 
 from isolated_web import BASE, DEMO, PROFILE, ROOT, button, field, login, run
@@ -28,7 +29,7 @@ def order(page, handlers):
 def deleted_photo(page, handlers):
     path = MESSAGES + "/31/photo"
     photo = {"chatRoomId": 5, "id": 31, "kind": "PHOTO", "revision": 0,
-             "senderId": DEMO[PROFILE]["json"]["id"], "photo": {"url": path}}
+             "senderId": DEMO[PROFILE]["json"]["id"], "photoDeleteUntil": int(time.time() * 1000) + 1200000, "photo": {"url": path}}
     rows, reads = [photo], []
 
     def image(route):

@@ -47,10 +47,11 @@ def start(page, handlers, rows):
 
 
 def album(key, count, caption=""):
+    deadline = int(time.time() * 1000) + 1200000
     return {**SAMPLE[2], "id": 21, "requestId": key, "kind": "PHOTO", "revision": 0,
             "content": caption, "photo": {"url": PHOTO},
             "additionalPhotos": [{"url": PHOTO + "/" + str(i)} for i in range(2, count + 1)],
-            "textDeleteUntil": int(time.time() * 1000) + 295000 if caption else None}
+            "photoDeleteUntil": deadline, "textDeleteUntil": deadline if caption else None}
 
 
 def upload_key(route, count):

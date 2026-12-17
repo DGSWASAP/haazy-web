@@ -1,4 +1,5 @@
 """Walk the web room's earlier pages with synthetic replies and lossless IDs."""
+import time
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect
@@ -155,7 +156,7 @@ def revoked_during_load(page, handlers):
 
 def deleted_photo(page, handlers):
     path = MESSAGES + f"/{START + 3}/photo"
-    photo = {**message(3), "kind": "PHOTO", "revision": 0, "photo": {"url": path}}
+    photo = {**message(3), "kind": "PHOTO", "revision": 0, "photoDeleteUntil": int(time.time() * 1000) + 1200000, "photo": {"url": path}}
     handlers["GET", path] = lambda r: r.fulfill(
         path=next((ROOT / "demo/media").glob("*.jpg")), content_type="image/jpeg")
     handlers["DELETE", path] = lambda r: r.fulfill(json={

@@ -253,8 +253,50 @@ def touch_lever(page, handlers):
     session.detach()
 
 
+def panel(page, center, headline=False):
+    box = page.locator(".random-matching")
+    left, top, height, bottom = box.evaluate("""el => {
+      const r = el.getBoundingClientRect();
+      return [r.left + parseFloat(getComputedStyle(el).paddingLeft),
+              r.top + scrollY, r.height, r.bottom + scrollY];
+    }""")
+    assert abs(page.locator(".capsule-stage header").bounding_box()["x"] - left) < 1
+    if headline:
+        assert abs(page.get_by_role("heading", name="오늘은 어떤 일을 하게 될까요?").bounding_box()["x"] - left) < 1
+    area, item = box.bounding_box(), page.locator(center).bounding_box()
+    assert abs(area["x"] + area["width"]/2 - item["x"] - item["width"]/2) < 1
+    return top, height, bottom
+
+
+def layout(page, handlers):
+    enter(page, handlers)
+    start = panel(page, ".capsule-machine", True)
+    button(page, DRAW).press("Enter")
+    expect(button(page, APPLY)).to_be_enabled()
+    assert panel(page, ".capsule-paper") == start
+    expect(button(page, DRAW)).to_have_count(0)
+    button(page, "다시 뽑기").press("Enter")
+    expect(button(page, DRAW)).to_be_focused()
+    assert panel(page, ".capsule-machine", True) == start
+    long_item = {**ITEM, "title": "오래 걸리는 심부름 " * 4, "content": "내용" * 400}
+    handlers["GET", ERRANDS + "/7"] = lambda r: r.fulfill(json=long_item)
+    button(page, DRAW).press("Enter")
+    expect(button(page, APPLY)).to_be_enabled()
+    top, height, bottom = panel(page, ".capsule-paper")
+    assert abs(top - start[0]) < 1 and height > start[1] and bottom > start[2]
+    assert page.locator(".capsule-paper p").evaluate("el => el.scrollHeight <= el.clientHeight + 1")
+    assert page.locator(".random-matching").evaluate("el => el.scrollWidth <= el.clientWidth")
+    for element in [page.get_by_role("link", name="심부름 상세 보기"), button(page, APPLY), button(page, "다시 뽑기")]:
+        element.scroll_into_view_if_needed()
+        expect(element).to_be_in_viewport(ratio=1)
+    button(page, "다시 뽑기").click()
+    expect(button(page, DRAW)).to_be_focused()
+    assert panel(page, ".capsule-machine", True) == start
+
+
 def animation(page, handlers):
     enter(page, handlers, reduced=False)
+    initial_box = panel(page, ".capsule-machine", True)
     lever = button(page, "레버 당기기")
     box = lever.bounding_box()
     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 4
@@ -270,6 +312,7 @@ def animation(page, handlers):
     page.mouse.up()
     skip = button(page, "결과 바로 보기")
     expect(skip).to_be_visible()
+    assert panel(page, ".capsule-machine") == initial_box
     first = page.locator(".bowl-capsule").first
     initial = first.get_attribute("transform")
     expect(first).not_to_have_attribute("transform", initial)
@@ -291,8 +334,9 @@ def animation(page, handlers):
         assert first.get_attribute("transform") == frozen != initial
         pending[0].fulfill(json=ITEM)
     expect(button(page, APPLY)).to_be_enabled()
+    assert panel(page, ".capsule-paper") == initial_box
     button(page, "다시 뽑기").press("Enter")
     expect(button(page, DRAW)).to_be_focused()
 
 
-run(apply_and_retry, empty_error_and_close, leave_during_read, leave_during_apply, touch_lever, animation, missing_chunk)
+run(layout, apply_and_retry, empty_error_and_close, leave_during_read, leave_during_apply, touch_lever, animation, missing_chunk)

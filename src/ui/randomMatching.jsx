@@ -156,11 +156,11 @@ export default function RandomMatching() {
           <Link to="/" returnToList><ChevronLeft size={16} />홈</Link>
           <h1 id="matching-title">랜덤 매칭</h1>
         </header>
-        {task ? (
-          <ResultPaper state={state} reset={reset} apply={apply} />
-        ) : (
-          <>
-            <h2>오늘은 어떤 일을<br />하게 될까요?</h2>
+        {/* Keep the idle layout in the same grid cell as the result. The
+            placeholder preserves the SVG ratio without running the machine. */}
+        <div className="capsule-scene" inert={!!task}>
+          <h2>오늘은 어떤 일을<br />하게 될까요?</h2>
+          {task ? <div className="capsule-machine" /> : (
             <CapsuleMachine
               animation={animation}
               checking={phase === "checking"}
@@ -168,21 +168,23 @@ export default function RandomMatching() {
               reducedMotion={reducedMotion}
               draw={draw}
             />
-            <button
-              type="button"
-              className="capsule-draw"
-              ref={drawButton}
-              aria-disabled={phase === "loading" || phase === "checking"}
-              onClick={() => phase === "drawing" ? animation.finish() : draw()}
-            >
-              {phase === "loading" ? "심부름 찾는 중…" : phase === "checking" ? "모집 상태 확인 중…" :
-                animation ? "결과 바로 보기" : "레버를 눌러 랜덤 뽑기"}
-            </button>
-            <p className="capsule-message" role={state.failed ? "alert" : "status"}>
-              {state.message || (phase === "drawing" && "캡슐을 뽑고 있어요.")}
-            </p>
-          </>
-        )}
+          )}
+          <button
+            key={task ? "placeholder" : "draw"}
+            type="button"
+            className="capsule-draw"
+            ref={drawButton}
+            aria-disabled={phase === "loading" || phase === "checking"}
+            onClick={() => phase === "drawing" ? animation.finish() : draw()}
+          >
+            {phase === "loading" ? "심부름 찾는 중…" : phase === "checking" ? "모집 상태 확인 중…" :
+              animation ? "결과 바로 보기" : "레버를 눌러 랜덤 뽑기"}
+          </button>
+          <p className="capsule-message" role={state.failed ? "alert" : "status"}>
+            {state.message || (phase === "drawing" && "캡슐을 뽑고 있어요.")}
+          </p>
+        </div>
+        {task && <ResultPaper state={state} reset={reset} apply={apply} />}
       </div>
     </section>
   );

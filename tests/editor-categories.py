@@ -60,6 +60,9 @@ def create(page, handlers, *, photo):
     record = {**DEMO[DETAIL]["json"], **TEXT, "categoryId": 4,
               "imageUrls": [DETAIL + "/photos/5"] if photo else []}
 
+    if photo:
+        record["categoryName"] = "카테고리4"
+
     def listing(route):
         reads.append(route.request.url)
         route.fulfill(status=503, json={})
@@ -120,6 +123,18 @@ def create(page, handlers, *, photo):
     else:
         data = request.post_data_json
     assert data == {**TEXT, "categoryId": 4}
+    expect(page.locator("article .meta .tag")).to_have_count(0)
+    expect(page.locator("article .meta")).not_to_contain_text("카테고리")
+    handlers["GET", POSTS] = lambda r: r.fulfill(json=[record])
+    page.locator("main a.back").click()
+    expect(page).to_have_url(BASE + "/community")
+    row = page.locator('.postrow[href="/community/6"]')
+    expect(row.locator("h3")).to_have_text(TEXT["title"])
+    expect(row.locator("small")).to_have_count(0)
+    expect(row).not_to_contain_text("카테고리")
+    page.goto(BASE + "/")
+    expect(row.locator("h3")).to_have_text(TEXT["title"])
+    expect(row.locator("small")).to_have_count(0)
 
 
 def direct_post(page, handlers):
@@ -145,4 +160,17 @@ def edit_post(page, handlers):
     expect(page.locator("article .tag")).to_have_text("기존 분류")
 
 
-run(zero, archived, empty, direct_post, photo_post, edit_post)
+def existing_default(page, handlers):
+    record = {**DEMO[DETAIL]["json"], "categoryId": "4", "category": {"name": " 카테고리  4 "}}
+    handlers["GET", DETAIL] = lambda r: r.fulfill(json=record)
+    login(page, "/community/6")
+    expect(page.locator("article .meta .post-author")).to_be_visible()
+    expect(page.locator("article .meta .tag")).to_have_count(0)
+    page.get_by_role("link", name="수정", exact=True).click()
+    category = page.get_by_role("combobox", name="카테고리")
+    expect(category).to_be_disabled()
+    expect(category).to_have_value("4")
+    expect(category.locator("option:checked")).to_have_text("기본 분류")
+
+
+run(zero, archived, empty, direct_post, photo_post, edit_post, existing_default)

@@ -10,13 +10,27 @@ VERIFY = "/auth/user/email-verification/confirm"
 SIGNUP = "/auth/user/signup"
 
 
+PUBLIC = "/api/info/public"
+
+
+def guide(version):
+    return {"terms": {"status": "CONFIGURED", "url": "https://example.invalid/terms"},
+            "termsVersion": version}
+
+
 def signup(page, handlers):
     held, submitted = [], []
     address = "signup-fixture@dgsw.hs.kr"
     proof = {"verificationToken": secrets.token_hex(16), "expiresIn": 180}
+    handlers["GET", PUBLIC] = lambda r: r.fulfill(json=guide("v1"))
     handlers["POST", SEND] = lambda r: r.fulfill(status=204)
     handlers["POST", VERIFY] = held.append
     def submit(route):
+        assert route.request.post_data_json == {
+            "email": address, "emailVerificationToken": proof["verificationToken"],
+            "name": "합성 이름", "nickname": "합성 별명", "password": "Aa1!xx" + "가" * 22,
+            "termsVersion": "v1",
+        }
         submitted.append(route.request.method)
         route.fulfill(status=204)
 
@@ -40,6 +54,7 @@ def signup(page, handlers):
     expect(field(page, "이름")).to_be_focused()
     field(page, "이름").fill("합성 이름")
     field(page, "닉네임").fill("합성 별명")
+    page.get_by_role("checkbox").check()
     for size in [23, 22]:
         password = "Aa1!xx" + "가" * size
         field(page, "비밀번호").fill(password)
@@ -57,6 +72,64 @@ def signup(page, handlers):
     expect(field(page, "비밀번호")).to_have_value("")
 
 
+def signup_terms_recovery(page, handlers):
+    address = "terms-fixture@dgsw.hs.kr"
+    requests = []
+    versions = []
+
+    def record(route):
+        requests.append(route.request.post_data_json)
+        route.fulfill(json={"verificationToken": "proof", "expiresIn": 900})
+
+    def submit(route):
+        versions.append(route.request.post_data_json.get("termsVersion"))
+        if versions[-1] != "v2":
+            if versions[-1] == "v1":
+                handlers["GET", PUBLIC] = lambda r: r.fulfill(json=guide("v2"))
+            route.fulfill(status=400, json={"code": "VALIDATION_FAILED", "message": "요청 값이 올바르지 않습니다."})
+        else:
+            route.fulfill(status=201, json={})
+
+    handlers["POST", SEND] = handlers["POST", VERIFY] = record
+    handlers["POST", SIGNUP] = submit
+    handlers["GET", PUBLIC] = lambda r: r.fulfill(status=503, json={})
+    page.goto(BASE + "/login")
+    page.get_by_role("link", name="회원가입", exact=True).click()
+    field(page, "학교 이메일").fill(address)
+    button(page, "인증번호 보내기").click()
+    field(page, "인증번호").fill("012345")
+    button(page, "인증하기").click()
+    field(page, "이름").fill("합성 학생")
+    field(page, "닉네임").fill("별명")
+    for label in ("비밀번호", "비밀번호 확인"):
+        field(page, label).fill("Example1!")
+    expect(page.get_by_role("alert")).to_contain_text("불러오지 못했어요")
+    button(page, "가입하기").click()
+    expect(page.get_by_text("가입 약관을 먼저 확인해주세요.")).to_be_visible()
+    handlers["GET", PUBLIC] = lambda r: r.fulfill(json=guide(None))
+    button(page, "약관 다시 불러오기").click()
+    expect(page.get_by_text("가입 약관을 불러오지 못했어요.")).to_have_count(0)
+    with page.expect_response(BASE + PUBLIC):
+        button(page, "가입하기").click()
+    expect(page.get_by_role("alert")).to_contain_text("관리자에게 문의")
+    handlers["GET", PUBLIC] = lambda r: r.fulfill(json=guide("v1"))
+    button(page, "약관 다시 불러오기").click()
+    consent = page.get_by_role("checkbox")
+    expect(consent).not_to_be_checked()
+    button(page, "가입하기").click()
+    assert versions == [None]
+    consent.check()
+    button(page, "가입하기").click()
+    expect(page.get_by_role("link", name="이용약관 보기 (v2, 새 탭)")).to_have_attribute("href", "https://example.invalid/terms")
+    expect(consent).not_to_be_checked()
+    expect(field(page, "닉네임")).to_have_value("별명")
+    consent.check()
+    button(page, "가입하기").click()
+    expect(page).to_have_url(BASE + "/login")
+    assert versions == [None, "v1", "v2"]
+    assert requests == [{"email": address}, {"email": address, "code": "012345"}]
+
+
 def signup_verification_recovery(page, handlers):
     address = "verification-fixture@dgsw.hs.kr"
     handlers["POST", SEND] = lambda r: r.fulfill(status=204)
@@ -67,6 +140,7 @@ def signup_verification_recovery(page, handlers):
     # A request event can precede the intercepted route. Reply from the
     # handler and check both proofs only after the resulting navigation.
     def submit(route):
+        assert "termsVersion" not in route.request.post_data_json
         submissions.append(route.request.post_data_json["emailVerificationToken"])
         if len(submissions) == 1:
             route.fulfill(status=400, json={
@@ -148,4 +222,4 @@ def profile_recovery(page, handlers):
     assert page.evaluate("sessionStorage.length") == 0
 
 
-run(signup, signup_verification_recovery, guides_during_auth, auth_navigation_focus, profile_recovery)
+run(signup, signup_terms_recovery, signup_verification_recovery, guides_during_auth, auth_navigation_focus, profile_recovery)

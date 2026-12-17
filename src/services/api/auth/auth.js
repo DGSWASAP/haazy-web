@@ -48,7 +48,7 @@ export function login(email, password, signal) {
   return authenticate(API_ENDPOINTS.LOGIN.BASE, { email: email.trim(), password }, signal);
 }
 
-export function signup({ email, emailVerificationToken, password, name, nickname }, signal) {
+export function signup({ email, emailVerificationToken, password, name, nickname, termsVersion }, signal) {
   return publicRequest(API_ENDPOINTS.SIGNUP, {
     method: "POST",
     signal,
@@ -58,6 +58,7 @@ export function signup({ email, emailVerificationToken, password, name, nickname
       password,
       name: name.trim(),
       nickname: nickname.trim(),
+      ...(termsVersion != null ? { termsVersion } : {}),
     },
   });
 }

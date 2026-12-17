@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Auth } from "../data";
+import { Auth, Guides } from "../data";
 import { REGEX } from "../constants/regex";
 import { validateNewPassword } from "../constants/password";
-import { Form, Field, Action, Link, go, useRequestScope } from "./common";
+import { Form, Field, Action, Link, go, useData, useRequestScope } from "./common";
 import { lazyRoute, RouteContent } from "./routeContent";
 
 const PasswordReset = lazyRoute(() => import("./passwordReset"));
@@ -301,6 +301,7 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
     [expired, setExpired] = useState(false),
     [proof, setProof] = useState(null);
   const emailRequest = useRequestScope();
+  const terms = useData(Guides.getSignupTerms, [proof], { enabled: signup && step === 2 });
   const recentCodes = useRef(new Map());
 
   function startCooldown(address) {
@@ -468,17 +469,30 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
                     restartSignup(true);
                     return;
                   }
+                  if (!d.name.trim()) throw Error("이름을 입력해주세요.");
+                  if (!d.nickname.trim()) throw Error("닉네임을 입력해주세요.");
                   validateNewPassword(d.password);
                   if (d.password !== d.confirm) throw Error("비밀번호가 서로 다릅니다.");
+                  if (!terms.data) throw Error("가입 약관을 먼저 확인해주세요.");
+                  if (terms.data.version && !d.consent) throw Error("이용약관에 동의해주세요.");
                   const signal = emailRequest.start();
                   try {
                     await Auth.signup({
                       ...d,
                       email,
                       emailVerificationToken: proof.token,
+                      termsVersion: terms.data.version,
                     }, signal);
                   } catch (error) {
                     if (signal.aborted) return;
+                    if (error.data?.code === "VALIDATION_FAILED") {
+                      if (/^(email|name|nickname|password|emailVerificationToken):/.test(error.data.message))
+                        throw error;
+                      terms.reload();
+                      if (!terms.data.version)
+                        throw Error("현재 가입 약관 버전을 확인할 수 없어요. 약관을 다시 불러온 뒤에도 문제가 계속되면 관리자에게 문의해주세요.");
+                      throw Error("가입 정보를 확인하지 못했어요. 입력 내용과 최신 이용약관을 확인하고 다시 동의해주세요.");
+                    }
                     if (error.data?.code !== "EMAIL_VERIFICATION_REQUIRED") throw error;
                     restartSignup(true);
                     return;
@@ -503,6 +517,24 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
                   type="password"
                   autoComplete="new-password"
                 />
+                {terms.busy ? <small role="status">가입 약관을 확인하고 있어요…</small> : terms.error ? (
+                  <div>
+                    <p role="alert">가입 약관을 불러오지 못했어요.</p>
+                    <button type="button" onClick={terms.reload}>약관 다시 불러오기</button>
+                  </div>
+                ) : terms.data.version ? (
+                  <>
+                    <a href={terms.data.url} target="_blank" rel="noreferrer">
+                      이용약관 보기 ({terms.data.version}, 새 탭)
+                    </a>
+                    <label className="check" key={terms.data.version}>
+                      <input name="consent" type="checkbox" required />
+                      이용약관에 동의합니다 (필수)
+                    </label>
+                  </>
+                ) : (
+                  <button type="button" onClick={terms.reload}>약관 다시 불러오기</button>
+                )}
               </Form>
             )}
             <Link to="/login">로그인으로 돌아가기</Link>

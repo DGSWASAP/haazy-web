@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useMemberProfile } from "./authorProfile";
 import { getErrandStatusLabel, getErrandStatusOptions } from "../constants/errands";
 import {
   UserRound,
@@ -420,10 +421,7 @@ function ModerationNotice({ notice }) {
 function PublicProfile({ id }) {
   const navigate = usePageNavigation();
   const [{ page }, update] = useBoardView({ page: 0 }),
-    s = useData(
-      (sig) => Me.getPublicProfile(id, { page, size: 20 }, undefined, sig),
-      [page, id],
-    ),
+    s = useMemberProfile(id, page),
     { user } = useApp();
   const [list, turn] = useBoardPaging(page, s.data?.recruitingErrands.page !== page, update);
   return (

@@ -1,5 +1,5 @@
 import { request } from "../api";
-import { positiveId } from "../id";
+import { optionalId, positiveId } from "../id";
 import { requestPhoto } from "../photoResponse";
 import { integerJson } from "../integerJson";
 
@@ -41,6 +41,8 @@ export function normalizeItem(raw, expectedId) {
     id,
     type: raw.type,
     authorId: raw.authorId == null ? null : positiveId(raw.authorId),
+    authorNickname: raw.authorNickname,
+    authorAvatarId: raw.authorAvatarId,
     categoryId: raw.categoryId,
     title: raw.title,
     content: raw.content ?? null,
@@ -99,5 +101,6 @@ export function getLostPhoto(id, photoId, token, signal) {
 
 export async function getLostItem(id, token, signal) {
   const key = itemId(id);
-  return normalizeItem(await request(`/lost/items/${key}`, token, { signal, json: integerJson }), key);
+  const item = await request(`/lost/items/${key}`, token, { signal, json: integerJson });
+  return normalizeItem({ ...item, authorId: optionalId(item?.authorId) }, key);
 }

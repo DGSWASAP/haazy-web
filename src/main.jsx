@@ -30,6 +30,7 @@ import { getSession, getSessionRevision, sessionCleanupFailed, subscribeSession 
 import { prepareBoardList, prepareExplore } from "./services/boardLists";
 import { prepareChatPage } from "./services/initialChatPage";
 import { Avatar, Context, Link, go, useData, Result, Action } from "./ui/common";
+import { useProfileHandoff } from "./ui/authorProfile";
 import { Home } from "./ui/home";
 import { AuthPage } from "./ui/auth";
 import { boardConfig } from "./ui/boardConfig";
@@ -122,6 +123,7 @@ function Layout({ user, route, onProfile, onLogout, profileRefresh }) {
   const [open, setOpen] = useState(false),
     [message, setMessage] = useState(null),
     [inboxUntil, setInboxUntil] = useState(null);
+  const profileHandoff = useProfileHandoff(route);
   // The editor can be reopened while a previous save is still on the wire.
   const savingProfile = useRef(false);
   async function saveProfile(write) {
@@ -248,6 +250,7 @@ function Layout({ user, route, onProfile, onLogout, profileRefresh }) {
       value={{
         user,
         saveProfile,
+        profileHandoff,
         profileRefresh: {
           busy: profileRefresh.busy,
           reload() {

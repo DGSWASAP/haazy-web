@@ -9,3 +9,13 @@ export function positiveId(value) {
     throw new Error("대상 정보를 확인해주세요.");
   return id;
 }
+
+// Optional byline metadata must never produce a guessed member link.
+export function optionalId(value) {
+  if (value == null) return null;
+  try {
+    return positiveId(value);
+  } catch {
+    return null;
+  }
+}

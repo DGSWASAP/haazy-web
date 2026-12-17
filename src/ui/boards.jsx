@@ -12,7 +12,9 @@ import { boardConfig } from "./boardConfig";
 import { ROUTES } from "../routes/routes";
 import { PostDraft } from "./postDraft";
 import { sharedPostMessage } from "../routes/sharedPost";
+import { optionalId } from "../services/api/id";
 import { requestPhoto } from "../services/api/photoResponse";
+import { PostByline } from "./postByline";
 import { PostLocation } from "./postLocation";
 import { currentListCache, isTemporaryReadError } from "../services/listCache";
 import { roomOptions } from "../services/chatLabels";
@@ -37,7 +39,6 @@ import {
   useRequestScope,
   uuid,
   fmt,
-  date,
 } from "./common";
 import { FilePick, SecureImage, asset } from "./photos";
 import { Workflow } from "./workflow";
@@ -73,7 +74,8 @@ function Existing({ kind, id, edit, state }) {
         const status = write?.item === x ? write.status : null;
         const updating = status === "pending";
         const setUpdating = (status) => setWrite(status ? { item: x, status } : null);
-        const owner = String(x.authorId ?? x.requesterId) === String(user.id);
+        const authorId = optionalId(kind === "errands" ? x.requesterId : x.authorId);
+        const owner = authorId === user.id;
         const editable =
           owner &&
           (kind !== "errands" || x.status === "MATCHING") &&
@@ -90,16 +92,7 @@ function Existing({ kind, id, edit, state }) {
               <CommentShortcut input={composer} counts={counts} disabled={sendingComment} />
             )} />
             <article className="panel article">
-              <div className="meta">
-                <img className="bylinepic" alt="" src="/brand/logo.webp" />
-                <span className="tag">{boardConfig[kind].tag(x)}</span>
-                {(x.authorId ?? x.requesterId) && (
-                  <Link to={"/members/" + (x.authorId ?? x.requesterId)}>
-                    {x.name || x.requesterNickname || "작성자 프로필"}
-                  </Link>
-                )}{" "}
-                {x.time || date(x.createdAt)}
-              </div>
+              <PostByline key={authorId} id={authorId} kind={kind} item={x} badge={boardConfig[kind].tag(x)} />
               {kind === "errands" && <h2>{fmt(x.price)} P</h2>}
               <Gallery kind={kind} item={x} />
               <p className="prose">{x.body || x.content}</p>

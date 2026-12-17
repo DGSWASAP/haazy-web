@@ -1,3 +1,4 @@
+import { clearChats, chatRead } from "../chatStorage.js";
 import { getSession, signOut } from "../session";
 import { hideDeniedLists, invalidateAfterWrite } from "../listCache.js";
 import { ApiError, sendRequest } from "./http";
@@ -14,6 +15,10 @@ export async function request(path, expected, options={}) {
   if (options.authenticated === false) return sendRequest(path,null,options);
   const session = getSession(expected);
   if (!session) throw new ApiError("다시 로그인해주세요.",401);
+  const chat = path.startsWith("/api/chat/");
+  if ((chat || options.body?.targetType === "CHAT_MESSAGE") && navigator.onLine === false)
+    throw Object.assign(new ApiError("오프라인에서는 채팅을 읽을 수만 있어요.", 0), { code: "NETWORK_ERROR" });
+  const ticket = chatRead();
   try {
     const value = isShareablePhotoRead(path, options)
       ? await sharePhotoRead(path, session, options.signal, signal =>
@@ -21,10 +26,19 @@ export async function request(path, expected, options={}) {
         )
       : await sendRequest(path,session.accessToken,options);
     if (getSession()?.revision !== session.revision) throw Object.assign(new ApiError("계정이 변경되었습니다.",401), {code:"SESSION_CHANGED"});
+    if (chat && options.method === "DELETE" && path.endsWith("/participants/me"))
+      clearChats(ticket?.id);
     forgetChangedPhotoReads(path, options.method);
     invalidateAfterWrite(path, options.method);
     return value;
   } catch(e) {
+    if (getSession()?.revision === session.revision) {
+      if ([401, 403].includes(e.status) || (chat && e.status === 404 && /^\/api\/chat\/rooms\/\d+(?:\/messages)?$/.test(path)))
+        clearChats(ticket?.id);
+      if (chat && (options.method ?? "GET") === "GET" && !options.signal?.aborted && ["NETWORK_ERROR", "REQUEST_TIMEOUT"].includes(e.code) &&
+          /^\/api\/chat\/rooms\/(my\/page|\d+(?:\/messages)?)$/.test(path) && !options.query?.beforeId)
+        window.dispatchEvent(new Event("chat-disconnected"));
+    }
     if (e.status === 403 && (options.method ?? "GET") === "GET" && !options.signal?.aborted && getSession()?.revision === session.revision) hideDeniedLists(path, e);
     if (e.status === 401 && getSession()?.revision === session.revision && !["INVALID_CREDENTIALS","INVALID_GOOGLE_TOKEN","PUSH_LOGIN_REQUIRED"].includes(e.data?.code)) signOut();
     throw e;

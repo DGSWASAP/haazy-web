@@ -1,3 +1,4 @@
+import { writeShell } from "./shell.mjs";
 import { createHash } from "node:crypto";
 import { copyFile, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -30,3 +31,4 @@ const version = createHash("sha256").update(html).digest("hex");
 await writeFile(index, html.replace("</head>", `  <meta name="haazy-version" content="${version}">\n  </head>`));
 await writeFile(resolve(assets, "version.json"), JSON.stringify({ version }));
 await copyFile(resolve(root, "deploy/vercel-output.json"), resolve(output, "config.json"));
+await writeShell(assets);

@@ -1,3 +1,4 @@
+import { beginChatSession, endChatSession, superseded, ownerKey } from "./chatStorage.js";
 // Access survives a reload in this tab. Revocation credentials stay in memory.
 const key = import.meta.env?.MODE === "connected" ? "haazy.web.connected.session.v1" : "haazy.web.session.v1";
 const listeners = new Set();
@@ -33,6 +34,7 @@ export function signOut() {
   refreshToken = null;
   activeToken = null;
   // Do not restore an uncleared browser record in this tab.
+  endChatSession();
   cleanupFailed = !clearStoredSession();
   return change("logout");
 }
@@ -65,7 +67,7 @@ export function getSession(expected) {
     return null;
   }
   if (
-    typeof record?.accessToken !== "string" || !record.accessToken ||
+    superseded() || typeof record?.accessToken !== "string" || !record.accessToken.trim() ||
     (record.expiresAt != null && (!Number.isFinite(record.expiresAt) || Date.now() >= record.expiresAt))
   ) {
     signOut();
@@ -94,10 +96,19 @@ export async function saveSession(tokens, signal) {
     signOut();
     throw Error("로그인 정보를 저장하지 못했어요. 브라우저의 사이트 데이터 설정을 확인해 주세요.");
   }
+  beginChatSession();
   activeToken = tokens.accessToken;
   cleanupFailed = false;
   refreshToken = tokens.refreshToken || null;
   schedule(expiresAt);
   change("login", tokens.accessToken);
   return true;
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", event => {
+    if (!event.key || event.key === ownerKey) getSession();
+  });
+  window.addEventListener("focus", () => getSession());
+  document.addEventListener("visibilitychange", () => getSession());
 }

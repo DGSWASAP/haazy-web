@@ -1,3 +1,5 @@
+import { chatRead, saveChats } from "../services/chatStorage";
+import { ClearChats } from "./offlineChats";
 import { ChatReport } from "./chatReport";
 import { ChatSearch } from "./chatSearch";
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
@@ -141,10 +143,14 @@ function Rooms({ wide, active, view: { page, q, showInfo = false }, update }) {
     }
   }
   function loadRooms(signal) {
+    const ticket = chatRead();
     const request = (!active && page === 0 ? takeChatPage(signal) : undefined) ??
       Chat.fetchConversationPage({ page, size: chatPageSize, signal });
     reading.current = request;
-    return request.finally(() => {
+    return request.then(data => {
+      if (!signal.aborted) saveChats(ticket, data.content);
+      return data;
+    }).finally(() => {
       if (reading.current !== request) return;
       reading.current = null;
       if (manual.current && !signal.aborted) {
@@ -227,6 +233,7 @@ function Rooms({ wide, active, view: { page, q, showInfo = false }, update }) {
           </div>
         }
       />
+      {!active && <ClearChats />}
       <div className="room-search"><SearchBox
         value={q}
         onChange={(q) => update({ q })}
@@ -732,7 +739,11 @@ function Room({ id }) {
   const delivery = useRequestScope();
   const details = useRef(null);
   const room = useData((signal) => {
-    details.current = Chat.getChatRoom(id, undefined, signal);
+    const ticket = chatRead();
+    details.current = Chat.getChatRoom(id, undefined, signal).then(value => {
+      if (!signal.aborted) saveChats(ticket, [value]);
+      return value;
+    });
     return details.current;
   }, [id], { keepOnReload: true }),
     { user } = useApp(),
@@ -753,6 +764,7 @@ function Room({ id }) {
     follow = useRef(true),
     composing = useRef(false),
     [unseen, setUnseen] = useState(false);
+  const snapshot = useRef([]);
   const { messages } = history;
   const err = failure?.error;
   const unavailable = roomUnavailable(room.error) || roomUnavailable(err);
@@ -862,6 +874,7 @@ function Room({ id }) {
       const before = writes.current;
       const openPage = earlier.control.current;
       try {
+        const ticket = chatRead();
         const list = await Chat.fetchChatMessages({
           conversationId: id,
           signal: c.signal,
@@ -872,7 +885,10 @@ function Room({ id }) {
         if (first) {
           historyAnchor.current = { first, top: rowTop(first, scroller.current), query: activeQuery.current };
         }
-        setHistory((current) => refreshedHistory(list, current.messages));
+        const next = refreshedHistory(list, snapshot.current);
+        snapshot.current = next.messages;
+        saveChats(ticket, [{ id }], next.messages);
+        setHistory(next);
         setReady(true);
         setFailure(null);
       } catch (e) {
@@ -978,13 +994,14 @@ function Room({ id }) {
     // A successful write or lookup contains the validated message. An older poll
     // must not undo it while the follow-up read is pending or unavailable.
     writes.current++;
-    setHistory((current) => {
-      const list = current.messages;
-      if (deletion && !list.some((item) => item.id === message.id)) return current;
-      return { messages: orderedHistory([...list, message]) };
-    });
+    const list = snapshot.current;
+    if (!deletion || list.some(item => item.id === message.id)) {
+      snapshot.current = orderedHistory([...list, message]);
+      setHistory({ messages: snapshot.current });
+      saveChats(chatRead(), [{ id }], [message], true);
+    }
     reload.current();
-  }, [observeReply, observeJump]);
+  }, [id, observeReply, observeJump]);
   useEffect(() => {
     if (unavailable) {
       delivery.cancel();

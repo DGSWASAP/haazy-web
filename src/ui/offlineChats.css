@@ -1,0 +1,21 @@
+.offline-chats {
+  max-width: 44rem;
+  margin: auto;
+  padding: 1.25rem;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.offline-chats header, .offline-chats article, .offline-chats a {
+  display: block;
+  background: white;
+  border-radius: 1rem;
+  margin-bottom: .75rem;
+  padding: 1rem;
+}
+.offline-chats header { background: #e2edff; }
+.offline-chats button { margin-right: 1rem; }
+.offline-chats article p { white-space: pre-wrap; margin: .3rem 0 0; }
+.offline-chats h1 { font-size: 1.3rem; }
+.chat-storage { font-size: .85rem; padding: .5rem 1rem; overflow-wrap: anywhere; }
+.chat-storage summary { cursor: pointer; }
+.chat-storage button { text-decoration: underline; }

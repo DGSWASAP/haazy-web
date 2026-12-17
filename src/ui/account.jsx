@@ -1302,12 +1302,14 @@ function GoogleLink() {
   );
 }
 function Withdrawal() {
+  const [changed, setChanged] = useState(false);
   const s = useData((sig) => Leave.previewWithdrawal(undefined, sig));
   return (
     <Simple title="회원 탈퇴" back="/settings">
       <Result state={s}>
         {(v) => (
           <>
+            {changed && <p role="status">탈퇴 조건이 변경되어 다시 조회했습니다. 내용을 확인해 주세요.</p>}
             <p>탈퇴 시 소멸할 포인트 · {fmt(v.pointBalance)} P</p>
             {v.blockers.length ? (
               v.blockers.map((b) => (
@@ -1319,14 +1321,26 @@ function Withdrawal() {
                 label="회원 탈퇴"
                 onSave={async (d) => {
                   if (!confirm("회원 탈퇴를 최종 확인할까요?")) return;
-                  await Leave.confirmWithdrawal({
-                    consent: d.consent === "on",
-                    confirmationToken: v.confirmationToken,
-                  });
+                  try {
+                    await Leave.confirmWithdrawal({
+                      consent: d.consent === "on",
+                      confirmationToken: v.confirmationToken,
+                    });
+                  } catch (error) {
+                    if (error.status !== 409) throw error;
+                    setChanged(true);
+                    s.reload();
+                    return;
+                  }
                   signOut();
                   go("/login");
                 }}
               >
+                <p>
+                  모집 중인 내 심부름{Number.isSafeInteger(v.matchingCount) && ` ${v.matchingCount}건`}은 자동 취소되고
+                  대기 중인 내 신청{Number.isSafeInteger(v.pendingApplicationCount) && ` ${v.pendingApplicationCount}건`}은 철회됩니다.
+                  게시글은 ‘탈퇴한 회원’으로 남습니다.
+                </p>
                 <label className="check">
                   <input name="consent" type="checkbox" required />
                   잔여 포인트 소멸 및 회원 탈퇴에 동의합니다.

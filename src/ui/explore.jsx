@@ -1,3 +1,4 @@
+import { ListAuthor } from "./withdrawnAuthor";
 import React from "react";
 import { MapPin, Plus } from "lucide-react";
 import { boardPageSize, exploreQuery } from "../services/boardLists";
@@ -38,6 +39,7 @@ export const FoundCard = React.memo(function FoundCard({ item }) {
           {item.type === "FOUND" ? "습득물" : "분실물"}
         </span>
         <h3>{item.title}</h3>
+        <ListAuthor item={item} />
         <span className="offerloc">
           <MapPin size={13} />
           <span>{item.location}</span>

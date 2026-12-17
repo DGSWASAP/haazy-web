@@ -1,3 +1,4 @@
+import { ListAuthor } from "./withdrawnAuthor";
 import React, { useEffect, useRef, useState } from "react";
 import { useImageVisibility } from "./useImageVisibility";
 import { matchesBoardText } from "../services/boardSearch";
@@ -102,6 +103,7 @@ export function ErrandCard({ item, compact = false, board = false, deferPhoto = 
           {getErrandStatusLabel(status)}
         </span>
         <h3>{item.title}</h3>
+        <ListAuthor item={item} />
         <span className="offerloc">
           <MapPin size={13} />
           <span>{item.location || "교내"}</span>
@@ -133,7 +135,7 @@ export function PostRow({ p, eager = false, layoutReady = true }) {
         <small>{p.category}</small>
         <h3>{p.title}</h3>
         <span>
-          {p.name} · {p.time}
+          <ListAuthor item={p}>{p.name}</ListAuthor> · {p.time}
         </span>
       </div>
       {(p.likesCount != null || p.commentsCount != null) && (
@@ -481,7 +483,7 @@ export function Home() {
                         key={x.id}
                         icon={ScanSearch}
                         title={x.title}
-                        meta={x.location}
+                        meta={<><ListAuthor item={x} /> {x.location}</>}
                         to={"/lost/" + x.id}
                       />
                     ))}

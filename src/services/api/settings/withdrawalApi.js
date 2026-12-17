@@ -1,10 +1,10 @@
 import { request } from "../api";
 
 export const WITHDRAWAL_BLOCKERS = {
-  ERRAND_MATCHING: "모집 중인 심부름을 먼저 처리해주세요.",
-  ERRAND_UNFINISHED: "진행 중인 심부름을 먼저 완료하거나 취소해주세요.",
-  POINT_HOLD_OR_SETTLEMENT_PENDING: "보관 포인트 또는 정산 대기를 먼저 처리해주세요.",
-  ERRAND_APPLICATION_PENDING: "대기 중인 심부름 신청을 먼저 처리해주세요.",
+  ERRAND_MATCHING: "모집 상태를 확인할 수 없습니다. 다시 조회해 주세요.",
+  ERRAND_UNFINISHED: "진행 중인 심부름이나 완료·취소 대기, 운영자 검토가 끝난 뒤 탈퇴할 수 있습니다.",
+  POINT_HOLD_OR_SETTLEMENT_PENDING: "포인트 보관 또는 정산이 끝난 뒤 탈퇴할 수 있습니다. 정산이 지연되면 운영자에게 문의해 주세요.",
+  ERRAND_APPLICATION_PENDING: "신청 상태를 확인할 수 없습니다. 다시 조회해 주세요.",
   POINT_BALANCE_REVIEW_REQUIRED: "포인트 잔액 확인이 필요합니다. 운영자에게 문의해주세요.",
 };
 

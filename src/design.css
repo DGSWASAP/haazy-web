@@ -2131,3 +2131,21 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
 @media (min-width: 901px) {
   .topbar .crumbbrand, .topbar .crumbbrand + svg { display: none; }
 }
+
+.withdrawn-author {
+  display: inline-flex;
+  vertical-align: middle;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: #555;
+}
+.withdrawn-author .avatar {
+  color: #606060;
+  background: #e6e6e6;
+  border-radius: 50%;
+}
+.withdrawn-author:not(.post-author) .avatar {
+  width: 20px;
+  height: 20px;
+}

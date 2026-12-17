@@ -51,7 +51,7 @@ def errand_from_list(page, handlers):
         author.press("Enter")
     expect(page.locator(".profilecard h2")).to_have_text("구름")
     expect(page.locator(".profilecard .avatar")).to_have_text("♥")
-    assert len(reads) == 1
+    assert len(reads) == 2
     page.locator("main a.back").click()
     expect(page).to_have_url(BASE + "/errands/17")
     expect(author).to_be_visible()

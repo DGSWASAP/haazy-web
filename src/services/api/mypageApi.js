@@ -8,7 +8,7 @@ import { confirmPatch, unconfirmedPatch } from "./patchResult";
 import { getMyProfile, normalizeProfile } from "./profileApi";
 import { isTemporaryReadError } from "../listCache";
 
-export { getMyProfile, getMyPointSummary, getPublicProfile } from "./profileApi";
+export { getMyProfile, getMyProfileStats, getMyPointSummary, getPublicProfile } from "./profileApi";
 
 /**
  * 2. 내 정보 수정 (PATCH /api/users/me)

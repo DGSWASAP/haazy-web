@@ -65,12 +65,27 @@ export async function getPublicProfile(userId, { page = 0, size = 20 } = {}, tok
   return { ...profile, recruitingErrands: { ...list, content: list.content.map(normalizeErrand) } };
 }
 
+function readPointSummary(token, signal) {
+  return request("/api/points/me/summary", token, { signal });
+}
+
+// The same authenticated snapshot covers all pages. A malformed field must
+// not hide other valid metrics or replace them with the sign-in snapshot.
+export async function getMyProfileStats(token, signal) {
+  const res = await readPointSummary(token, signal);
+  return {
+    pointBalance: Number.isSafeInteger(res?.confirmedBalance) ? res.confirmedBalance : null,
+    completedErrandCount: activityCount(res?.completedErrandCount),
+    communityPostCount: activityCount(res?.communityPostCount),
+  };
+}
+
 /**
  * 내 포인트 잔액·보관액 요약 (GET /api/points/me/summary)
  * 서버가 계산할 수 없다고 null을 준 값은 0으로 바꾸지 않고 '미확인'으로 둔다.
  */
 export async function getMyPointSummary(token, signal) {
-  const res = await request("/api/points/me/summary", token, { signal });
+  const res = await readPointSummary(token, signal);
   const amount = value => (Number.isSafeInteger(value) ? value : null);
   if (!res || amount(res.confirmedBalance) === null)
     throw new Error("포인트 요약 응답이 올바르지 않습니다.");

@@ -88,8 +88,14 @@ const menus = {
     ["/guides", "이용 안내", BookOpen],
   ],
 };
-function ProfileRefresh() {
-  const { profileRefresh: { busy, reload } } = useApp();
+function ProfileRefresh({ stats }) {
+  const { profileRefresh } = useApp();
+  const busy = profileRefresh.busy || stats.busy;
+  function reload() {
+    if (busy) return;
+    profileRefresh.reload();
+    stats.reload();
+  }
   return (
     <button type="button" aria-disabled={busy} aria-busy={busy} aria-label="내 정보 새로고침" onClick={reload}>
       {busy ? "확인 중…" : "새로고침"}
@@ -105,7 +111,27 @@ function Menu({ items }) {
     </div>
   );
 }
-function ProfileCard({ u, own = false }) {
+function OwnProfile({ settings = false }) {
+  const { user } = useApp();
+  const stats = useData((signal) => Me.getMyProfileStats(undefined, signal), [user.id]);
+  return (
+    <>
+      <Title title={settings ? "설정" : "마이페이지"} action={!settings && <ProfileRefresh stats={stats} />} />
+      <div className={settings ? "settingslayout" : "profilelayout"}>
+        <ProfileCard u={user} stats={stats} />
+        {settings ? (
+          <div><Menu items={menus.settings} /></div>
+        ) : (
+          <Menu items={menus.me.filter(([k]) => k !== "/me/edit")} />
+        )}
+      </div>
+    </>
+  );
+}
+function ProfileCard({ u, stats }) {
+  const own = !!stats;
+  const metrics = own ? stats.data : u;
+  const unavailable = own && !stats.busy && (!metrics || Object.values(metrics).includes(null));
   return (
     <section className="profilecard">
       <div className="profiletop">
@@ -121,11 +147,11 @@ function ProfileCard({ u, own = false }) {
           </Link>
         )}
       </div>
-      <div className="profilemetrics">
+      <div className="profilemetrics" aria-busy={stats?.busy} aria-live={own ? "polite" : undefined}>
         {[
-          [u.pointBalance, "포인트", own ? "/me/points" : null],
-          [u.completedErrandCount, "완료한 심부름", own ? "/me/errands" : null],
-          [u.communityPostCount, "게시글", own ? "/me/posts" : null],
+          [metrics?.pointBalance, "포인트", own ? "/me/points" : null],
+          [metrics?.completedErrandCount, "완료한 심부름", own ? "/me/errands" : null],
+          [metrics?.communityPostCount, "게시글", own ? "/me/posts" : null],
         ].map(([n, k, to]) => {
           const val = (
             <>
@@ -142,6 +168,12 @@ function ProfileCard({ u, own = false }) {
           );
         })}
       </div>
+      {unavailable && (
+        <div className="actions" role="status">
+          <small>표시되지 않은 통계가 있어요.</small>
+          <button type="button" onClick={stats.reload}>통계 다시 시도</button>
+        </div>
+      )}
     </section>
   );
 }
@@ -250,18 +282,7 @@ export function Account({ parts: [root, page, id] }) {
   if (root === "inbox") return <InboxPage />;
   if (root === "notices") return <NoticePage id={page} op={id} />;
   if (root === "settings") {
-    if (!page)
-      return (
-        <>
-          <Title title="설정" />
-          <div className="settingslayout">
-            <ProfileCard u={user} own />
-            <div>
-              <Menu items={menus.settings} />
-            </div>
-          </div>
-        </>
-      );
+    if (!page) return <OwnProfile settings />;
     if (page === "notifications") return <Preferences />;
     if (page === "withdraw") return <Withdrawal />;
     if (page === "google") return <GoogleLink />;
@@ -293,16 +314,7 @@ export function Account({ parts: [root, page, id] }) {
       );
   }
   if (root === "me") {
-    if (!page)
-      return (
-        <>
-          <Title title="마이페이지" action={<ProfileRefresh />} />
-          <div className="profilelayout">
-            <ProfileCard u={user} own />
-            <Menu items={menus.me.filter(([k]) => k !== "/me/edit")} />
-          </div>
-        </>
-      );
+    if (!page) return <OwnProfile />;
     if (page === "edit")
       return (
         <Simple title="프로필 수정" back="/me">

@@ -49,7 +49,7 @@ function timestamp(value) {
 }
 function previewText(message) {
   if (!message) return null;
-  if (message.contentDeletedAt) return "삭제된 메시지";
+  if (message.contentDeletedAt) return message.photo?.url && !message.photo.deletedAt ? "사진" : "삭제된 메시지";
   if (message.kind !== "PHOTO") return message.content || null;
   // Old servers can send internal PHOTO placeholders as content.
   if (Array.isArray(message.additionalPhotos) && typeof message.content === "string" && message.content)
@@ -129,11 +129,14 @@ export function toMessage(raw, conversationId) {
     id: roomId(raw.id),
     chatRoomId: conversationId,
     kind: raw.kind ?? "TEXT",
-    text: contentDeletedAt ? "삭제된 메시지" : photo ? caption || (photo.deletedAt ? "삭제된 사진" : "사진") : raw.content,
+    system: raw.username === "system" || (raw.kind != null && !["TEXT", "PHOTO"].includes(raw.kind)),
+    text: contentDeletedAt ? (photo && !photo.deletedAt ? "사진" : "삭제된 메시지")
+      : photo ? caption || (photo.deletedAt ? "삭제된 사진" : "사진") : raw.content,
     additionalPhotos,
     caption,
     contentDeletedAt,
     textDeleteUntil: Number.isSafeInteger(raw.textDeleteUntil) ? raw.textDeleteUntil : null,
+    photoDeleteUntil: Number.isSafeInteger(raw.photoDeleteUntil) ? raw.photoDeleteUntil : null,
     senderId: raw.senderId == null ? null : roomId(raw.senderId),
     senderNickname: raw.senderNickname || null,
     senderAvatarId: raw.senderAvatarId || "default",
@@ -141,7 +144,7 @@ export function toMessage(raw, conversationId) {
     photo,
     revision: raw.revision ?? 0,
     from: "unknown",
-    createdAt: timestamp(raw.createdAt),
+    createdAt: typeof raw.createdAt === "string" ? raw.createdAt : null,
     readAt: null,
     imageUrl: null,
   };
@@ -197,9 +200,13 @@ export const openLostItemInquiry = (id, token, signal) =>
   openInquiry("lost-items", "LOST_ITEM", id, token, signal);
 export async function getChatRoom(conversationId, accessToken, signal) {
   const id = roomId(conversationId);
-  const room = toConversation(await requestChat(`/api/chat/rooms/${id}`, accessToken, { signal }));
+  const response = await requestChat(`/api/chat/rooms/${id}`, accessToken, { signal });
+  const room = toConversation(response);
   if (room.id !== id) throw new Error("다른 채팅방의 응답을 받았습니다.");
-  return room;
+  // Use a server sample from this room only. The server always rechecks on DELETE.
+  const clockOffset = Number.isSafeInteger(response.serverTimeMs) && response.serverTimeMs > 0
+    ? response.serverTimeMs - Date.now() : 0;
+  return { ...room, clockOffset };
 }
 export function leaveChatRoom(conversationId, token, signal) {
   return requestChat(`/api/chat/rooms/${roomId(conversationId)}/participants/me`, token, {

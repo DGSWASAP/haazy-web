@@ -46,7 +46,7 @@ def enter(page, handlers, rows):
 def senders(page, handlers):
     rows = [
         message(1, PEERS[0]), message(2, PEERS[1]), message(3, PEERS[2]),
-        {**message(4, PEERS[2]), "senderAvatarId": "unknown"},
+        {**message(4, PEERS[2]), "senderAvatarId": "unknown", "createdAt": "2026-12-17T11:03:01"},
         {**message(5, PEERS[0]), "senderAvailable": False},
         {"id": 6, "chatRoomId": 5, "content": "알 수 없는 발신자"},
         message(7, DEMO[PROFILE]["json"]),

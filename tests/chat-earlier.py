@@ -1,4 +1,5 @@
 """Walk the web room's earlier pages with synthetic replies and lossless IDs."""
+import time
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect
@@ -155,7 +156,7 @@ def revoked_during_load(page, handlers):
 
 def deleted_photo(page, handlers):
     path = MESSAGES + f"/{START + 3}/photo"
-    photo = {**message(3), "kind": "PHOTO", "revision": 0, "photo": {"url": path}}
+    photo = {**message(3), "kind": "PHOTO", "revision": 0, "photoDeleteUntil": int(time.time() * 1000) + 1200000, "photo": {"url": path}}
     handlers["GET", path] = lambda r: r.fulfill(
         path=next((ROOT / "demo/media").glob("*.jpg")), content_type="image/jpeg")
     handlers["DELETE", path] = lambda r: r.fulfill(json={
@@ -168,11 +169,11 @@ def deleted_photo(page, handlers):
     # The historical snapshot still contains the old photo revision.
     button(page, "메시지 메뉴").press("Enter")
     with page.expect_response(OLDER):
-        page.get_by_role("menuitem", name="사진 삭제").press("Enter")
+        page.get_by_role("menuitem", name="삭제하기").press("Enter")
     expect(page.locator(".bubble")).to_have_text("삭제된 사진")
     page.locator(".bubble").first.click(button="right")
-    expect(page.get_by_role("menuitem", name="답장하기")).to_be_visible()
-    expect(page.get_by_role("menuitem", name="사진 삭제")).to_have_count(0)
+    expect(page.get_by_role("menuitem", name="답장하기")).to_have_count(0)
+    expect(page.get_by_role("menuitem", name="삭제하기")).to_have_count(0)
     page.keyboard.press("Escape")
     expect(page.locator(".bubble img")).to_have_count(0)
 

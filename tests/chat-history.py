@@ -1,4 +1,5 @@
 """An older room snapshot must not restore a deleted photo or move the read cursor back."""
+import time
 from playwright.sync_api import expect
 
 from isolated_web import BASE, DEMO, PROFILE, ROOT, button, field, login, run
@@ -28,7 +29,7 @@ def order(page, handlers):
 def deleted_photo(page, handlers):
     path = MESSAGES + "/31/photo"
     photo = {"chatRoomId": 5, "id": 31, "kind": "PHOTO", "revision": 0,
-             "senderId": DEMO[PROFILE]["json"]["id"], "photo": {"url": path}}
+             "senderId": DEMO[PROFILE]["json"]["id"], "photoDeleteUntil": int(time.time() * 1000) + 1200000, "photo": {"url": path}}
     rows, reads = [photo], []
 
     def image(route):
@@ -49,12 +50,12 @@ def deleted_photo(page, handlers):
     expect(page.locator(".bubble img")).to_be_visible()
     expect(page.locator(".statuspill")).to_have_text("실시간 연결")
     button(page, "메시지 메뉴").press("Enter")
-    page.get_by_role("menuitem", name="사진 삭제").press("Enter")
+    page.get_by_role("menuitem", name="삭제하기").press("Enter")
     expect(page.get_by_text("다음 메시지", exact=True)).to_be_visible()
     expect(page.locator(".bubble")).to_have_text(["삭제된 사진", "다음 메시지"])
     page.locator(".bubble").first.click(button="right")
-    expect(page.get_by_role("menuitem", name="답장하기")).to_be_visible()
-    expect(page.get_by_role("menuitem", name="사진 삭제")).to_have_count(0)
+    expect(page.get_by_role("menuitem", name="답장하기")).to_have_count(0)
+    expect(page.get_by_role("menuitem", name="삭제하기")).to_have_count(0)
     page.keyboard.press("Escape")
     expect(page.locator(".bubble img")).to_have_count(0)
     assert reads == [1]

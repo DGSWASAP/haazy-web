@@ -1654,6 +1654,15 @@ dl.admin-report-identities {
   column-gap: 10px;
   justify-items: start;
 }
+.msg:not(.mine).continued > :is(.bubble, .msgmeta) {
+  grid-column: 2;
+}
+.msg:has(+ .msg.continued) {
+  margin-bottom: 0;
+}
+.msg.continued {
+  margin-top: 2px;
+}
 .msg:not(.mine) > small {
   font-weight: 600;
   color: var(--ink);

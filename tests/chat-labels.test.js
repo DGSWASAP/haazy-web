@@ -98,7 +98,37 @@ test("filtering, replacing and editing messages recomputes Seoul day boundaries"
   assert.equal(datedMessages([first, changed])[1].divider, "2027년 1월 2일 토요일");
   assert.equal(datedMessages([second])[0].time, "오전 12:02");
   second.createdAt = null;
-  assert.deepEqual(datedMessages([second])[0], { message: second, divider: null, time: "" });
+  assert.deepEqual(datedMessages([second])[0], { message: second, divider: null, time: "", continued: false });
   second.createdAt = "2027-01-01T01:00";
   assert.equal(datedMessages([second])[0].time, "오전 01:00");
+});
+
+test("group adjacent messages by exact ID and room, including the three-minute boundary", () => {
+  const base = { chatRoomId: "5", senderId: "9007199254740992", senderNickname: "별" };
+  const at = (time, extra = {}) => ({ ...base, createdAt: "2026-12-15T" + time, ...extra });
+  const rows = datedMessages([
+    at("13:00:00.123456"), at("13:03:00.123456", { kind: "PHOTO" }),
+    at("13:06:00.123456"), at("13:09:00.123457"), at("13:09:00.123456"),
+    at("13:09:01", { senderId: "9007199254740993" }), at("13:09:02"),
+    at("13:09:03", { chatRoomId: "6" }), at("13:09:04"),
+    at("13:09:05", { system: true }), at("13:09:06"),
+    at("13:09:07", { senderId: null }), at("13:09:08", { senderId: null }),
+  ]);
+  assert.deepEqual(rows.map(row => row.continued), [
+    false, true, true, false, false, false, false, false, false, false, false, false, false,
+  ]);
+});
+
+test("Seoul midnight, missing or invalid timestamps and filtered gaps start new groups", () => {
+  const at = createdAt => ({ createdAt, senderId: "4", chatRoomId: "7" });
+  const rows = datedMessages([
+    at("2026-12-31T14:59:59Z"), at("2026-12-31T15:00:00Z"), at("2027-01-01T00:03:00"),
+    at(null), at("2027-01-01T00:04"), at("2027-02-30T10:00"), at("2027-03-02T10:01"),
+    at("invalid"), at("2027-03-02T10:02"),
+  ]);
+  assert.deepEqual(rows.map(row => row.continued), [false, false, true, false, false, false, false, false, false]);
+  const message = at("2027-01-01T00:00");
+  assert.equal(datedMessages([message, message])[1].continued, true);
+  const visible = datedMessages([message, { ...message, senderId: "9" }, message], m => m.senderId === "4");
+  assert.equal(visible[1].continued, false);
 });

@@ -18,6 +18,24 @@
    }
   }
  },
+ "/api/users/101/profile?page=0&size=20": {
+  "json": {
+   "id": 101,
+   "nickname": "봄이",
+   "avatarId": "default",
+   "grade": "SILVER",
+   "recruitingErrands": {"content": [], "page": 0, "size": 20, "totalPages": 0, "totalElements": 0, "hasNext": false}
+  }
+ },
+ "/api/users/102/profile?page=0&size=20": {
+  "json": {
+   "id": 102,
+   "nickname": "다온",
+   "avatarId": "star",
+   "grade": "BRONZE",
+   "recruitingErrands": {"content": [], "page": 0, "size": 20, "totalPages": 0, "totalElements": 0, "hasNext": false}
+  }
+ },
  "/api/notices?page=0&size=2": {
   "json": {
    "content": [

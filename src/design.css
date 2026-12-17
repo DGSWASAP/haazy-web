@@ -1172,12 +1172,23 @@ a.primary:hover {
   max-width: 850px;
   margin-bottom: 22px;
 }
-.article .bylinepic {
-  width: 41px;
-  height: 41px;
-  object-fit: cover;
-  border-radius: 12px;
-  border: 1px solid #ededf0;
+.article .post-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+}
+.post-author .avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  font-size: 20px;
+}
+.post-author strong {
+  font-size: 15px;
+  overflow-wrap: anywhere;
 }
 .article .meta {
   font-size: 13px;

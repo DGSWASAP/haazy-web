@@ -163,10 +163,10 @@ export default function PasswordReset({ loginLink }) {
               <>{resent ? "재전송을 요청했습니다." : "코드를 요청했습니다."} 가입된 학교 이메일이면 재설정 코드를 보냅니다. 가장 최근 코드의 유효 시간은 발급 후 10분입니다.</>}</p>
             <p id="reset-code-email">요청한 이메일 · {email}</p>
             {proof ? <>
-              <Field name="newPassword" label="새 비밀번호" type="password" autoComplete="new-password"
+              <Field name="newPassword" label="새 비밀번호" type="password" keepVisibleOnBlur autoComplete="new-password"
                 aria-describedby="reset-password-rule" />
               <small id="reset-password-rule">영문·숫자·특수문자 포함 8~72자, UTF-8 최대 72바이트</small>
-              <Field name="confirm" label="새 비밀번호 확인" type="password" autoComplete="new-password" />
+              <Field name="confirm" label="새 비밀번호 확인" type="password" keepVisibleOnBlur autoComplete="new-password" />
             </> : (
               <Field name="code" label="재설정 코드" aria-describedby="reset-code-email"
                 inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code"

@@ -80,7 +80,10 @@ def photo(page, handlers):
     row = {**ROWS[2], "kind": "PHOTO", "photo": {"url": path}}
     open_room(page, handlers, snapshot(BIG), [row])
     expect(page.get_by_text("읽음", exact=True)).to_be_visible()
-    expect(button(page, "사진 삭제")).to_be_visible()
+    expect(page.get_by_text("사진 삭제", exact=True)).to_have_count(0)
+    button(page, "메시지 메뉴").press("Enter")
+    expect(page.get_by_role("menuitem", name="사진 삭제")).to_be_visible()
+    page.keyboard.press("Escape")
     meta = page.locator(".msgmeta")
     assert meta.evaluate("el => el.getBoundingClientRect().right <= innerWidth && el.getBoundingClientRect().left >= 0")
 

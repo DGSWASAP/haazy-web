@@ -1725,16 +1725,6 @@ dl.admin-report-identities {
   flex-wrap: wrap;
   row-gap: 4px;
 }
-.msgmeta .copy-message {
-  min-width: 3.5em;
-  min-height: 24px;
-  padding: 2px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font-weight: 600;
-}
-.msgmeta .copy-message:hover { text-decoration: underline; }
 .copy-dialog {
   width: min(360px, 92vw);
   color: var(--ink);
@@ -1748,7 +1738,7 @@ dl.admin-report-identities {
   margin-bottom: 12px;
   resize: vertical;
 }
-.msgmeta .copy-message,
+.msgmeta .message-tools button,
 .msgmeta a {
   /* Keep the sender and a short message in view when tabbing to Report. */
   scroll-margin-block: min(10em, 100cqh - 2em) 8px;
@@ -1796,9 +1786,6 @@ dl.admin-report-identities {
 .composer {
   border-top: 1px solid var(--border);
   align-items: center;
-}
-.composer > button[type="button"] {
-  max-width: 100%;
 }
 .attachment-name {
   min-width: 0;
@@ -2126,7 +2113,6 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
 :root[data-compact-chat] .chatbox .tools, :root[data-compact-chat] .composer { padding: 5px 8px; }
 @media (max-width: 700px) {
   :root[data-compact-chat] .composer > input:disabled { display: none; }
-  :root[data-compact-chat] .composer > button[type="button"] { flex: 1; min-width: 0; }
 }
 @media (min-width: 901px) {
   .topbar .crumbbrand, .topbar .crumbbrand + svg { display: none; }

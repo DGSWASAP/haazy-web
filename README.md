@@ -52,6 +52,13 @@ Vercel 빌드는 스크립트와 스타일 파일명이 포함된 HTML에서 버
 
 `tests/list-navigation.py`는 격리 연결 리스너에서 실제 로그인·메뉴 이동·글 변경을 실행하고 목록 응답에 800ms 지연을 줍니다. 이전 버전과의 비교에는 같은 스크립트의 `--baseline`을 사용합니다. `npm test`는 오래된 응답의 폐기, 권한 실패, 빈 목록, 개수 제한도 검사합니다.
 
+## 채팅 메시지 사용법
+
+- 말풍선을 우클릭하거나 메시지 메뉴(…)를 열면 답장과 복사, 본인이 보낸 사진의 삭제를 선택할 수 있습니다. 키보드로는 메뉴 버튼에서 Enter를 누르고 방향키로 이동합니다. Esc로 닫습니다. 공유 글은 제목만 복사하고, 직접 입력한 일반 링크는 그대로 복사합니다.
+- 답장 아이콘을 누르면 인용 미리보기가 열립니다. 답장은 원문에서 최대 80자를 추린 한 줄과 답장 본문을 기존 텍스트 메시지로 저장합니다. 인용을 포함해 최대 1,000자입니다. 사진은 ‘사진’ 또는 ‘삭제된 사진’으로만 인용합니다. 답장 복사는 본문만 복사합니다.
+- 다른 클라이언트에는 인용과 본문이 두 줄로 표시됩니다. 인용은 보낸 시점의 문구이므로 원본과 연결되거나 원본 상태에 따라 갱신되지 않습니다. 발신자 정보와 권한은 서버 응답으로만 판단합니다.
+- 사진과 글을 함께 보내면 사진이 먼저 전송되고 이어서 글이 별도 메시지로 전송됩니다. 사진이 확인된 뒤 글 전송에 실패하면 남은 글만 다시 보내세요. 같은 방에서 같은 내용을 재시도할 때는 기존 요청 ID를 사용합니다.
+
 ## 합성 브라우저 회귀 검사
 
 Python Playwright와 Chromium이 있는 환경에서 아래 명령을 실행합니다. Chromium 경로가 `/usr/bin/chromium`과 다르면 `CHROMIUM_BIN`을 지정합니다.
@@ -61,6 +68,8 @@ npm test
 npm run build:vercel
 python3 tests/random-matching.py
 python3 tests/password-reset.py
+python3 tests/chat-actions.py
+python3 tests/chat-copy.py
 for test in tests/*-state.py tests/board-entry.py tests/board-photos.py tests/lost-prefix.py \
   tests/list-entry.py tests/route-entry.py tests/reset-entry.py tests/chat-composer.py \
   tests/chat-history.py tests/chat-photos.py tests/chat-participants.py tests/room-refresh.py; do

@@ -20,7 +20,8 @@ import { datedMessages, memberLabel, messageSender, roomDate, roomInitial, roomO
 import { isTemporaryReadError } from "../services/listCache";
 import { readSharedPost } from "../routes/sharedPost";
 import { ROUTES } from "../routes/routes";
-import { CopyMessage } from "./copyMessage";
+import { MessageRow } from "./messageActions";
+import { quotedText } from "../services/chatReply";
 import {
   useApp,
   Link,
@@ -723,6 +724,9 @@ function Room({ id }) {
   const search = (q) => saveFilter({ q });
   const activeQuery = useRef(null);
   const picker = useRef(null);
+  const editor = useRef(null);
+  const [reply, setReply] = useState(null);
+  const delivery = useRequestScope();
   const details = useRef(null);
   const room = useData((signal) => {
     details.current = Chat.getChatRoom(id, undefined, signal);
@@ -965,31 +969,61 @@ function Room({ id }) {
     });
     reload.current();
   }, []);
+  useEffect(() => {
+    if (unavailable) {
+      delivery.cancel();
+      setReply(null);
+    }
+  }, [unavailable, delivery.cancel]);
+  const startReply = React.useCallback((target) => {
+    if (!editor.current || editor.current.readOnly || editor.current.disabled) return;
+    setReply(target);
+    editor.current?.focus();
+  }, []);
+  function cancelReply() {
+    setReply(null);
+    editor.current?.focus();
+  }
+  const body = Chat.normalizeChatText(draft);
+  const content = quotedText(reply, body);
+  const excess = content.length - Chat.CHAT_MESSAGE_LIMIT;
+  const submittable = canSend && !task.busy && excess <= 0 && (!!body || (!!photo && !reply));
+
   async function send() {
-    let message;
+    const signal = delivery.start();
+    function confirmed(message) {
+      if (q && activeQuery.current === q) search("");
+      earlier.close();
+      follow.current = true;
+      applyConfirmed(message);
+    }
+    // The API saves one message per request. Do not start the text until the
+    // photo acknowledgement is validated, or after navigating away.
     if (photo) {
-      message = await Media.sendChatPhoto({
-        conversationId: id,
-        image: photo,
-        requestId: photo.requestId,
+      const message = await Media.sendChatPhoto({
+        conversationId: id, image: photo, requestId: photo.requestId, signal,
       });
+      if (signal.aborted) return;
       setPhoto(null);
-    } else {
-      // Keep each unconfirmed draft's key in this room until it succeeds.
-      const content = Chat.normalizeChatText(draft);
-      message = await Chat.createChatMessage({
-        conversationId: id,
-        content,
-        requestId: textRequests.get(content),
+      confirmed(message);
+    }
+    if (!body || signal.aborted) return;
+    try {
+      const message = await Chat.createChatMessage({
+        conversationId: id, content, requestId: textRequests.get(content), signal,
       });
+      if (signal.aborted) return;
       textRequests.confirm(content);
       write("");
+      setReply(null);
+      // The first acknowledgement already returned to the latest page.
+      if (photo) applyConfirmed(message);
+      else confirmed(message);
+    } catch (error) {
+      if (signal.aborted) return;
+      if (photo) throw new Error("사진은 보냈어요. 글 전송을 확인하지 못했어요. 글만 다시 보내 주세요.", { cause: error });
+      throw error;
     }
-    // A late send must not write into another page or clear a newer search.
-    if (q && activeQuery.current === q) search("");
-    earlier.close();
-    follow.current = true;
-    applyConfirmed(message);
   }
   function renderChatHeader() {
     return (
@@ -1049,29 +1083,17 @@ function Room({ id }) {
             return (
               <React.Fragment key={m.id}>
                 {divider && <div className="chatdate" role="separator" aria-label={divider}>{divider}</div>}
-                <div className={"msg " + (own ? "mine" : "")}>
-                  {!own && (sender.id
-                    ? <SenderButton key={sender.id} sender={sender} />
-                    : <SenderAvatar {...sender} />)}
-                  <small>{sender.label}</small>
-                  <div className="bubble" id={"message-" + m.id} ref={!earlier.before && m.id === lastId ? latest : null}>
-                    {m.photo && !m.photo.deletedAt ? (
-                      <SecureImage
-                        key={m.id + ":" + m.revision}
-                        load={(s) => Media.getChatPhoto(id, m.id, s)}
-                        label="채팅 사진"
-                        dimensions={Media.hasChatPhotoSize(m.photo) ? m.photo : undefined}
-                        download
-                      />
-                    ) : shared ? (
-                      <Link to={dest}>
-                        {shared.title} <ArrowUpRight size={14} />
-                      </Link>
-                    ) : (
-                      m.text
-                    )}
-                  </div>
-                  <div className="msgmeta">
+                <MessageRow message={m} own={own} title={shared?.title}
+                  bubbleRef={!earlier.before && m.id === lastId ? latest : null}
+                  onReply={startReply}
+                  onRemove={async () => applyConfirmed(await Media.deleteChatPhoto(id, m.id))}
+                  sender={<>
+                    {!own && (sender.id
+                      ? <SenderButton key={sender.id} sender={sender} />
+                      : <SenderAvatar {...sender} />)}
+                    <small>{sender.label}</small>
+                  </>}
+                  meta={<>
                     {time}
                     {read.id === m.id && <span className="read-receipt">읽음</span>}
                     {!own && (
@@ -1083,28 +1105,28 @@ function Room({ id }) {
                         신고
                       </Link>
                     )}
-                    {m.kind !== "PHOTO" && m.text && (
-                      <CopyMessage key={m.text} text={m.text} id={m.id} />
-                    )}
-                    {own && m.photo && !m.photo.deletedAt && (
-                      <Action
-                        ask="이 사진을 삭제할까요?"
-                        fn={async () => {
-                          applyConfirmed(await Media.deleteChatPhoto(id, m.id));
-                        }}
-                      >
-                        사진 삭제
-                      </Action>
-                    )}
-                  </div>
-                </div>
+                  </>}>
+                  {m.photo && !m.photo.deletedAt ? (
+                    <SecureImage
+                      key={m.id + ":" + m.revision}
+                      load={(s) => Media.getChatPhoto(id, m.id, s)}
+                      label="채팅 사진"
+                      dimensions={Media.hasChatPhotoSize(m.photo) ? m.photo : undefined}
+                      download
+                    />
+                  ) : shared ? (
+                    <Link to={dest}>
+                      {shared.title} <ArrowUpRight size={14} />
+                    </Link>
+                  ) : null}
+                </MessageRow>
               </React.Fragment>
             );
           })}
         </div>
       );
     },
-    [loadingHistory, ready, term, results, user.id, id, lastId, latest, applyConfirmed],
+    [loadingHistory, ready, term, results, user.id, id, lastId, latest, applyConfirmed, startReply, read.id],
   );
   return (
     <>
@@ -1135,22 +1157,34 @@ function Room({ id }) {
           className="composer"
           onSubmit={(e) => {
             e.preventDefault();
-            if (canSend && !composing.current && (photo || draft.trim())) task.run(send);
+            if (submittable && !composing.current) task.run(send);
           }}
         >
+          {reply && (
+            <div className="reply-preview" role="status">
+              <strong>답장</strong>
+              <span title={reply}>{reply}</span>
+              <button type="button" aria-label="답장 취소" disabled={task.busy} onClick={cancelReply}>
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+          )}
           {photo && (
-            <button
-              type="button"
-              disabled={task.busy}
-              aria-label={photo.file.name + " 선택 취소"}
-              onClick={() => {
-                setPhoto(null);
-                picker.current?.focus();
-              }}
-            >
-              <span className="attachment-name">{photo.file.name}</span>
-              <span aria-hidden="true">×</span>
-            </button>
+            <div className="attachment">
+              <button
+                type="button"
+                disabled={task.busy}
+                aria-label={photo.file.name + " 선택 취소"}
+                onClick={() => {
+                  setPhoto(null);
+                  picker.current?.focus();
+                }}
+              >
+                <span className="attachment-name">{photo.file.name}</span>
+                <span aria-hidden="true">×</span>
+              </button>
+              {body && <small>사진 먼저, 글은 따로 전송</small>}
+            </div>
           )}
           <span className="sr" id="chat-attachment" role="status">
             {photo && photo.file.name + " 첨부 대기"}
@@ -1172,14 +1206,17 @@ function Room({ id }) {
           />
           <input
             aria-label="메시지"
-            placeholder="메시지를 입력하세요"
-            disabled={!!photo || unavailable}
+            ref={editor}
+            placeholder={reply ? "답장을 입력하세요" : "메시지를 입력하세요"}
+            disabled={unavailable}
             readOnly={task.busy}
-            maxLength={1000}
+            maxLength={Chat.CHAT_MESSAGE_LIMIT}
             onCompositionStart={() => { composing.current = true; }}
             onCompositionEnd={() => { composing.current = false; }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && (composing.current || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229)) e.preventDefault();
+              const ime = composing.current || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229;
+              if (e.key === "Enter" && ime) e.preventDefault();
+              if (e.key === "Escape" && reply && !ime && !task.busy) cancelReply();
             }}
             value={draft}
             onChange={(e) => write(e.target.value)}
@@ -1187,10 +1224,11 @@ function Room({ id }) {
           <button
             className="primary"
             aria-label="메시지 보내기"
-            disabled={!canSend || task.busy || (!photo && !draft.trim())}
+            disabled={!submittable}
           >
             <Send size={18} />
           </button>
+          {excess > 0 && <p className="error" role="alert">인용문을 포함해 1,000자까지 보낼 수 있어요. 글을 {excess}자 줄여 주세요.</p>}
           <Feedback task={task} />
         </form>
       </section>

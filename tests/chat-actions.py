@@ -53,6 +53,9 @@ def menu_navigation(page, handlers):
     trigger.press("Shift+F10")
     expect(menu).to_be_in_viewport(ratio=1)
     page.keyboard.press("End")
+    expect(item(page, "메시지 신고")).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(item(page, "복사")).to_be_focused()
     page.keyboard.press("Enter")
     expect(menu).to_have_count(0)
     assert page.evaluate("writes") == [LINK]
@@ -133,7 +136,7 @@ def photo_reply(page, handlers):
     handlers["GET", path] = lambda r: r.fulfill(path=IMAGE, content_type="image/jpeg")
     text = enter(page, handlers, rows)
     page.locator(".bubble").first.click(button="right")
-    expect(page.get_by_role("menuitem")).to_have_count(1)
+    expect(page.get_by_role("menuitem")).to_have_text(["답장하기", "메시지 신고"])
     item(page, "답장하기").click()
     expect(page.locator(".reply-preview span")).to_have_text("사진")
     expect(text).to_be_focused()

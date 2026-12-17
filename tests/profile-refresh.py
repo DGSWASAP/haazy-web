@@ -24,6 +24,10 @@ def start(page, handlers):
 
 def refresh(page, handlers):
     pending, reload = start(page, handlers)
+    expect(reload).to_be_enabled()
+    handlers["GET", "/api/points/me/summary"] = lambda r: r.fulfill(json={
+        "confirmedBalance": 12345, "communityPostCount": 42, "completedErrandCount": 10,
+    })
     with page.expect_request(BASE + PROFILE):
         reload.press("Enter")
     expect(reload).to_be_disabled()

@@ -1,7 +1,11 @@
-"""Preserve the saved category when editing other fields."""
+"""Use the community default on create while preserving other category controls."""
+import json
+from email.parser import BytesParser
+from email.policy import default
+
 from playwright.sync_api import expect
 
-from isolated_web import BASE, DEMO, button, field, login, run
+from isolated_web import BASE, DEMO, ROOT, button, field, login, run
 
 
 def edit(page, handlers, *, errand):
@@ -45,4 +49,100 @@ def empty(page, handlers):
     expect(button(page, "게시글 등록")).to_be_enabled()
 
 
-run(zero, archived, empty)
+POSTS = "/community/posts"
+DETAIL = POSTS + "/6"
+TEXT = {"title": "합성 제목", "content": "합성 내용"}
+
+
+def create(page, handlers, *, photo):
+    reads, writes = [], []
+    path = POSTS + ("/with-photos" if photo else "")
+    record = {**DEMO[DETAIL]["json"], **TEXT, "categoryId": 4,
+              "imageUrls": [DETAIL + "/photos/5"] if photo else []}
+
+    def listing(route):
+        reads.append(route.request.url)
+        route.fulfill(status=503, json={})
+
+    def save(route):
+        writes.append(route.request)
+        route.fulfill(status=201, json=record)
+
+    handlers["GET", POSTS] = listing
+    handlers["GET", DETAIL] = lambda r: r.fulfill(json=record)
+    handlers["POST", path] = save
+    if photo:
+        login(page, "/write")
+        for label, value in [("심부름 요청", "1"), ("분실·습득물 등록", "5")]:
+            page.get_by_role("link", name=label).click()
+            category = page.get_by_role("combobox", name="카테고리")
+            expect(category).to_have_value(value)
+            if value == "5":
+                category.select_option("6")
+                page.get_by_role("combobox", name="유형").select_option("FOUND")
+            page.go_back()
+        page.get_by_role("link", name="커뮤니티 글").press("Enter")
+        page.locator("input[type=file]").set_input_files(next((ROOT / "demo/media").glob("*.jpg")))
+        expect(page.locator(".previews img")).to_have_count(1)
+    else:
+        login(page, "/community/new")
+    title = field(page, "제목")
+    body = page.get_by_role("textbox", name="내용", exact=True)
+    submit = button(page, "게시글 등록")
+    expect(title).to_be_editable()
+    expect(page.locator('[name="categoryId"]')).to_have_count(0)
+    expect(page.locator(".posteditor")).not_to_contain_text("카테고리")
+    submit.click()
+    expect(title).to_be_focused()
+    title.fill(TEXT["title"])
+    submit.click()
+    expect(body).to_be_focused()
+    body.fill("   ")
+    submit.click()
+    expect(page.locator(".posteditor [role=alert]")).to_contain_text("게시글 내용")
+    assert not writes
+    body.fill(TEXT["content"])
+    submit.click()
+    expect(page).to_have_url(BASE + "/community/6")
+    expect(page.get_by_role("heading", name=TEXT["title"])).to_be_visible()
+    expect(page.locator("article .prose")).to_have_text(TEXT["content"])
+    assert not reads and len(writes) == 1
+    request = writes[0]
+    if photo:
+        headers = ("Content-Type: " + request.headers["content-type"] + "\r\n\r\n").encode()
+        message = BytesParser(policy=default).parsebytes(headers + request.post_data_buffer)
+        post, image = list(message.iter_parts())
+        assert post.get_param("name", header="content-disposition") == "post"
+        assert image.get_param("name", header="content-disposition") == "photos"
+        assert post.get_content_type() == "application/json"
+        data = json.loads(post.get_payload(decode=True))
+        expect(page.locator("article .photo-open")).to_have_count(1)
+    else:
+        data = request.post_data_json
+    assert data == {**TEXT, "categoryId": 4}
+
+
+def direct_post(page, handlers):
+    create(page, handlers, photo=False)
+
+
+def photo_post(page, handlers):
+    create(page, handlers, photo=True)
+
+
+def edit_post(page, handlers):
+    record = {**DEMO[DETAIL]["json"], "categoryId": 17, "categoryName": "기존 분류"}
+    handlers["GET", DETAIL] = lambda r: r.fulfill(json=record)
+    handlers["PATCH", DETAIL] = lambda r: r.fulfill(status=204)
+    login(page, "/community/6/edit")
+    category = page.get_by_role("combobox", name="카테고리")
+    expect(category).to_have_value("17")
+    expect(category).to_be_disabled()
+    field(page, "제목").fill(TEXT["title"])
+    with page.expect_request(lambda r: r.method == "PATCH" and r.url == BASE + DETAIL) as patch:
+        button(page, "수정 저장").click()
+    assert patch.value.post_data_json == {"title": TEXT["title"], "content": record["content"]}
+    expect(page.locator("article .tag")).to_have_text("기존 분류")
+
+
+run(zero, archived, empty, direct_post, photo_post, edit_post)

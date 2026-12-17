@@ -44,7 +44,11 @@ def review(kind):
 
         handlers["POST", PATH] = generate
         body = editor(page, kind, IMAGES)
-        category = page.get_by_role("combobox", name="카테고리").input_value()
+        category = page.get_by_role("combobox", name="카테고리")
+        if kind == "COMMUNITY":
+            expect(category).to_have_count(0)
+        else:
+            original_category = category.input_value()
         page.get_by_role("combobox", name="AI에 보낼 사진").select_option(index=1)
         start = button(page, "2번 사진으로 초안 만들기")
         start.press("Enter")
@@ -74,7 +78,10 @@ def review(kind):
         assert requests == [({"postType": [kind], "context": ["학교 행사"]}, 1, 0)] * 2, requests
         expect(field(page, "제목")).to_have_value(RESULT["title"])
         expect(body).to_have_value(RESULT["content"])
-        expect(page.get_by_role("combobox", name="카테고리")).to_have_value(category)
+        if kind == "COMMUNITY":
+            expect(category).to_have_count(0)
+        else:
+            expect(category).to_have_value(original_category)
         expect(page.locator(".previews img")).to_have_count(2)
         if kind != "COMMUNITY":
             expect(field(page, "장소")).to_have_value("도서관")

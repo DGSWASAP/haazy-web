@@ -640,6 +640,9 @@ async function generateDraft({ photo, postType, context }, signal) {
     throw Error(AI.draftErrorMessage(error));
   }
 }
+// Both community create endpoints require the same category as the app.
+const COMMUNITY_CATEGORY_ID = 4;
+
 function Editor({ kind, item }) {
   const { announce } = useApp();
   const picker = useRef(null);
@@ -684,6 +687,7 @@ function Editor({ kind, item }) {
     setPhotos(next);
     picker.current?.focus();
   }
+  const creatingPost = kind === "community" && !item;
   const editingPost = kind === "community" && !!item;
   const category = useData(
     async (s) => {
@@ -696,17 +700,7 @@ function Editor({ kind, item }) {
         return categories;
       }
       if (kind === "errands") return [{ id: item?.categoryId ?? 1, name: "심부름" }];
-      if (editingPost) return [{ id: item.categoryId, name: item.category }];
-      const posts = await C.listPosts(undefined, s, { page: 0, size: 50 });
-      return Array.from(
-        new Map([
-          [4, "카테고리 4"],
-          [1, "카테고리 1"],
-          [2, "카테고리 2"],
-          ...posts.map((p) => [p.categoryId, p.category]),
-        ]),
-        ([id, name]) => ({ id, name }),
-      );
+      return creatingPost ? [] : [{ id: item.categoryId, name: item.category }];
     },
     [kind, item],
   );
@@ -738,7 +732,7 @@ function Editor({ kind, item }) {
       location: loc,
       title,
       content,
-      categoryId: Number(d.categoryId),
+      categoryId: creatingPost ? COMMUNITY_CATEGORY_ID : Number(d.categoryId),
       price: Number(d.price || 0),
     };
     // The time control displays minutes, but an existing record may include seconds.
@@ -894,13 +888,15 @@ function Editor({ kind, item }) {
               }}
               label={item ? "수정 저장" : "게시글 등록"}
             >
-              <Field
-                label="카테고리"
-                name="categoryId"
-                disabled={editingPost}
-                value={item?.categoryId}
-                options={cats.map((x) => [x.id, x.name])}
-              />
+              {!creatingPost && (
+                <Field
+                  label="카테고리"
+                  name="categoryId"
+                  disabled={editingPost}
+                  value={item?.categoryId}
+                  options={cats.map((x) => [x.id, x.name])}
+                />
+              )}
               {kind === "lost" && (
                 <label className="field">
                   유형

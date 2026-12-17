@@ -76,10 +76,12 @@ def photos(page, handlers):
     copy = enter(page, handlers, rows)
     expect(page.locator(".bubble img")).to_be_visible()
     expect(page.locator(".bubble").last).to_have_text("삭제된 사진")
-    for index in range(2):
-        open_menu(page, index)
-        expect(copy).to_have_count(0)
-        page.keyboard.press("Escape")
+    open_menu(page, 0)
+    expect(copy).to_have_count(0)
+    page.keyboard.press("Escape")
+    page.locator(".bubble").last.click(button="right")
+    expect(page.get_by_role("menu")).to_have_count(0)
+    expect(button(page, "메시지 메뉴")).to_have_count(1)
     assert page.evaluate("writes") == []
 
 

@@ -21,6 +21,7 @@ import { isTemporaryReadError } from "../services/listCache";
 import { readSharedPost } from "../routes/sharedPost";
 import { ROUTES } from "../routes/routes";
 import { MessageRow } from "./messageActions";
+import { useChatReply } from "./useChatReply";
 import { quotedText } from "../services/chatReply";
 import {
   useApp,
@@ -726,7 +727,6 @@ function Room({ id }) {
   const activeQuery = useRef(null);
   const picker = useRef(null);
   const editor = useRef(null);
-  const [reply, setReply] = useState(null);
   const delivery = useRequestScope();
   const details = useRef(null);
   const room = useData((signal) => {
@@ -774,6 +774,8 @@ function Room({ id }) {
     setUnseen(false);
   }
   const earlier = useEarlierMessages(id, unavailable, setFailure, orderedHistory);
+  const { reply, startReply, clearReply, observeReply, checkReply } =
+    useChatReply(editor, messages, earlier.page?.rows);
   const results = useMemo(() => earlier.page
     ? messageRows(earlier.page.rows ?? [], term, room.data?.members)
     : recentResults,
@@ -919,7 +921,10 @@ function Room({ id }) {
         refresh();
       },
       onUpdate: (_, message, update) => {
-        if (message) return refreshVisible();
+        if (message) {
+          observeReply(message);
+          return refreshVisible();
+        }
         if (update.readerId === String(user.id)) return;
         const member = metadata.current.members?.find((m) => m.id === update.readerId);
         if (member && (member.available === false ||
@@ -942,7 +947,7 @@ function Room({ id }) {
       clearTimeout(infoTimer);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [id, unavailable, user.id]);
+  }, [id, unavailable, user.id, observeReply]);
   useLayoutEffect(() => {
     // Browser scroll anchoring skips the very top. Correct only the remaining
     // shift if older rows were inserted above the same message and its divider moved.
@@ -960,9 +965,10 @@ function Room({ id }) {
   }, [lastId]);
   const applyConfirmed = React.useCallback((message) => {
     if (!reload.current) return;
+    observeReply(message);
     const deletion = message.photo?.deletedAt || message.contentDeletedAt;
     if (deletion) earlier.control.current?.deleted(message);
-    // A successful write already contains the validated message. An older poll
+    // A successful write or lookup contains the validated message. An older poll
     // must not undo it while the follow-up read is pending or unavailable.
     writes.current++;
     setHistory((current) => {
@@ -971,24 +977,19 @@ function Room({ id }) {
       return { messages: orderedHistory([...list, message]) };
     });
     reload.current();
-  }, []);
+  }, [observeReply]);
   useEffect(() => {
     if (unavailable) {
       delivery.cancel();
-      setReply(null);
+      clearReply();
     }
-  }, [unavailable, delivery.cancel]);
-  const startReply = React.useCallback((target) => {
-    if (!editor.current || editor.current.readOnly || editor.current.disabled) return;
-    setReply(target);
-    editor.current?.focus();
-  }, []);
+  }, [unavailable, delivery.cancel, clearReply]);
   function cancelReply() {
-    setReply(null);
+    clearReply();
     editor.current?.focus();
   }
   const body = Chat.normalizeChatText(draft);
-  const content = quotedText(reply, body);
+  const content = quotedText(reply?.excerpt, body);
   const excess = content.length - Chat.CHAT_MESSAGE_LIMIT;
   // A rolling server update must never turn an unacknowledged album into
   // two new requests. Keep the negotiated capability for this room session.
@@ -1003,6 +1004,10 @@ function Room({ id }) {
 
   async function send() {
     const signal = delivery.start();
+    if (reply) {
+      await checkReply(signal, applyConfirmed);
+      if (signal.aborted) return;
+    }
     function confirmed(message) {
       if (q && activeQuery.current === q) search("");
       earlier.close();
@@ -1020,7 +1025,7 @@ function Room({ id }) {
       albumRequests.confirm(key);
       setPhotos([]);
       write("");
-      setReply(null);
+      clearReply();
       confirmed(message);
       return;
     }
@@ -1035,13 +1040,17 @@ function Room({ id }) {
     }
     if (!body || signal.aborted) return;
     try {
+      if (photo && reply) {
+        await checkReply(signal, applyConfirmed);
+        if (signal.aborted) return;
+      }
       const message = await Chat.createChatMessage({
         conversationId: id, content, requestId: textRequests.get(content), signal,
       });
       if (signal.aborted) return;
       textRequests.confirm(content);
       write("");
-      setReply(null);
+      clearReply();
       // The first acknowledgement already returned to the latest page.
       if (photo) applyConfirmed(message);
       else confirmed(message);
@@ -1186,7 +1195,7 @@ function Room({ id }) {
           {reply && (
             <div className="reply-preview" role="status">
               <strong>답장</strong>
-              <span title={reply}>{reply}</span>
+              <span title={reply.excerpt}>{reply.excerpt}</span>
               <button type="button" aria-label="답장 취소" disabled={task.busy} onClick={cancelReply}>
                 <X size={16} aria-hidden="true" />
               </button>

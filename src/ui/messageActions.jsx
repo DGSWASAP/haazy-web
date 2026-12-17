@@ -1,41 +1,42 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Ellipsis, Reply, Trash2, UserRound } from "lucide-react";
-import { readReply, replyExcerpt } from "../services/chatReply";
+import { canReplyTo, readReply, replyExcerpt } from "../services/chatReply";
 import { Feedback, useTask } from "./common";
 import { CopyMessage } from "./copyMessage";
 import "./messageActions.css";
 
-// Only open menus need timers. Recheck the absolute deadline on wake-up
-// (including after a suspended tab or a clock correction).
-function DeleteAction({ deadline, clockOffset, remove, children }) {
-  const item = useRef(null);
-  const [expired, setExpired] = useState(() => Date.now() + clockOffset > deadline);
+// Wake only for an open menu, or when deletion is the row's last action.
+function useDeleteOptions(watch, clockOffset, textDeadline, photoDeadline) {
+  const [, tick] = React.useReducer(n => n + 1, 0);
+  const now = Date.now() + clockOffset;
+  const text = textDeadline != null && now <= textDeadline;
+  const photo = photoDeadline != null && now <= photoDeadline;
+  const next = Math.min(text ? textDeadline : Infinity, photo ? photoDeadline : Infinity);
   useLayoutEffect(() => {
+    if (!watch) return;
     let timer;
     function check() {
-      clearTimeout(timer);
-      const left = deadline - (Date.now() + clockOffset);
-      if (left < 0 && item.current && document.activeElement === item.current)
-        item.current.closest('[role="menu"]').querySelector("button").focus({ preventScroll: true });
-      setExpired(left < 0);
-      if (left >= 0) timer = setTimeout(check, Math.min(left + 1, 2147483647));
+      const left = next - (Date.now() + clockOffset);
+      if (left < 0) tick();
+      else if (Number.isFinite(left)) timer = setTimeout(check, Math.min(left + 1, 2147483647));
     }
     check();
-    document.addEventListener("visibilitychange", check);
+    document.addEventListener("visibilitychange", tick);
     return () => {
       clearTimeout(timer);
-      document.removeEventListener("visibilitychange", check);
+      document.removeEventListener("visibilitychange", tick);
     };
-  }, [deadline, clockOffset]);
-  if (expired) return null;
-  return <button ref={item} role="menuitem" type="button" tabIndex={-1} onClick={remove}>
-    <Trash2 size={17} aria-hidden="true" /> {children}
-  </button>;
+  }, [next, watch, clockOffset]);
+  return { text, photo };
 }
 
-function MessageMenu({ anchor, trigger, close, reply, copy, remove, removeText, profile, message, clockOffset }) {
-  const { id, textDeleteUntil, photoDeleteUntil } = message;
+function MessageMenu({ anchor, trigger, close, reply, copy, remove, removeText, profile, message }) {
+  const { id } = message;
+  const [choosing, choose] = useState(false);
+  const mixed = !!(remove && removeText);
+  const options = choosing && mixed;
+  if (choosing && !mixed) choose(false);
   const panel = useRef(null);
   useLayoutEffect(() => {
     const menu = panel.current;
@@ -75,7 +76,7 @@ function MessageMenu({ anchor, trigger, close, reply, copy, remove, removeText, 
       view?.removeEventListener("resize", position);
       view?.removeEventListener("scroll", position);
     };
-  }, [anchor, trigger, close]);
+  }, [anchor, trigger, close, options, !!remove, !!removeText]);
 
   function navigate(event) {
     if (event.target.closest("dialog")) return;
@@ -83,7 +84,7 @@ function MessageMenu({ anchor, trigger, close, reply, copy, remove, removeText, 
     const index = items.indexOf(event.target);
     switch (event.key) {
       case "Tab": close(); return;
-      case "Escape": close(); break;
+      case "Escape": if (options) choose(false); else close(); break;
       case "ArrowDown": items[(index + 1) % items.length].focus(); break;
       case "ArrowUp": items[(index + items.length - 1) % items.length].focus(); break;
       case "Home": items[0].focus(); break;
@@ -95,18 +96,30 @@ function MessageMenu({ anchor, trigger, close, reply, copy, remove, removeText, 
   }
 
   return createPortal(
-    <div className="message-menu" ref={panel} role="menu" aria-label="메시지 메뉴" onKeyDown={navigate}>
-      <button role="menuitem" type="button" tabIndex={-1} onClick={reply}>
-        <Reply size={17} aria-hidden="true" /> 답장하기
-      </button>
-      {copy && <CopyMessage id={id} text={copy} close={close} />}
-      {profile && <button role="menuitem" type="button" tabIndex={-1} aria-haspopup="dialog" onClick={profile}>
-        <UserRound size={17} aria-hidden="true" /> 프로필 보기
-      </button>}
-      {removeText && textDeleteUntil != null &&
-        <DeleteAction deadline={textDeleteUntil} clockOffset={clockOffset} remove={removeText}>글 삭제</DeleteAction>}
-      {remove && photoDeleteUntil != null &&
-        <DeleteAction deadline={photoDeleteUntil} clockOffset={clockOffset} remove={remove}>사진 삭제</DeleteAction>}
+    <div className="message-menu" ref={panel} role="menu"
+      aria-label={options ? "삭제할 항목 선택" : "메시지 메뉴"} onKeyDown={navigate}>
+      {options ? <>
+        <button role="menuitem" type="button" tabIndex={-1} onClick={removeText}>
+          <Trash2 size={17} aria-hidden="true" /> 글만 삭제
+        </button>
+        <button role="menuitem" type="button" tabIndex={-1} onClick={remove}>
+          <Trash2 size={17} aria-hidden="true" /> {message.additionalPhotos ? "묶음 사진만 삭제" : "사진만 삭제"}
+        </button>
+        <button role="menuitem" type="button" tabIndex={-1} onClick={() => choose(false)}>뒤로</button>
+      </> : <>
+        {reply && <button role="menuitem" type="button" tabIndex={-1} onClick={reply}>
+          <Reply size={17} aria-hidden="true" /> 답장하기
+        </button>}
+        {copy && <CopyMessage id={id} text={copy} close={close} />}
+        {profile && <button role="menuitem" type="button" tabIndex={-1} aria-haspopup="dialog" onClick={profile}>
+          <UserRound size={17} aria-hidden="true" /> 프로필 보기
+        </button>}
+        {(removeText || remove) && <button role="menuitem" type="button" tabIndex={-1}
+          aria-haspopup={mixed ? "menu" : undefined}
+          onClick={mixed ? () => choose(true) : removeText || remove}>
+          <Trash2 size={17} aria-hidden="true" /> 삭제하기
+        </button>}
+      </>}
     </div>, document.body,
   );
 }
@@ -125,18 +138,27 @@ export function MessageRow({ message, own, sender, continued, label, renderProfi
   const visible = title ?? message.text;
   const hasText = !message.contentDeletedAt && (!message.photo || !!message.caption);
   const parsed = hasText && title == null && readReply(visible);
-  const canRemove = own && message.photo && !message.photo.deletedAt;
-  const open = anchor && anchor.text === message.text && anchor.revision === message.revision;
+  const hasPhoto = !!message.photo && !message.photo.deletedAt;
+  const replyable = canReplyTo(message);
+  const copy = hasText && (parsed?.body ?? visible);
+  const otherActions = replyable || copy || renderProfile;
+  const allowed = own && !deletion.busy;
+  const options = useDeleteOptions(!!anchor || (own && hasPhoto && !otherActions), clockOffset,
+    allowed && hasText ? message.textDeleteUntil : null,
+    allowed && hasPhoto ? message.photoDeleteUntil : null);
+  const hasMenu = !!(otherActions || options.text || options.photo);
+  const open = anchor && hasMenu && anchor.text === message.text && anchor.revision === message.revision &&
+    anchor.replyable === replyable;
   if (anchor && !open) setAnchor(null);
   function show(point) {
     const rect = trigger.current.getBoundingClientRect();
     setAnchor({ x: point?.clientX ?? rect.left, y: point?.clientY ?? rect.bottom,
       top: point?.clientY ?? rect.top, fromButton: !point,
-      text: message.text, revision: message.revision });
+      text: message.text, revision: message.revision, replyable });
   }
   function reply() {
     close();
-    onReply(replyExcerpt(visible));
+    if (replyable) onReply(message, replyExcerpt(visible));
   }
   function confirmDeletion(deadline, question, action) {
     close();
@@ -149,10 +171,11 @@ export function MessageRow({ message, own, sender, continued, label, renderProfi
   }
   function remove() {
     const question = message.additionalPhotos ? "묶음의 사진을 모두 삭제할까요?" : "이 사진을 삭제할까요?";
-    if (canRemove) confirmDeletion(message.photoDeleteUntil, question, onRemove);
+    if (options.photo) confirmDeletion(message.photoDeleteUntil, question + (hasText ? " 글은 남습니다." : ""), onRemove);
   }
   function removeText() {
-    if (own && hasText) confirmDeletion(message.textDeleteUntil, "이 글을 삭제할까요?", onDeleteText);
+    if (options.text) confirmDeletion(message.textDeleteUntil,
+      hasPhoto ? "글만 삭제할까요? 사진은 남습니다." : "이 글을 삭제할까요?", onDeleteText);
   }
   return (
     <div role="group" aria-label={label}
@@ -160,19 +183,20 @@ export function MessageRow({ message, own, sender, continued, label, renderProfi
       {sender}
       <div className="bubble" id={"message-" + id} ref={bubbleRef}
         onContextMenu={event => {
-          if (!event.currentTarget.contains(event.target)) return;
+          if (!hasMenu || !event.currentTarget.contains(event.target)) return;
           event.preventDefault();
           show(event.clientX || event.clientY ? event : null);
         }}>
         {children}
-        {message.photo?.deletedAt && (message.caption || message.contentDeletedAt) && <div>삭제된 사진</div>}
-        {(!children || message.caption || message.contentDeletedAt) && (textLink || (parsed
+        {message.photo?.deletedAt && hasText && <div className="removed-part">삭제된 사진</div>}
+        {message.contentDeletedAt && hasPhoto && <div className="removed-part">삭제된 글</div>}
+        {(!hasPhoto || hasText) && (textLink || (parsed
           ? <><blockquote dir="auto">{parsed.quote}</blockquote>{parsed.body}</>
           : visible))}
       </div>
       <div className="msgmeta">
         {meta}
-        <span className="message-tools">
+        {hasMenu && <span className="message-tools">
           <button ref={trigger} type="button" aria-label="메시지 메뉴" aria-haspopup="menu"
             aria-describedby={"message-" + id} aria-expanded={!!open}
             onClick={() => open ? close() : show()}
@@ -185,19 +209,18 @@ export function MessageRow({ message, own, sender, continued, label, renderProfi
             }}>
             <Ellipsis size={17} aria-hidden="true" />
           </button>
-          <button type="button" tabIndex={-1} aria-label="답장하기" title="답장하기"
+          {replyable && <button type="button" tabIndex={-1} aria-label="답장하기" title="답장하기"
             aria-describedby={"message-" + id} onClick={reply}>
             <Reply size={16} aria-hidden="true" />
-          </button>
-        </span>
+          </button>}
+        </span>}
         {deletion.busy && <span role="status">삭제 중…</span>}
         <Feedback task={deletion} />
         {open && <MessageMenu anchor={anchor} trigger={trigger} close={close} message={message}
-          reply={reply} copy={hasText && (parsed?.body ?? visible)}
-          removeText={own && hasText && !deletion.busy ? removeText : null}
-          clockOffset={clockOffset}
+          reply={replyable ? reply : null} copy={copy}
+          removeText={options.text ? removeText : null}
           profile={renderProfile && (() => { close(); setViewProfile(true); })}
-          remove={canRemove && !deletion.busy ? remove : null} />}
+          remove={options.photo ? remove : null} />}
         {viewProfile && renderProfile && renderProfile(() => setViewProfile(false))}
       </div>
     </div>

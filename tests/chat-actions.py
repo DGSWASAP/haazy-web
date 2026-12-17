@@ -1,6 +1,7 @@
 """Browser regression for the actual composer and message actions with synthetic traffic."""
 import time
 import re
+from urllib.parse import parse_qs, urlsplit
 from playwright.sync_api import expect
 from isolated_web import BASE, DEMO, ROOT, button, field, login, run
 
@@ -22,11 +23,16 @@ def enter(page, handlers, rows):
       Object.defineProperty(navigator, 'clipboard', {value: {
         writeText: async text => {window.writes.push(text)}
       }})""")
+    def lookup(route):
+        ids = parse_qs(urlsplit(route.request.url).query)["ids"]
+        route.fulfill(json=[row for row in rows if str(row["id"]) in ids])
+
+    handlers["GET", MESSAGES + "/lookup"] = lookup
     handlers["GET", MESSAGES] = lambda r: r.fulfill(json=rows)
     handlers["PUT", ROOM + "/read"] = lambda r: r.fulfill(status=204)
     login(page, "/chats/5")
     expect(page.locator(".bubble")).to_have_count(len(rows))
-    expect(button(page, "메시지 메뉴")).to_have_count(len(rows))
+    expect(button(page, "메시지 메뉴")).to_have_count(sum(not (row.get("photo") or {}).get("deletedAt") for row in rows))
     expect(page.get_by_role("menu")).to_have_count(0)
     return field(page, "메시지")
 
@@ -39,7 +45,7 @@ def menu_navigation(page, handlers):
     assert text.evaluate("el => el.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true,cancelable:true}))")
     bubble.click(button="right")
     expect(item(page, "답장하기")).to_be_focused()
-    expect(item(page, "사진 삭제")).to_have_count(0)
+    expect(item(page, "삭제하기")).to_have_count(0)
     page.keyboard.press("ArrowDown")
     expect(item(page, "복사")).to_be_focused()
     page.keyboard.press("Escape")
@@ -124,13 +130,15 @@ def photo_reply(page, handlers):
     ]
     handlers["GET", path] = lambda r: r.fulfill(path=IMAGE, content_type="image/jpeg")
     text = enter(page, handlers, rows)
-    for index, excerpt in enumerate(["사진", "삭제된 사진"]):
-        page.locator(".bubble").nth(index).click(button="right")
-        expect(page.get_by_role("menuitem")).to_have_count(1)
-        item(page, "답장하기").click()
-        expect(page.locator(".reply-preview span")).to_have_text(excerpt)
-        expect(text).to_be_focused()
-        text.press("Escape")
+    page.locator(".bubble").first.click(button="right")
+    expect(page.get_by_role("menuitem")).to_have_count(1)
+    item(page, "답장하기").click()
+    expect(page.locator(".reply-preview span")).to_have_text("사진")
+    expect(text).to_be_focused()
+    text.press("Escape")
+    page.locator(".bubble").last.click(button="right")
+    expect(page.get_by_role("menu")).to_have_count(0)
+    expect(page.locator(".msg").last.get_by_role("button")).to_have_count(0)
     button(page, "채팅 사진 크게 보기").click()
     expect(page.get_by_role("dialog")).to_be_visible()
     page.keyboard.press("Escape")
@@ -216,10 +224,10 @@ def photo_only(page, handlers):
     expect(text).to_be_editable()
     assert len(photos) == 1
     page.locator(".bubble img").click(button="right")
-    expect(item(page, "사진 삭제")).to_be_visible()
+    expect(item(page, "삭제하기")).to_be_visible()
     expect(item(page, "복사")).to_have_count(0)
     page.once("dialog", lambda d: d.dismiss())
-    item(page, "사진 삭제").click()
+    item(page, "삭제하기").click()
     expect(page.get_by_role("menu")).to_have_count(0)
     expect(page.locator(".bubble img")).to_be_visible()
 
@@ -258,7 +266,7 @@ def leave_during_upload(page, handlers):
     assert not posts
 
 
-def paired_reply(page, handlers):
+def paired_reply(page, handlers, removed=False):
     original = MESSAGES + "/11/photo"
     uploaded = MESSAGES + "/21/photo"
     rows = [{**SAMPLE[1], "kind": "PHOTO", "photo": {"url": original}}]
@@ -296,11 +304,79 @@ def paired_reply(page, handlers):
     assert events == ["photo"]
     rows.append({**SAMPLE[2], "id": 21, "kind": "PHOTO", "content": None,
                  "requestId": photo_key(pending[0]), "photo": {"url": uploaded}})
+    if removed:
+        rows[0] = {**rows[0], "photo": {"deletedAt": "2026-12-17T11:02:03"}, "revision": 1}
     pending[0].fulfill(json=rows[-1])
+    if removed:
+        expect(page.locator(".composer [role=alert]")).to_contain_text("사진은 보냈어요")
+        expect(page.locator(".attachment, .reply-preview")).to_have_count(0)
+        expect(text).to_have_value("제 사진도 보낼게요")
+        assert events == ["photo"]
+        text.press("Enter")
+        expect(text).to_have_value("")
+        assert events == ["photo", "제 사진도 보낼게요"]
+        return
     expect(text).to_have_value("")
     expect(page.locator(".bubble blockquote")).to_have_text("사진")
     assert events == ["photo", "↪ 「사진」\n제 사진도 보낼게요"]
     assert not page.locator(".attachment, .reply-preview").count()
 
 
-run(menu_navigation, shared_reply, photo_reply, attachment_retry, photo_only, leave_during_upload, paired_reply)
+def deleted_during_upload(page, handlers):
+    paired_reply(page, handlers, removed=True)
+
+
+def deleted_during_lookup(page, handlers):
+    # A late, pre-delete lookup must not authorize sending an obsolete quote.
+    original = {**SAMPLE[1], "content": "인용할 내용", "revision": 0}
+    rows, pending = [original], []
+    text = enter(page, handlers, rows)
+    handlers["GET", MESSAGES + "/lookup"] = lambda route: pending.append(route)
+    button(page, "메시지 메뉴").press("Shift+F10")
+    item(page, "답장하기").press("Enter")
+    text.fill("내가 입력한 답장")
+    page.locator('.composer input[type="file"]').set_input_files(IMAGE)
+    expect(page.locator(".attachment img")).to_have_count(1)
+    with page.expect_request(BASE + MESSAGES + "/lookup?ids=11"):
+        text.press("Enter")
+    rows[0] = {**original, "content": "삭제된 메시지", "contentDeletedAt": "2026-12-17T11:02:03", "revision": 1}
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(page.locator(".bubble")).to_have_text("삭제된 메시지")
+    expect(page.locator(".reply-preview")).to_have_count(0)
+    pending[0].fulfill(json=[original])
+    expect(page.locator(".composer [role=alert]")).to_contain_text("전송하지 않았어요")
+    expect(text).to_have_value("내가 입력한 답장")
+    expect(page.locator(".attachment img")).to_have_count(1)
+    expect(button(page, "답장하기")).to_have_count(0)
+    expect(button(page, "메시지 메뉴")).to_have_count(0)
+    expect(page.locator("body")).not_to_contain_text("인용할 내용")
+
+
+def stale_history(page, handlers):
+    # Labels aren't deletion flags. A real tombstone from lookup, on the
+    # other hand, must override a stale history and remove all reply actions.
+    original = {**SAMPLE[1], "content": "삭제된 메시지", "revision": 0}
+    text = enter(page, handlers, [original])
+    page.locator(".bubble").click(button="right")
+    item(page, "답장하기").click()
+    text.fill("재시도")
+    handlers["GET", MESSAGES + "/lookup"] = lambda route: route.fulfill(status=503, json={})
+    text.press("Enter")
+    expect(page.locator(".composer [role=alert]")).to_contain_text("확인하지 못했어요")
+    expect(page.locator(".reply-preview")).to_be_visible()
+    expect(text).to_have_value("재시도")
+    removed = {**original, "contentDeletedAt": "2026-12-17T11:02:03", "revision": 1}
+    handlers["GET", MESSAGES + "/lookup"] = lambda route: route.fulfill(json=[removed])
+    with page.expect_response(BASE + MESSAGES):
+        text.press("Enter")
+    expect(page.locator(".composer [role=alert]")).to_contain_text("전송하지 않았어요")
+    expect(page.locator(".reply-preview")).to_have_count(0)
+    expect(text).to_have_value("재시도")
+    expect(button(page, "답장하기")).to_have_count(0)
+    expect(button(page, "메시지 메뉴")).to_have_count(0)
+    page.locator(".bubble").click(button="right")
+    expect(page.get_by_role("menu")).to_have_count(0)
+
+
+run(menu_navigation, shared_reply, photo_reply, attachment_retry, photo_only, leave_during_upload,
+    paired_reply, deleted_during_lookup, stale_history, deleted_during_upload)

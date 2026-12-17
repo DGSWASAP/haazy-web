@@ -141,7 +141,8 @@ def search_last_message(page, handlers):
         {"content": "발표 준비\nhaazyrn:///features/home/Home?postId=9007199254740993"},
         {"kind": "PHOTO", "content": "전송용 사진 정보"},
         None,
-        {"kind": "PHOTO", "content": "단체 여행", "additionalPhotos": []},
+        {"kind": "PHOTO", "content": "단체 여행", "additionalPhotos": [],
+         "photo": {"deletedAt": "2026-12-17T11:02:03"}},
         {"kind": "PHOTO", "content": "삭제된 메시지", "additionalPhotos": [],
          "contentDeletedAt": "2026-12-17T11:02:03"},
     ]
@@ -169,11 +170,16 @@ def search_last_message(page, handlers):
     expect(names).to_have_text("모임 1")
     assert len(requests) == 1
     latest[0] = {"content": "약속을 바꿨어요"}
+    latest[2] = {**latest[5], "photo": {"url": "/api/chat/rooms/3/messages/7/photo"}}
     with page.expect_request(BASE + ROOMS + "*"):
         poll(page)
     expect(names).to_have_count(0)
     expect(search).to_be_focused()
     expect(search).to_have_value("학교 앞")
+    search.fill("사진")
+    expect(names).to_have_text("모임 3")
+    search.fill("삭제된 메시지")
+    expect(names).to_have_text("모임 6")
     search.fill("")
     expect(names).to_have_count(len(latest))
     assert len(requests) == 2

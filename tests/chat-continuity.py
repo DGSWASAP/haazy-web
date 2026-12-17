@@ -87,19 +87,16 @@ def open_until_deadline(page, handlers):
     page.clock.pause_at(datetime(2026, 12, 17, 1, 1, tzinfo=timezone.utc))
     trigger = button(page, "메시지 메뉴")
     trigger.press("Shift+F10")
-    expect(menu(page, "사진 삭제")).to_be_visible()
+    expect(menu(page, "삭제하기")).to_be_visible()
     page.clock.fast_forward(6 * 60 * 1000)
-    expect(menu(page, "글 삭제")).to_be_visible()
-    expect(menu(page, "사진 삭제")).to_be_visible()
+    expect(menu(page, "삭제하기")).to_be_visible()
     page.clock.fast_forward(13 * 60 * 1000)
     assert page.evaluate("Date.now()") == end
-    expect(menu(page, "글 삭제")).to_be_visible()
-    expect(menu(page, "사진 삭제")).to_be_visible()
+    expect(menu(page, "삭제하기")).to_be_visible()
     page.keyboard.press("End")
-    expect(menu(page, "사진 삭제")).to_be_focused()
+    expect(menu(page, "삭제하기")).to_be_focused()
     page.clock.fast_forward(1)
-    expect(menu(page, "글 삭제")).to_have_count(0)
-    expect(menu(page, "사진 삭제")).to_have_count(0)
+    expect(menu(page, "삭제하기")).to_have_count(0)
     expect(menu(page, "답장하기")).to_be_focused()
     page.keyboard.press("Escape")
     expect(trigger).to_be_focused()
@@ -113,17 +110,18 @@ def clock_and_refresh(page, handlers):
     trigger = button(page, "메시지 메뉴")
     trigger.press("Shift+F10")
     expect(menu(page, "답장하기")).to_be_visible()
-    expect(menu(page, "글 삭제")).to_have_count(0)
+    expect(menu(page, "삭제하기")).to_have_count(0)
     rows[0]["textDeleteUntil"] = now + 1200000
     with page.expect_response(BASE + MESSAGES):
         page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
-    expect(menu(page, "글 삭제")).to_be_visible()
+    expect(menu(page, "삭제하기")).to_be_visible()
     rows[0].update(revision=1, content="삭제된 메시지", contentDeletedAt="2023-11-15T07:16:00", textDeleteUntil=None)
     page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     expect(page.locator(".bubble")).to_have_text("삭제된 메시지")
     expect(page.get_by_role("menu")).to_have_count(0)
-    trigger.press("Shift+F10")
-    expect(menu(page, "글 삭제")).to_have_count(0)
+    expect(trigger).to_have_count(0)
+    page.locator(".bubble").click(button="right")
+    expect(menu(page, "삭제하기")).to_have_count(0)
     expect(menu(page, "복사")).to_have_count(0)
 
 
@@ -152,12 +150,13 @@ def expires_during_confirmation(page, handlers):
                 textDeleteUntil=end, photoDeleteUntil=end)]
     enter(page, handlers, rows)
     # The confirmation dialog can remain open while the server window expires.
-    for name in ("글 삭제", "사진 삭제"):
+    for name in ("글만 삭제", "사진만 삭제"):
         page.evaluate("""end => {
           Date.now = () => end - 5000;
           window.confirm = () => { Date.now = () => end + 1; return true; };
         }""", end)
         button(page, "메시지 메뉴").press("Shift+F10")
+        menu(page, "삭제하기").press("Enter")
         menu(page, name).press("Enter")
         expect(page.locator(".msg [role=alert]")).to_contain_text("시간이 지났어요")
         expect(page.locator(".bubble")).to_contain_text("내용 1")
@@ -178,7 +177,7 @@ def reconnect_after_deletion(page, handlers):
     rows = [original]
     enter(page, handlers, rows)
     button(page, "메시지 메뉴").press("Shift+F10")
-    expect(menu(page, "글 삭제")).to_be_visible()
+    expect(menu(page, "삭제하기")).to_be_visible()
     for socket in sockets.copy():
         socket.close()
     expect(page.locator(".statuspill")).to_have_text("주기 조회")

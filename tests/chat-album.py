@@ -143,8 +143,8 @@ def limits_and_photo_only(page, handlers):
     expect(thumbs).to_have_count(0)
     expect(page.locator(".chat-album img")).to_have_count(5)
     open_actions(page)
-    expect(menu(page, "사진 삭제")).to_be_visible()
-    expect(menu(page, "글 삭제")).to_have_count(0)
+    expect(menu(page, "삭제하기")).to_be_visible()
+    expect(page.get_by_role("menuitem")).to_have_count(2)
     expect(menu(page, "복사")).to_have_count(0)
 
 
@@ -168,20 +168,20 @@ def ownership_and_deletion(page, handlers):
     for i in (0, 1):
         open_actions(page, i)
         expect(menu(page, "답장하기")).to_be_visible()
-        expect(menu(page, "글 삭제")).to_have_count(0)
+        expect(menu(page, "삭제하기")).to_have_count(0)
         page.keyboard.press("Escape")
     page.on("dialog", lambda d: d.accept())
     triggers.last.press("Shift+F10")
-    menu(page, "글 삭제").press("Enter")
+    menu(page, "삭제하기").press("Enter")
     expect(page.locator(".msg [role=alert]")).to_be_visible()
     expect(page.locator(".bubble").last).to_have_text(SAMPLE[2]["content"])
     page.locator(".bubble").last.click(button="right")
-    menu(page, "글 삭제").click()
+    menu(page, "삭제하기").click()
     expect(page.locator(".bubble").last).to_have_text("삭제된 메시지")
     page.reload()
     expect(page.locator(".bubble").last).to_have_text("삭제된 메시지")
-    open_actions(page)
-    expect(menu(page, "글 삭제")).to_have_count(0)
+    page.locator(".bubble").last.click(button="right")
+    expect(page.get_by_role("menu")).to_have_count(0)
     expect(menu(page, "복사")).to_have_count(0)
     assert requests == ["DELETE", "DELETE"]
 
@@ -216,5 +216,94 @@ def leave_during_album(page, handlers):
     expect(text).to_have_value("")
     expect(page.locator(".attachment")).to_have_count(0)
 
+def mixed_removal(page, handlers, first, count):
+    rows = [album("78ce6231-a974-4ee7-9a3d-e9efc93f9609", count, "남겨둘 내용")]
+    calls, questions = [], []
+    deleted = "2026-12-17T11:02:03"
 
-run(retry_and_reload, limits_and_photo_only, ownership_and_deletion, leave_during_album)
+    def remove(route):
+        part = route.request.url.rsplit("/", 1)[-1]
+        calls.append(part)
+        if len(calls) == 1:
+            return route.fulfill(status=503, json={"message": "다시 시도해주세요."})
+        row = rows[0]
+        row["revision"] += 1
+        if part == "text":
+            row.update(content="삭제된 메시지", contentDeletedAt=deleted, textDeleteUntil=None)
+        else:
+            row.update(photo={"deletedAt": deleted}, additionalPhotos=[], photoDeleteUntil=None)
+        route.fulfill(json=row)
+
+    handlers["DELETE", PHOTO] = handlers["DELETE", MESSAGES + "/21/text"] = remove
+    text, _ = start(page, handlers, rows)
+    bubble = page.locator(".bubble")
+    trigger = button(page, "메시지 메뉴")
+    expect(bubble.locator("img[src]")).to_have_count(count)
+    bubble.click(button="right")
+    expect(page.get_by_role("menuitem")).to_have_text(["답장하기", "복사", "삭제하기"])
+    menu(page, "삭제하기").press("Enter")
+    expect(menu(page, "글만 삭제")).to_be_focused()
+    photo_label = "사진만 삭제" if count == 1 else "묶음 사진만 삭제"
+    expect(menu(page, photo_label)).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(menu(page, "답장하기")).to_be_focused()
+    menu(page, "답장하기").press("Enter")
+    text.fill("작성하던 답안")
+    page.on("dialog", lambda d: (questions.append(d.message), d.accept()))
+    for attempt in range(2):
+        open_actions(page)
+        menu(page, "삭제하기").click()
+        menu(page, "글만 삭제" if first == "text" else photo_label).click()
+        if not attempt:
+            expect(page.locator(".msg [role=alert]")).to_be_visible()
+            expect(page.locator(".reply-preview")).to_be_visible()
+            expect(bubble.locator("img")).to_have_count(count)
+            expect(bubble).to_contain_text("남겨둘 내용")
+    expect(page.locator(".reply-preview")).to_have_count(0)
+    expect(text).to_have_value("작성하던 답안")
+    assert calls == [first, first]
+    assert all(("사진은 남습니다" if first == "text" else "글은 남습니다") in q for q in questions)
+    bubble.hover()
+    expect(button(page, "답장하기")).to_have_count(0)
+    bubble.click(button="right")
+    expect(menu(page, "답장하기")).to_have_count(0)
+    expect(menu(page, "삭제하기")).to_be_visible()
+    if first == "text":
+        expect(bubble).to_contain_text("삭제된 글")
+        expect(bubble).not_to_contain_text("남겨둘 내용")
+        expect(menu(page, "복사")).to_have_count(0)
+        page.keyboard.press("Escape")
+        expect(bubble.get_by_role("link", name="사진 저장")).to_have_count(count)
+        bubble.locator("img").last.click()
+        expect(page.get_by_role("dialog")).to_be_visible()
+        page.keyboard.press("Escape")
+    else:
+        expect(bubble).to_contain_text("삭제된 사진")
+        expect(bubble.locator("img")).to_have_count(0)
+        menu(page, "복사").click()
+        assert page.evaluate("copied") == ["남겨둘 내용"]
+    trigger.press("Shift+F10")
+    expect(menu(page, "답장하기")).to_have_count(0)
+    menu(page, "삭제하기").press("Enter")
+    expect(bubble).to_have_text("삭제된 메시지")
+    assert calls == [first, first, "photo" if first == "text" else "text"]
+    page.reload()
+    expect(bubble).to_have_text("삭제된 메시지")
+    bubble.hover()
+    expect(button(page, "답장하기")).to_have_count(0)
+    expect(trigger).to_have_count(0)
+    bubble.click(button="right")
+    expect(page.get_by_role("menu")).to_have_count(0)
+    expect(bubble.locator("img")).to_have_count(0)
+
+
+def caption_first(page, handlers):
+    mixed_removal(page, handlers, "text", 2)
+
+
+def photo_first(page, handlers):
+    mixed_removal(page, handlers, "photo", 1)
+
+
+run(retry_and_reload, limits_and_photo_only, ownership_and_deletion, leave_during_album,
+    caption_first, photo_first)

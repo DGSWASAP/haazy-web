@@ -49,7 +49,7 @@ function timestamp(value) {
 }
 function previewText(message) {
   if (!message) return null;
-  if (message.contentDeletedAt) return "삭제된 메시지";
+  if (message.contentDeletedAt) return message.photo?.url && !message.photo.deletedAt ? "사진" : "삭제된 메시지";
   if (message.kind !== "PHOTO") return message.content || null;
   // Old servers can send internal PHOTO placeholders as content.
   if (Array.isArray(message.additionalPhotos) && typeof message.content === "string" && message.content)
@@ -130,7 +130,8 @@ export function toMessage(raw, conversationId) {
     chatRoomId: conversationId,
     kind: raw.kind ?? "TEXT",
     system: raw.username === "system" || (raw.kind != null && !["TEXT", "PHOTO"].includes(raw.kind)),
-    text: contentDeletedAt ? "삭제된 메시지" : photo ? caption || (photo.deletedAt ? "삭제된 사진" : "사진") : raw.content,
+    text: contentDeletedAt ? (photo && !photo.deletedAt ? "사진" : "삭제된 메시지")
+      : photo ? caption || (photo.deletedAt ? "삭제된 사진" : "사진") : raw.content,
     additionalPhotos,
     caption,
     contentDeletedAt,

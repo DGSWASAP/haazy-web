@@ -1,6 +1,7 @@
 """Open the built Vercel app with its response headers in isolated Chromium.
 
-Run npm run build:vercel first. All API, GIS, and STOMP traffic is handled by fixtures.
+Build with VITE_API_ORIGIN=https://synthetic-api.invalid npm run build:vercel
+to verify that HTTP stays same-origin. Fixtures handle all API, GIS, and STOMP traffic.
 """
 
 import json

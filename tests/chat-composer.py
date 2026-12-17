@@ -87,7 +87,7 @@ def attach_and_resize(page, handlers):
     photo = next((ROOT / "demo/media").glob("*.jpg"))
     picker.value.set_files(photo)
     pick = page.locator(".composer input[type=file]")
-    expect(pick).to_have_accessible_description(photo.name + " 첨부 대기")
+    expect(pick).to_have_accessible_description("사진 1장 첨부 대기")
     remove = page.locator(".composer button[type=button]")
     expect(remove).to_be_enabled()
     pending = []
@@ -206,7 +206,7 @@ def reveal_latest(page, handlers):
     })
     cancel = page.locator(".composer button[type=button]")
     expect(cancel).to_be_enabled()
-    expect(cancel.get_by_text("×", exact=True)).to_be_in_viewport()
+    expect(cancel.locator("img")).to_be_in_viewport()
     assert jump.bounding_box()["y"] + jump.bounding_box()["height"] <= cancel.bounding_box()["y"]
     if page.viewport_size["width"] < 700:
         original = page.viewport_size

@@ -1787,12 +1787,6 @@ dl.admin-report-identities {
   border-top: 1px solid var(--border);
   align-items: center;
 }
-.attachment-name {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
 .chatmobile,
 .chatmobile > div {
   display: contents;

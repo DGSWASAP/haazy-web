@@ -7,6 +7,7 @@ import { stripServerWhitespace } from "../wireText";
 import { isPageRequest, matchesPage } from "../pagination";
 
 export const CHAT_MESSAGE_LIMIT = 1000;
+export const CHAT_ALBUM_LIMIT = 5;
 export const CHAT_REFRESH_INTERVAL_MS = 10000;
 export const CHAT_LOOKUP_LIMIT = 100;
 export const CHAT_HISTORY_PAGE_SIZE = 100;
@@ -46,6 +47,15 @@ function timestamp(value) {
     throw new Error("채팅 시각 정보가 올바르지 않습니다.");
   return value;
 }
+function previewText(message) {
+  if (!message) return null;
+  if (message.contentDeletedAt) return "삭제된 메시지";
+  if (message.kind !== "PHOTO") return message.content || null;
+  // Old servers can send internal PHOTO placeholders as content.
+  if (Array.isArray(message.additionalPhotos) && typeof message.content === "string" && message.content)
+    return message.content;
+  return message.photo?.deletedAt ? "삭제된 사진" : "사진";
+}
 function toConversation(raw) {
   if (
     !raw ||
@@ -61,6 +71,7 @@ function toConversation(raw) {
   return {
     id: roomId(raw.id),
     kind: raw.kind ?? null,
+    albumSupported: raw.albumSupported === true,
     ...(typeof raw.canInvite === "boolean" ? { canInvite: raw.canInvite } : {}),
     contextId: raw.contextId == null ? null : roomId(raw.contextId),
     name: raw.name || "채팅방",
@@ -69,11 +80,7 @@ function toConversation(raw) {
     participantCount: raw.members?.length || raw.participants?.length || 0,
     createdAt: timestamp(raw.createdAt),
     avatar: null,
-    lastMessage: raw.lastMessage
-      ? raw.lastMessage.kind === "PHOTO"
-        ? "사진"
-        : raw.lastMessage.content || null
-      : null,
+    lastMessage: previewText(raw.lastMessage),
     unread: Number.isSafeInteger(raw.unreadCount) ? raw.unreadCount > 0 : null,
     updatedAt: timestamp(raw.lastMessage?.createdAt),
     lastReadMessageId: readPosition(raw.lastReadMessageId),
@@ -99,19 +106,34 @@ export function toMessage(raw, conversationId) {
     (raw.kind !== "PHOTO" && typeof raw.content !== "string")
   )
     throw new Error("메시지 응답이 올바르지 않습니다.");
-  let photo = null;
+  const contentDeletedAt = timestamp(raw.contentDeletedAt);
+  let photo = null, additionalPhotos = null, caption = "";
   if (raw.kind === "PHOTO") {
     const deletedAt = timestamp(raw.photo?.deletedAt);
     const path = `/api/chat/rooms/${conversationId}/messages/${roomId(raw.id)}/photo`;
     if (!raw.photo || (!deletedAt && raw.photo.url !== path))
       throw new Error("채팅 사진 정보가 올바르지 않습니다.");
     photo = { ...raw.photo, deletedAt, url: deletedAt ? null : path };
+    // Only the new server explicitly supports captions. Legacy PHOTO.content
+    // may contain a client placeholder and is not displayed as a caption.
+    if (raw.additionalPhotos != null) {
+      const parts = raw.additionalPhotos;
+      if (!Array.isArray(parts) || parts.length >= CHAT_ALBUM_LIMIT || (deletedAt && parts.length) ||
+          parts.some((part, i) => part?.deletedAt || part?.url !== path + "/" + (i + 2)))
+        throw new Error("사진 묶음 정보를 확인하지 못했어요.");
+      if (parts.length) additionalPhotos = parts;
+      if (!contentDeletedAt && typeof raw.content === "string") caption = raw.content;
+    }
   }
   return {
     id: roomId(raw.id),
     chatRoomId: conversationId,
     kind: raw.kind ?? "TEXT",
-    text: raw.kind === "PHOTO" ? (raw.photo?.deletedAt ? "삭제된 사진" : "사진") : raw.content,
+    text: contentDeletedAt ? "삭제된 메시지" : photo ? caption || (photo.deletedAt ? "삭제된 사진" : "사진") : raw.content,
+    additionalPhotos,
+    caption,
+    contentDeletedAt,
+    textDeleteUntil: Number.isSafeInteger(raw.textDeleteUntil) ? raw.textDeleteUntil : null,
     senderId: raw.senderId == null ? null : roomId(raw.senderId),
     senderNickname: raw.senderNickname || null,
     senderAvatarId: raw.senderAvatarId || "default",
@@ -407,5 +429,16 @@ export async function createChatMessage({
   const message = toMessage(response, id);
   if (message.text !== text || response.requestId !== key)
     throw new Error("전송한 메시지의 응답을 확인하지 못했습니다.");
+  return message;
+}
+
+export async function deleteChatText(conversationId, messageId, signal) {
+  const id = roomId(conversationId);
+  const target = roomId(messageId);
+  const response = await requestChat(`/api/chat/rooms/${id}/messages/${target}/text`, undefined,
+    { method: "DELETE", signal });
+  const message = toMessage(response, id);
+  if (message.id !== target || !message.contentDeletedAt || message.revision < 1)
+    throw new Error("글 삭제 결과를 확인하지 못했어요. 대화를 다시 확인해 주세요.");
   return message;
 }

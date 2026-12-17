@@ -6,7 +6,17 @@ import { Feedback, useTask } from "./common";
 import { CopyMessage } from "./copyMessage";
 import "./messageActions.css";
 
-function MessageMenu({ anchor, trigger, close, reply, copy, remove, id }) {
+function MessageMenu({ anchor, trigger, close, reply, copy, remove, removeText, deadline, id }) {
+  const deleteItem = useRef(null);
+  const [expired, setExpired] = useState(() => !deadline || Date.now() >= deadline);
+  useLayoutEffect(() => {
+    if (expired || !removeText) return;
+    const timer = setTimeout(() => {
+      if (document.activeElement === deleteItem.current) panel.current?.querySelector("button")?.focus();
+      setExpired(true);
+    }, Math.min(300000, deadline - Date.now()));
+    return () => clearTimeout(timer);
+  }, [expired, deadline, removeText]);
   const panel = useRef(null);
   useLayoutEffect(() => {
     const menu = panel.current;
@@ -71,6 +81,9 @@ function MessageMenu({ anchor, trigger, close, reply, copy, remove, id }) {
         <Reply size={17} aria-hidden="true" /> 답장하기
       </button>
       {copy && <CopyMessage id={id} text={copy} close={close} />}
+      {removeText && !expired && <button ref={deleteItem} role="menuitem" type="button" tabIndex={-1} onClick={removeText}>
+        <Trash2 size={17} aria-hidden="true" /> 글 삭제
+      </button>}
       {remove && <button role="menuitem" type="button" tabIndex={-1} onClick={remove}>
         <Trash2 size={17} aria-hidden="true" /> 사진 삭제
       </button>}
@@ -78,7 +91,7 @@ function MessageMenu({ anchor, trigger, close, reply, copy, remove, id }) {
   );
 }
 
-export function MessageRow({ message, own, sender, bubbleRef, meta, title, children, onReply, onRemove }) {
+export function MessageRow({ message, own, sender, bubbleRef, meta, title, textLink, children, onReply, onRemove, onDeleteText }) {
   const [anchor, setAnchor] = useState(null);
   const trigger = useRef(null);
   const deletion = useTask();
@@ -88,7 +101,8 @@ export function MessageRow({ message, own, sender, bubbleRef, meta, title, child
   }, []);
   const id = message.id;
   const visible = title ?? message.text;
-  const parsed = message.photo || title != null ? null : readReply(visible);
+  const hasText = !message.contentDeletedAt && (!message.photo || !!message.caption);
+  const parsed = hasText && title == null && readReply(visible);
   const canRemove = own && message.photo && !message.photo.deletedAt;
   const open = anchor && anchor.text === message.text && anchor.revision === message.revision;
   if (anchor && !open) setAnchor(null);
@@ -104,7 +118,17 @@ export function MessageRow({ message, own, sender, bubbleRef, meta, title, child
   }
   function remove() {
     close();
-    if (canRemove && window.confirm("이 사진을 삭제할까요?")) deletion.run(onRemove);
+    const question = message.additionalPhotos ? "묶음의 사진을 모두 삭제할까요?" : "이 사진을 삭제할까요?";
+    if (canRemove && window.confirm(question)) deletion.run(onRemove);
+  }
+  function removeText() {
+    close();
+    if (!window.confirm("이 글을 삭제할까요?")) return;
+    if (Date.now() >= message.textDeleteUntil) {
+      deletion.setError("전송 후 5분이 지나 글을 삭제할 수 없어요.");
+      return;
+    }
+    deletion.run(onDeleteText);
   }
   return (
     <div className={"msg " + (own ? "mine" : "")}>
@@ -115,9 +139,11 @@ export function MessageRow({ message, own, sender, bubbleRef, meta, title, child
           event.preventDefault();
           show(event.clientX || event.clientY ? event : null);
         }}>
-        {children ?? (parsed
+        {children}
+        {message.photo?.deletedAt && (message.caption || message.contentDeletedAt) && <div>삭제된 사진</div>}
+        {(!children || message.caption || message.contentDeletedAt) && (textLink || (parsed
           ? <><blockquote dir="auto">{parsed.quote}</blockquote>{parsed.body}</>
-          : visible)}
+          : visible))}
       </div>
       <div className="msgmeta">
         {meta}
@@ -142,7 +168,9 @@ export function MessageRow({ message, own, sender, bubbleRef, meta, title, child
         {deletion.busy && <span role="status">삭제 중…</span>}
         <Feedback task={deletion} />
         {open && <MessageMenu anchor={anchor} trigger={trigger} close={close} id={id}
-          reply={reply} copy={!message.photo && (parsed?.body ?? visible)}
+          reply={reply} copy={hasText && (parsed?.body ?? visible)}
+          removeText={own && hasText && !deletion.busy ? removeText : null}
+          deadline={message.textDeleteUntil}
           remove={canRemove && !deletion.busy ? remove : null} />}
       </div>
     </div>

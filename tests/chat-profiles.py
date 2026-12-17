@@ -87,7 +87,7 @@ def preview(page, handlers):
     image = next((ROOT / "demo/media").glob("*.jpg"))
     picker = page.locator(".composer input[type=file]")
     picker.set_input_files(image)
-    expect(picker).to_have_accessible_description(image.name + " 첨부 대기")
+    expect(picker).to_have_accessible_description("사진 1장 첨부 대기")
     assert not reads
     target = page.locator(".msg").last.get_by_role("button", name="프로필 보기")
     if page.viewport_size["width"] < 700:
@@ -104,7 +104,7 @@ def preview(page, handlers):
     expect(dialog).to_have_count(0)
     expect(target).to_be_focused()
     expect(draft).to_have_value("보내기 전 초안")
-    expect(picker).to_have_accessible_description(image.name + " 첨부 대기")
+    expect(picker).to_have_accessible_description("사진 1장 첨부 대기")
 
 
 def retry(page, handlers):

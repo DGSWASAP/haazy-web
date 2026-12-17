@@ -16,7 +16,11 @@ def signup(page, handlers):
     proof = {"verificationToken": secrets.token_hex(16), "expiresIn": 180}
     handlers["POST", SEND] = lambda r: r.fulfill(status=204)
     handlers["POST", VERIFY] = held.append
-    handlers["POST", SIGNUP] = submitted.append
+    def submit(route):
+        submitted.append(route.request.method)
+        route.fulfill(status=204)
+
+    handlers["POST", SIGNUP] = submit
     page.goto(BASE + "/signup")
     field(page, "학교 이메일").fill(address)
     button(page, "인증번호 보내기").click()
@@ -47,8 +51,8 @@ def signup(page, handlers):
         else:
             with page.expect_request(BASE + SIGNUP):
                 button(page, "가입하기").click()
-            submitted.pop().fulfill(status=204)
     expect(page).to_have_url(BASE + "/login")
+    assert submitted == ["POST"]
     expect(field(page, "학교 이메일")).to_have_value("")
     expect(field(page, "비밀번호")).to_have_value("")
 
@@ -60,7 +64,18 @@ def signup_verification_recovery(page, handlers):
         "verificationToken": secrets.token_hex(16), "expiresIn": 180,
     })
     submissions = []
-    handlers["POST", SIGNUP] = submissions.append
+    # A request event can precede the intercepted route. Reply from the
+    # handler and check both proofs only after the resulting navigation.
+    def submit(route):
+        submissions.append(route.request.post_data_json["emailVerificationToken"])
+        if len(submissions) == 1:
+            route.fulfill(status=400, json={
+                "code": "EMAIL_VERIFICATION_REQUIRED", "message": "이메일 인증을 완료해주세요.",
+            })
+        else:
+            route.fulfill(status=204)
+
+    handlers["POST", SIGNUP] = submit
     page.goto(BASE + "/login")
     page.get_by_role("link", name="회원가입", exact=True).click()
     field(page, "학교 이메일").fill(address)
@@ -75,16 +90,11 @@ def signup_verification_recovery(page, handlers):
         with page.expect_request(BASE + SIGNUP):
             button(page, "가입하기").click()
         if attempt == 0:
-            submissions[-1].fulfill(status=400, json={
-                "code": "EMAIL_VERIFICATION_REQUIRED", "message": "이메일 인증을 완료해주세요.",
-            })
             expect(field(page, "학교 이메일")).to_have_value(address)
             expect(page.get_by_role("alert")).to_contain_text("다시 인증")
             expect(field(page, "비밀번호")).to_have_count(0)
-        else:
-            assert submissions[0].request.post_data_json["emailVerificationToken"] != submissions[1].request.post_data_json["emailVerificationToken"]
-            submissions[-1].fulfill(status=204)
     expect(page).to_have_url(BASE + "/login")
+    assert len(submissions) == 2 and submissions[0] != submissions[1]
 
 
 def guides_during_auth(page, handlers):

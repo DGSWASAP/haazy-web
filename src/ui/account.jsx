@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { getErrandStatusLabel } from "../constants/errands";
+import { getErrandStatusLabel, getErrandStatusOptions } from "../constants/errands";
 import {
   UserRound,
   Coins,
@@ -12,6 +12,7 @@ import {
   Lock,
   LogOut,
   Settings as Cog,
+  RefreshCw,
   Megaphone,
   Flag,
   UserMinus,
@@ -60,11 +61,12 @@ import {
   date,
 } from "./common";
 import { BASE_URL } from "../constants/api";
+import { listMyModeration } from "../services/api/community/moderationApi";
 import { memberLabel } from "../services/chatLabels";
 import { isTemporaryReadError } from "../services/listCache";
 import { Google } from "./auth";
 import { PostRow } from "./home";
-import { signOut } from "../services/session";
+import { getSessionRevision, signOut } from "../services/session";
 const menus = {
   me: [
     ["/me/edit", "프로필 수정", IdCard],
@@ -73,6 +75,7 @@ const menus = {
     ["/me/errands", "내 심부름", HandHelping],
     ["/me/inquiries", "내 문의", MessageSquare],
     ["/me/reports", "내 신고", Flag],
+    ["/me/post-moderation", "게시글 조치 내역", ShieldCheck],
     ["/me/blocks", "차단 관리", UserMinus],
     ["/settings", "계정 설정", Cog],
   ],
@@ -84,6 +87,14 @@ const menus = {
     ["/guides", "이용 안내", BookOpen],
   ],
 };
+function ProfileRefresh() {
+  const { profileRefresh: { busy, reload } } = useApp();
+  return (
+    <button type="button" aria-disabled={busy} aria-busy={busy} aria-label="내 정보 새로고침" onClick={reload}>
+      {busy ? "확인 중…" : "새로고침"}
+    </button>
+  );
+}
 function Menu({ items }) {
   return (
     <div className="menucards">
@@ -230,7 +241,9 @@ function ProfileField({ name, ...props }) {
 }
 export function Account({ parts: [root, page, id] }) {
   const { user, saveProfile } = useApp();
-  const saveChanges = useSaveChanges(user, saveProfile);
+  // Leave the write code in this lazy screen. The shell guards saves
+  // across route changes, including a second visit to this editor.
+  const saveChanges = useSaveChanges(user, changes => saveProfile(() => Me.updateProfile(changes)));
   const navigate = usePageNavigation();
   if (root === "members") return <PublicProfile id={page} />;
   if (root === "inbox") return <InboxPage />;
@@ -282,7 +295,7 @@ export function Account({ parts: [root, page, id] }) {
     if (!page)
       return (
         <>
-          <Title title="마이페이지" />
+          <Title title="마이페이지" action={<ProfileRefresh />} />
           <div className="profilelayout">
             <ProfileCard u={user} own />
             <Menu items={menus.me.filter(([k]) => k !== "/me/edit")} />
@@ -328,6 +341,18 @@ export function Account({ parts: [root, page, id] }) {
     if (page === "errands") return <MyErrands />;
     if (page === "points") return <Points />;
     if (page === "report") return <ReportForm />;
+    if (page === "post-moderation" && !id)
+      return (
+        <>
+          <Title title="내 게시글 조치 내역" back="/me" sub="표시 시각은 한국 시간 기준입니다." />
+          <PageList
+            load={listMyModeration}
+            empty="게시글 조치 내역이 없습니다."
+            render={(notice) => <ModerationNotice notice={notice} />}
+          />
+          <p><Link className="button" to="/me/inquiries">조치에 대해 문의하기</Link></p>
+        </>
+      );
     if (page === "blocks")
       return (
         <>
@@ -367,6 +392,31 @@ export function Account({ parts: [root, page, id] }) {
     </Simple>
   );
 }
+const noticeTime = new Intl.DateTimeFormat("ko-KR", {
+  dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Seoul",
+});
+
+function ModerationNotice({ notice }) {
+  const heading = "moderation-" + notice.id;
+  return (
+    <article className="moderation-notice" data-page-item tabIndex={-1} aria-labelledby={heading}>
+      <h2 id={heading}>
+        게시글 #{notice.postId}
+        <span data-restored={!!notice.restoredAt}>{notice.restoredAt ? "복구됨" : "숨김 조치"}</span>
+      </h2>
+      <p><strong>적용 기준</strong> {notice.rule}</p>
+      <p><strong>숨김 사유</strong> {notice.reason}</p>
+      <small>조치 시각 <time dateTime={notice.createdAt}>{noticeTime.format(new Date(notice.createdAt))}</time></small>
+      {notice.restoredAt && (
+        <>
+          <p><strong>복구 사유</strong> {notice.restoreReason}</p>
+          <small>복구 시각 <time dateTime={notice.restoredAt}>{noticeTime.format(new Date(notice.restoredAt))}</time></small>
+        </>
+      )}
+    </article>
+  );
+}
+
 function PublicProfile({ id }) {
   const navigate = usePageNavigation();
   const [{ page }, update] = useBoardView({ page: 0 }),
@@ -409,10 +459,12 @@ function PublicProfile({ id }) {
             <Section title="모집 중인 심부름">
               <div ref={list}>
                 {u.recruitingErrands.content.map((e) => (
-                  <Row key={e.id} to={"/errands/" + e.id} title={e.title} />
+                  <Row key={e.id} to={"/errands/" + e.id} title={e.title} end={fmt(e.price) + " P"} />
                 ))}
               </div>
-              {!u.recruitingErrands.content.length && <Empty />}
+              {!u.recruitingErrands.content.length && (
+                <Empty>{page ? "이 페이지에 모집 중인 심부름이 없어요." : "모집 중인 심부름이 없어요."}</Empty>
+              )}
               <Pager page={page} set={turn} more={u.recruitingErrands.hasNext} />
             </Section>
           </>
@@ -423,53 +475,90 @@ function PublicProfile({ id }) {
 }
 function MyPosts() {
   const { user } = useApp();
-  const s = useData((sig) => Me.getMyPosts(undefined, sig, user.id), [user.id]);
+  const s = useData((sig) => Me.getMyPosts(undefined, sig, user.id, user.communityPostCount), [user.id, user.communityPostCount]);
   return (
     <>
       <Title title="내 게시글" back="/me" />
-      <Result state={s}>
-        {(a) =>
-          a.length ? (
-            <div className="panel">
-              <h2 className="sr">작성한 게시글 {a.length}개</h2>
-              {a.map((x) => (
-                <PostRow key={x.id} p={x} />
-              ))}
-            </div>
-          ) : (
-            <Empty />
-          )
-        }
-      </Result>
+      <Result state={s}>{posts => <MyPostList posts={posts} />}</Result>
+    </>
+  );
+}
+function MyPostList({ posts }) {
+  const [{ category }, update] = useBoardView({ category: null });
+  const categories = [...new Set(posts.map((p) => p.category).filter(Boolean))];
+  const selected = categories.includes(category) ? category : null;
+  // Only a successful load can retire a category from this history entry.
+  useLayoutEffect(() => {
+    if (category && !selected) update({ category: null });
+  }, [category, selected, update]);
+  if (!posts.length) return <Empty />;
+  const visible = selected ? posts.filter((p) => p.category === selected) : posts;
+  return (
+    <>
+      {categories.length > 1 && (
+        <div className="seg post-categories" role="group" aria-label="내 게시글 카테고리">
+          <button aria-pressed={!selected} onClick={() => update({ category: null })}>전체</button>
+          {categories.map((name) => (
+            <button key={name} aria-pressed={name === selected} onClick={() => update({ category: name })}>
+              {name === "전체" ? "전체 (카테고리)" : name}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="panel">
+        <h2 className="sr" aria-live="polite" aria-atomic="true">작성한 게시글 {visible.length}개</h2>
+        {visible.map((x) => (
+          <PostRow key={x.id} p={x} />
+        ))}
+      </div>
     </>
   );
 }
 function MyErrands() {
-  const [{ tab, page }, update] = useBoardView({ tab: 0, page: 0 });
+  const [{ tab, page, status }, update] = useBoardView({ tab: 0, page: 0, status: "" });
   const load = [E.listMyErrands, E.listMyErrandsHistory, E.listMyErrandApplications][tab];
   const s = useData((signal) => load({ page, size: 20 }, undefined, signal), [tab, page]);
+  const statusOf = (item) => tab === 2 ? item.status : item.workflowStatus || item.status;
+  // These endpoints paginate before filtering. Keep their page count even
+  // when the selected status has no matches on the current page.
+  const filtered = s.data && status
+    ? { ...s, data: { ...s.data, content: s.data.content.filter((x) => statusOf(x) === status) } }
+    : s;
   return (
     <>
       <Title title="내 심부름" back="/me" />
       <div className="seg">
         {["요청한 심부름", "활동 내역", "내 신청"].map((n, i) => (
           <button key={n} aria-pressed={tab === i} onClick={() => {
-            if (tab !== i) update({ tab: i, page: 0 });
+            if (tab !== i) update({ tab: i, page: 0, status: "" });
           }}>
             {n}
           </button>
         ))}
       </div>
+      <div className="tools">
+        <label className="field">
+          현재 페이지 상태
+          <select value={status} onChange={(event) => update({ status: event.target.value })}>
+            <option value="">전체</option>
+            {getErrandStatusOptions(tab === 2).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </label>
+        {filtered.data && <small role="status">{filtered.data.content.length}건</small>}
+      </div>
       <PageRows
-        s={s}
+        s={filtered}
         page={page}
         set={(page) => update({ page })}
+        empty={status ? <span data-page-item tabIndex={-1}>현재 페이지에 이 상태의 내역이 없어요.</span> : undefined}
         render={(x) => (
           <Row
             to={"/errands/" + (x.errandId || x.id)}
             title={x.title || x.errandTitle || "심부름 신청"}
-            meta={x.message}
-            end={x.price == null ? getErrandStatusLabel(x.status) : fmt(x.price) + " P"}
+            meta={x.price == null ? x.message : [getErrandStatusLabel(statusOf(x)), x.message].filter(Boolean).join(" · ")}
+            end={x.price == null ? getErrandStatusLabel(statusOf(x)) : fmt(x.price) + " P"}
           />
         )}
       />
@@ -514,10 +603,33 @@ function PointPreview({ user }) {
       <Result state={stored}>{amount => <>
         <p>체험 포인트 {fmt(amount)} P · 실제 사용 가능한 잔액과 별도로 보관합니다.</p>
         <Form label="체험 포인트 추가" onSave={add}>
-          <Field name="amount" type="number" min="1" label="체험 포인트" />
+          <PreviewAmount />
         </Form>
       </>}</Result>
     </Extras>
+  );
+}
+function PreviewAmount() {
+  const [input, setInput] = useState({ value: "" });
+  const [badInput, setBadInput] = useState(false);
+  const current = Number(input.value);
+  const invalid = badInput || current < 0 || !Number.isSafeInteger(current);
+  return (
+    <>
+      <Field name="amount" type="number" min="1" label="체험 포인트"
+        controlled value={input.value} onChange={(e) => setInput({ value: e.target.value })}
+        onInput={(e) => setBadInput(e.currentTarget.validity.badInput)} />
+      <div className="seg" role="group" aria-label="체험 금액 빠른 입력">
+        {[1000, 5000, 10000].map((step) => (
+          <button key={step} type="button"
+            disabled={invalid || !Number.isSafeInteger(current + step)}
+            onClick={() => setInput({ value: String(current + step), preset: true })}>
+            +{fmt(step)}
+          </button>
+        ))}
+      </div>
+      <span className="sr" role="status">{input.preset && "입력 금액 " + fmt(current) + " P"}</span>
+    </>
   );
 }
 function Points() {
@@ -550,22 +662,46 @@ function Points() {
       ) : (
         <PointPreview user={user} />
       )}
-      <Section title="거래 내역">
-        <PageList
-          load={Me.listMyPointTransactions}
-          render={(x) => (
-            <Row
-              pageItem
-              title={x.title}
-              meta={x.date}
-              end={(x.amount > 0 ? "+" : "") + fmt(x.amount) + " P"}
-            />
-          )}
-        />
-      </Section>
+      <PointTransactions />
     </>
   );
 }
+function PointTransactions() {
+  const [{ page, type }, update] = useBoardView({ page: 0, type: "all" });
+  const s = useData((signal) => Me.listMyPointTransactions({ page, size: 20 }, undefined, signal), [page]);
+  const filtered = s.data && type !== "all"
+    ? { ...s, data: { ...s.data, content: s.data.content.filter((x) => x.type === type) } }
+    : s;
+  return (
+    <Section title="거래 내역">
+      <div className="seg" role="group" aria-label="현재 페이지 거래 유형">
+        {[["all", "전체"], ["earn", "적립 (+)"], ["spend", "사용 (-)"]].map(([value, label]) => (
+          <button key={value} aria-pressed={type === value} onClick={() => update({ type: value })}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <p role="status">현재 페이지 기준{filtered.data && " · " + filtered.data.content.length + "건"}</p>
+      <PageRows
+        s={filtered}
+        page={page}
+        set={(page) => update({ page })}
+        empty={type !== "all"
+          ? <span data-page-item tabIndex={-1}>현재 페이지에 이 유형의 거래가 없어요.</span>
+          : "거래 내역이 없습니다."}
+        render={(x) => (
+          <Row
+            pageItem
+            title={x.title}
+            meta={x.date}
+            end={(x.amount > 0 ? "+" : "") + fmt(x.amount) + " P"}
+          />
+        )}
+      />
+    </Section>
+  );
+}
+
 function ReportForm() {
   const navigate = usePageNavigation();
   const q = new URLSearchParams(location.search),
@@ -637,7 +773,7 @@ function AdminReportParties({ item }) {
   );
 }
 
-function Tickets({ kind, id, admin = false }) {
+function Tickets({ kind, id, admin = false, Conversation }) {
   const navigate = usePageNavigation();
   const report = kind === "reports",
     base = (admin ? "/admin/" : "/me/") + kind,
@@ -666,7 +802,7 @@ function Tickets({ kind, id, admin = false }) {
         </Form>
       </Simple>
     );
-  if (id) return <TicketDetail {...{ report, admin, id, base }} />;
+  if (id) return <TicketDetail {...{ report, admin, id, base, Conversation }} />;
   return <TicketList {...{ report, admin, title, base }} />;
 }
 function TicketReceipt({ item, report }) {
@@ -678,6 +814,23 @@ function TicketReceipt({ item, report }) {
         <> · <time dateTime={item.createdAt}>{activityTime.format(time)}</time></>
       )}
     </>
+  );
+}
+function ReportProcessedAt({ status, processedAt }) {
+  if (status === "PENDING" || typeof processedAt !== "string") return null;
+  // ReportResponse uses an Instant. Date.parse also accepts ambiguous strings
+  // and silently rolls a date such as February 30 into March.
+  const instant = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+  const day = instant.exec(processedAt)?.[1];
+  if (!day) return null;
+  const time = Date.parse(processedAt);
+  if (!Number.isFinite(time) || new Date(day).toISOString().slice(0, 10) !== day) return null;
+  return (
+    <p>
+      처리 일시 · <time dateTime={processedAt}>
+        {new Date(time).toLocaleString("ko-KR", { dateStyle: "long", timeStyle: "short" })}
+      </time>
+    </p>
   );
 }
 function TicketList({ report, admin, title, base }) {
@@ -756,10 +909,25 @@ function TicketList({ report, admin, title, base }) {
     </>
   );
 }
-function TicketDetail({ id, report, admin, base }) {
+function TicketDetail({ id, report, admin, base, Conversation }) {
   const [selectedStatus, setSelectedStatus] = useState(null);
   const [alreadyProcessed, setAlreadyProcessed] = useState(false);
   const [saved, setSaved] = useState(null);
+  const owner = useRef(getSessionRevision()).current;
+  const check = useRequestScope();
+  const review = useRef(null);
+  const statusInput = useRef(null);
+  useEffect(() => {
+    if (saved?.review) review.current?.focus();
+    else if (saved?.resumed) statusInput.current?.focus();
+  }, [saved]);
+  function resume(keep) {
+    setSelectedStatus(keep ? saved.draft.status : null);
+    setSaved({
+      data: saved.data, revision: saved.revision + 1, resumed: true,
+      draft: keep ? saved.draft : null,
+    });
+  }
   function clearReceipt() {
     if (saved?.showReceipt) setSaved({ ...saved, showReceipt: false });
   }
@@ -776,6 +944,8 @@ function TicketDetail({ id, report, admin, base }) {
       sig,
     ),
   );
+  // Keep denied data hidden through the retry until the new read starts.
+  useEffect(() => { if (s.busy && saved?.error) setSaved(null); }, [s.busy, saved?.error]);
   return (
     <Simple title={report ? "신고 상세" : "문의 상세"} back={base}>
       {alreadyProcessed && (
@@ -792,16 +962,23 @@ function TicketDetail({ id, report, admin, base }) {
               }
             </span>
             {!admin && <small> <TicketReceipt item={x} report={report} /></small>}
+            {!admin && report && <ReportProcessedAt status={x.status} processedAt={x.processedAt} />}
             <h2>{x.title || Safety.REPORT_TARGETS[x.targetType]}</h2>
             {admin && report && <AdminReportParties key={x.id} item={x} />}
+            {admin && report && x.reviewPostId && (
+              <Link className="button" to={"/admin/post-history/" + x.reviewPostId}>신고 게시글 검토</Link>
+            )}
             <p className="prose">{x.content || x.reason}</p>
-            {x.answer && <p className="prose">답변 · {x.answer}</p>}
+            {!saved?.review && x.answer && <p className="prose">답변 · {x.answer}</p>}
             {admin && x.target && (
               <p>
                 {x.target.available
                   ? x.target.title || x.target.text
                   : "확인할 수 없는 대상"}
               </p>
+            )}
+            {admin && report && x.targetType === "CHAT_MESSAGE" && Conversation && (
+              <Conversation key={x.id} report={x} />
             )}
             {admin && report && x.status !== "PENDING" && (
               <p className="prose">
@@ -811,14 +988,37 @@ function TicketDetail({ id, report, admin, base }) {
             {alreadyProcessed && x.status === "PENDING" && (
               <button onClick={s.reload}>최신 상태 확인</button>
             )}
+            {saved?.review && (
+              <section className="inset" tabIndex={-1} ref={review} aria-label="문의 변경 확인">
+                <p role="alert">작성 중 문의가 변경되어 저장하지 않았어요. 최신 처리 상태와 답변을 확인해 주세요.</p>
+                <p className="prose">최신 상태 · {Member.INQUIRY_LABELS[x.status]}{"\n"}최신 답변 · {x.answer || "없음"}</p>
+                <div className="actions">
+                  <button type="button" onClick={() => resume(true)}>작성하던 내용 유지</button>
+                  <button type="button" onClick={() => resume(false)}>최신 내용으로 바꾸기</button>
+                </div>
+              </section>
+            )}
             {admin && (!report || (x.status === "PENDING" && !alreadyProcessed)) && (
               <Form
                 key={saved?.revision ?? 0}
                 label="처리 결과 저장"
+                disabled={saved?.review}
                 onSave={async (d) => {
                   clearReceipt();
                   try {
-                    const updated = await (report ? Support.processReport : Support.processInquiry)(id, d);
+                    let updated;
+                    if (report) updated = await Support.processReport(id, d);
+                    else {
+                      const result = await Support.saveReviewedInquiry(x, d, owner, check.start());
+                      if (result.changed) {
+                        setSaved({
+                          data: result.changed, draft: d, review: true,
+                          revision: (saved?.revision ?? 0) + 1,
+                        });
+                        return;
+                      }
+                      updated = result.saved;
+                    }
                     const field = report ? "resolutionNote" : "answer";
                     const stored = (updated[field] ?? "").trim().replace(/\r\n/g, "\n");
                     const matches = stored === d[field].trim().replace(/\r\n/g, "\n");
@@ -831,6 +1031,11 @@ function TicketDetail({ id, report, admin, base }) {
                     });
                     setSelectedStatus(null);
                   } catch (error) {
+                    if (!report && [401, 403, 404].includes(error.status)) {
+                      setSelectedStatus(null);
+                      setSaved({ error, reload: s.reload });
+                      return;
+                    }
                     if (!report || error.status !== 409 || error.data?.code !== "REPORT_ALREADY_PROCESSED")
                       throw error;
                     setAlreadyProcessed(true);
@@ -841,7 +1046,8 @@ function TicketDetail({ id, report, admin, base }) {
                 <Field
                   label="처리 상태"
                   name="status"
-                  value={report ? "" : x.status}
+                  ref={statusInput}
+                  value={report ? "" : saved?.draft?.status ?? x.status}
                   onChange={(event) => {
                     clearReceipt();
                     setSelectedStatus(event.target.value);
@@ -863,7 +1069,7 @@ function TicketDetail({ id, report, admin, base }) {
                   maxLength={report ? 1000 : 5000}
                   optional={report || (selectedStatus ?? x.status) !== "ANSWERED"}
                   onChange={clearReceipt}
-                  value={report ? x.resolutionNote : saved?.unconfirmed ?? x.answer}
+                  value={report ? x.resolutionNote : saved?.draft?.answer ?? saved?.unconfirmed ?? x.answer}
                 />
                 <small>
                   {report ? "처리 메모는 선택 사항이에요." : "답변 완료로 처리할 때만 답변이 필요해요."}
@@ -1059,16 +1265,16 @@ function GoogleLink() {
     { announce } = useApp();
   return (
     <Simple title="Google 계정 연결" back="/settings">
-      <label className="field">
-        현재 비밀번호
-        <input
-          type="password"
-          autoComplete="current-password"
-          value={pwd}
-          readOnly={linking}
-          onChange={(e) => set(e.target.value)}
-        />
-      </label>
+      <Field
+        label="현재 비밀번호"
+        type="password"
+        autoComplete="current-password"
+        value={pwd}
+        controlled
+        optional
+        readOnly={linking}
+        onChange={(e) => set(e.target.value)}
+      />
       {pwd && (
         <Google
           onCredential={async (t, s) => {
@@ -1268,19 +1474,51 @@ function InboxPage() {
   const { setInboxUntil } = useApp();
   const selection = useRef(null);
   const [{ page }, update] = useBoardView({ page: 0 });
-  const s = useData(
-    (signal) => Inbox.listNotifications({ page, size: 20 }, undefined, signal),
-    [page],
-    { keepOnReload: true },
-  );
+  const [loading, setLoading] = useState("page");
+  const [writes, setWrites] = useState(0);
+  const s = useData(async (signal) => {
+    if (signal.aborted) return;
+    setLoading(current => current || "page");
+    try {
+      return await Inbox.listNotifications({ page, size: 20 }, undefined, signal);
+    } finally {
+      if (!signal.aborted) setLoading(null);
+    }
+  }, [page], { keepOnReload: true });
+  // A receipt or invitation decision can trigger its own refresh. Do not
+  // replace those rows until the user's action has resolved.
+  function runAction(task, action) {
+    setWrites(n => n + 1);
+    return task.run(action).finally(() => setWrites(n => n - 1));
+  }
+  const busy = !!(loading || writes || s.busy || s.refreshing);
+  const label = page ? "최신 알림 보기" : "알림 새로고침";
+  function refresh() {
+    if (busy) return;
+    setLoading("manual");
+    if (page) update({ page: 0 });
+    else s.reload();
+  }
   // Each inbox page already carries the server's notification deadline.
   useEffect(() => {
     setInboxUntil(s.data?.newUntil);
     return () => setInboxUntil(null);
   }, [s.data?.newUntil, setInboxUntil]);
   return (
-    <InboxSelection.Provider value={{ selection, refreshError: s.refreshError && !s.refreshing }}>
-      <Title title="알림함" />
+    <InboxSelection.Provider value={{
+      selection, runAction, refreshing: loading === "manual", refreshError: s.refreshError && !s.refreshing,
+    }}>
+      <Title title="알림함" action={
+        <div className="between">
+          <button type="button" className="iconbtn inbox-refresh" title={label} aria-label={label}
+            aria-disabled={busy} aria-busy={!!loading} onClick={refresh}>
+            <RefreshCw size={18} aria-hidden="true" />
+          </button>
+          <Link to="/settings/notifications" className="iconbtn" aria-label="알림 설정" title="알림 설정">
+            <Cog size={18} aria-hidden="true" />
+          </Link>
+        </div>
+      } />
       <PageRows
         s={s}
         page={page}
@@ -1295,7 +1533,7 @@ const activityTime = new Intl.DateTimeFormat("ko-KR", {
 });
 
 function InboxRow({ x, reload }) {
-  const { selection, refreshError } = React.useContext(InboxSelection);
+  const { selection, refreshError, refreshing, runAction } = React.useContext(InboxSelection);
   const { announce } = useApp();
   const navigate = usePageNavigation();
   const [show, set] = useState(false),
@@ -1312,7 +1550,7 @@ function InboxRow({ x, reload }) {
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const invite = x.type === "CHAT_INVITATION";
   const status = confirmed ?? x.invitationStatus;
-  const disabled = decision.busy || stale === x || (invite && status === "DECLINED" && read);
+  const disabled = refreshing || decision.busy || stale === x || (invite && status === "DECLINED" && read);
   function close() {
     open.current = false;
     set(false);
@@ -1331,7 +1569,7 @@ function InboxRow({ x, reload }) {
   }, [invite, show, status, decision.busy, stale, x, refreshError]);
   function decide(choice) {
     if (status !== "PENDING" || stale === x) return;
-    decision.run(async () => {
+    runAction(decision, async () => {
       let result;
       try {
         result = await Chat.decideChatInvitation(x.id, choice);
@@ -1364,7 +1602,7 @@ function InboxRow({ x, reload }) {
       open.current = true;
       set(true);
       if (!read) {
-        task.run(async () => {
+        runAction(task, async () => {
           await Inbox.markNotificationRead(x);
           if (!live.current) return;
           setMarked(true);
@@ -1373,7 +1611,7 @@ function InboxRow({ x, reload }) {
       }
       return;
     }
-    task.run(async () => {
+    runAction(task, async () => {
       const url =
         x.type === "NOTICE"
           ? "/notices/"

@@ -173,11 +173,18 @@ def invitation_without_list(page, handlers):
     expect(actions.nth(2)).to_be_enabled()
 
 
+def share_rooms(rooms):
+    return lambda route: route.fulfill(json={
+        "content": rooms, "page": 0, "size": 20, "hasNext": False,
+        "totalPages": int(bool(rooms)), "totalElements": len(rooms),
+    })
+
+
 def share_long_names(page, handlers):
     prefix = "도서부 겨울방학 오프라인 독서 프로젝트 회의 · "
     rooms = [{**DEMO[ROOMS + "/" + i]["json"], "name": prefix + grade}
              for i, grade in (("1", "1학년"), ("5", "2학년"))]
-    handlers["GET", ROOMS + "/my"] = lambda r: r.fulfill(json=rooms)
+    handlers["GET", ROOMS + "/my/page"] = share_rooms(rooms)
     login(page, "/community/1")
     button(page, "공유").click()
     target = page.get_by_role("combobox", name="공유할 대화방")
@@ -197,7 +204,7 @@ def share_long_names(page, handlers):
     # A room that leaves the list must not be previewed if it later returns.
     for current in (rooms[:1], rooms):
         button(page, "공유").click()
-        handlers["GET", ROOMS + "/my"] = lambda r: r.fulfill(json=current)
+        handlers["GET", ROOMS + "/my/page"] = share_rooms(current)
         button(page, "공유").click()
         expect(target.locator("option")).to_have_count(len(current) + 1)
         expect(target).to_have_value("")
@@ -206,7 +213,7 @@ def share_long_names(page, handlers):
 
 def share_target(page, handlers):
     rooms = [{**DEMO[ROOMS + "/" + i]["json"], "name": "같은 이름"} for i in ("1", "5")]
-    handlers["GET", ROOMS + "/my"] = lambda r: r.fulfill(json=rooms)
+    handlers["GET", ROOMS + "/my/page"] = share_rooms(rooms)
     login(page, "/community/1")
     button(page, "공유").click()
     target = page.locator('select[name="room"]')
@@ -241,7 +248,7 @@ def share_target(page, handlers):
 
 
 def manual_link(page, handlers):
-    handlers["GET", ROOMS + "/my"] = lambda r: r.fulfill(json=[])
+    handlers["GET", ROOMS + "/my/page"] = share_rooms([])
     login(page, "/community/1")
     button(page, "공유").press("Enter")
     page.evaluate("""() => Object.defineProperty(navigator, "clipboard", { value: {

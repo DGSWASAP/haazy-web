@@ -107,4 +107,69 @@ def history_updates(page, handlers):
     expect(jump).to_have_count(0)
 
 
-run(midnight_and_search, history_updates)
+def corrected_timestamp(page, handlers):
+    rows = [message(i, "2027-01-01T03:00:00Z") for i in range(1, 4)]
+    open_room(page, handlers, rows)
+    days = page.locator(".messages").get_by_role("separator")
+    expect(days).to_have_text([JAN_1])
+    rows[1]["createdAt"] = "2027-01-02T04:01:00Z"
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(days).to_have_text([JAN_1, JAN_2, JAN_1])
+    expect(page.locator(".msgmeta").nth(1)).to_contain_text("오후 01:01")
+    field(page, "대화 내용 검색").fill("대화 3")
+    expect(days).to_have_text([JAN_1])
+    field(page, "대화 내용 검색").fill("")
+    expect(days).to_have_text([JAN_1, JAN_2, JAN_1])
+    rows[1]["createdAt"] = None
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(days).to_have_text([JAN_1])
+    expect(page.locator(".msgmeta").nth(1)).not_to_contain_text("오후 01:01")
+
+
+def room_labels(page, handlers):
+    page.clock.install()
+    template = DEMO[LIST + "?page=0&size=20"]["json"]
+    rows = [{**template["content"][0], "id": i, "name": f"활동 모임 {i}", "unreadCount": 0,
+             "lastMessage": message(i, "2027-01-01T00:00:00")} for i in range(1, 21)]
+    reads = []
+
+    def listing(route):
+        reads.append(1)
+        route.fulfill(json={**template, "content": rows, "totalElements": len(rows)})
+
+    def poll():
+        page.clock.fast_forward(10001)
+        page.clock.fast_forward(300)
+
+    handlers["GET", LIST] = listing
+    login(page, "/chats")
+    rooms = page.locator(".roomrow")
+    expect(rooms).to_have_count(20)
+    field(page, "검색").fill("모임")
+    expect(rooms).to_have_count(20)
+    target = page.locator('.roomrow[href="/chats/1"]')
+    other = page.locator('.roomrow[href="/chats/10"]')
+    other.focus()
+    expect(target).to_contain_text("1월 1일")
+    rows[0]["lastMessage"]["createdAt"] = "2027-01-01T16:00:00Z"
+    poll()
+    expect(target).to_contain_text("1월 2일")
+    expect(other).to_be_focused()
+    rows[0]["lastMessage"]["content"] = "새 내용"
+    poll()
+    expect(target.locator(".rowbody small")).to_have_text("새 내용")
+    rows[0]["unreadCount"] = 1
+    poll()
+    expect(target.get_by_role("img", name="새 메시지")).to_be_visible()
+    expect(target).not_to_contain_text("1월 2일")
+    rows[0].update(name="👨‍👩‍👧 동아리 모임", unreadCount=0)
+    rows.append(rows.pop(0))
+    poll()
+    expect(rooms.last).to_have_attribute("href", "/chats/1")
+    expect(target.locator(".roomavatar")).to_have_text("👨‍👩‍👧")
+    expect(target).to_contain_text("1월 2일")
+    expect(other).to_contain_text("1월 1일")
+    assert len(reads) == 5
+
+
+run(midnight_and_search, history_updates, corrected_timestamp, room_labels)

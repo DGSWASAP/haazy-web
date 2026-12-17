@@ -134,4 +134,45 @@ def return_from_shared_post(page, handlers):
         assert "수학" not in page.evaluate("JSON.stringify(history.state)")
 
 
-run(last_room_left, updates_while_loading, return_from_shared_post)
+def search_last_message(page, handlers):
+    page.clock.install()
+    latest = [
+        {"content": "학교 앞 Cafe에서 만나요"},
+        {"content": "발표 준비\nhaazyrn:///features/home/Home?postId=9007199254740993"},
+        {"kind": "PHOTO", "content": "전송용 사진 정보"},
+        None,
+    ]
+    requests = []
+
+    def listing(route):
+        requests.append(route.request.url)
+        data = [{**LIST["content"][0], "id": i, "name": f"모임 {i}", "lastMessage": last}
+                for i, last in enumerate(latest, start=1)]
+        route.fulfill(json={**LIST, "content": data, "totalElements": len(data)})
+
+    handlers["GET", ROOMS] = listing
+    login(page, "/chats")
+    names = page.locator(".roomrow strong")
+    expect(names).to_have_count(4)
+    search = field(page, "검색")
+    for term, number in [(" cAfE ", 1), ("발표", 2), ("커뮤니티", 2), ("사진", 3), ("모임 4", 4)]:
+        search.fill(term)
+        expect(names).to_have_text(f"모임 {number}")
+    for term in ["haazyrn", "9007199254740993", "전송용", "대화를 시작해"]:
+        search.fill(term)
+        expect(names).to_have_count(0)
+    search.fill("학교 앞")
+    expect(names).to_have_text("모임 1")
+    assert len(requests) == 1
+    latest[0] = {"content": "약속을 바꿨어요"}
+    with page.expect_request(BASE + ROOMS + "*"):
+        poll(page)
+    expect(names).to_have_count(0)
+    expect(search).to_be_focused()
+    expect(search).to_have_value("학교 앞")
+    search.fill("")
+    expect(names).to_have_count(4)
+    assert len(requests) == 2
+
+
+run(last_room_left, updates_while_loading, return_from_shared_post, search_last_message)

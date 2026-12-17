@@ -1,26 +1,12 @@
-import { request } from "../api";
-import { positiveId } from "../id";
-import { appendPhoto } from "../photoFormData";
-import { requestPhoto } from "../photoResponse";
-import { validateDraftImage } from "../ai/postDraftApi";
-import { integerJson } from "../integerJson";
+import { appendPhoto, validateDraftImage } from "../photoFormData";
+import { isPostPhoto, requestCommunity } from "./communityRead";
 
-function requestCommunity(path, token, options) {
-  return request(path, token, { ...options, json: integerJson });
-}
+export { getPost, getCommunityPhoto, listPosts, normalizePost } from "./communityRead";
 
 const id = value => encodeURIComponent(value);
 export const COMMUNITY_CONTENT_LIMIT = 10000;
 export const COMMUNITY_PHOTO_LIMIT = 5;
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
-
-function isPostPhoto(path, postId) {
-  return (
-    typeof path === "string" &&
-    /^\/community\/posts\/[1-9]\d*\/photos\/[1-9]\d*(?![\s\S])/.test(path) &&
-    path.startsWith(`/community/posts/${postId}/photos/`)
-  );
-}
 
 export function validateCommunityPhotos(photos) {
   if (photos.length > COMMUNITY_PHOTO_LIMIT)
@@ -29,58 +15,11 @@ export function validateCommunityPhotos(photos) {
   if (total > MAX_PHOTO_BYTES) throw new Error("첨부 사진의 전체 크기는 5MiB 이하여야 합니다.");
 }
 
-export async function getCommunityPhoto(postId, path, signal) {
-  if (!isPostPhoto(path, positiveId(postId)))
-    throw new Error("게시글 사진 주소가 올바르지 않습니다.");
-  return requestPhoto(path, undefined, signal, "게시글 사진 응답을 확인하지 못했습니다.");
-}
-
 function validatePost(title, content) {
   if (typeof title !== "string" || !title.trim() || title.length > 100)
     throw new Error("게시글 제목은 1~100자로 입력해주세요.");
   if (typeof content !== "string" || !content.trim() || content.length > COMMUNITY_CONTENT_LIMIT)
     throw new Error("게시글 내용은 1~10,000자로 입력해주세요.");
-}
-export function normalizePost(post) {
-  if (
-    !post ||
-    post.id == null ||
-    typeof post.title !== "string" ||
-    typeof post.content !== "string"
-  )
-    throw new Error("게시글 응답에 id, title, content가 필요합니다.");
-  return {
-    id: String(post.id),
-    authorId: post.authorId,
-    categoryId: post.categoryId,
-    title: post.title,
-    body: post.content,
-    name:
-      post.authorNickname ||
-      post.author?.nickname ||
-      post.nickname ||
-      post.authorName ||
-      post.author?.name ||
-      post.name ||
-      (post.authorId == null ? "작성자 미제공" : `사용자 ${post.authorId}`),
-    time: post.createdAt ? new Date(post.createdAt).toLocaleDateString("ko-KR") : "",
-    category: post.categoryName || post.category?.name || `카테고리 ${post.categoryId}`,
-    likesCount: post.likesCount ?? post.likeCount,
-    commentsCount: post.commentsCount ?? post.commentCount,
-    imageUrls: Array.isArray(post.imageUrls)
-      ? post.imageUrls.filter(path => isPostPhoto(path, String(post.id)))
-      : [],
-  };
-}
-export async function listPosts(token, signal, { page, size } = {}) {
-  const data = await requestCommunity("/community/posts", token, { query: { page, size }, signal });
-  if (!Array.isArray(data)) throw new Error("게시글 목록이 배열이 아닙니다.");
-  return data.map(normalizePost);
-}
-export async function getPost(postId, token, signal) {
-  const post = normalizePost(await requestCommunity(`/community/posts/${id(postId)}`, token, { signal }));
-  if (post.id !== String(postId)) throw new Error("요청한 게시글을 확인하지 못했습니다. 다시 조회해주세요.");
-  return post;
 }
 export function createPost(title, content, token, categoryId) {
   if (!Number.isInteger(categoryId) || categoryId < 0)

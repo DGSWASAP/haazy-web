@@ -1,6 +1,8 @@
 @font-face {
   font-family: Archivo;
-  src: url("/brand/ArchivoBlack-Regular.ttf") format("truetype");
+  src:
+    url("/brand/ArchivoBlack-Regular.woff2") format("woff2"),
+    url("/brand/ArchivoBlack-Regular.ttf") format("truetype");
   font-display: swap;
 }
 :root {
@@ -648,6 +650,17 @@ fieldset {
 .field textarea,
 .field select {
   width: 100%;
+}
+.password-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.password-field button {
+  width: 4.4em;
+  padding-inline: 4px;
+  font-size: 13px;
 }
 .form .primary,
 .form .danger {

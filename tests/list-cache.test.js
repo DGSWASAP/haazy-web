@@ -135,6 +135,46 @@ test("many search terms cannot retain more than 32 inactive list results", async
   assert.deepEqual(store.snapshot("39"),{data:39});
 });
 
+test("manual refresh keeps the visible rows, drops older prefixes and combines repeated clicks", async () => {
+  const store = new ListCache();
+  const query = ["explore", 0, 12, ""];
+  const key = listKey("errands", query);
+  const detach = store.watch("errands", key, async () => ["old"], () => {});
+  store.watch("errands", "second", async () => ["visible"], () => {});
+  const leave = store.watch("lost", "other", async () => ["retained"], () => {});
+  await turn();
+  detach();
+  leave();
+  const next = deferred();
+  let attempts = 0;
+  function load(signal, reuse) {
+    attempts++;
+    assert.equal(reuse(query), undefined);
+    return next.promise;
+  }
+  const pending = store.refresh("second", load);
+  store.refresh("second", load);
+  assert.equal(attempts, 1);
+  assert.deepEqual(store.snapshot("second"), { data: ["visible"], refreshing: true });
+  assert.deepEqual(store.snapshot(key), { busy: true });
+  assert.deepEqual(store.snapshot("other"), { data: ["retained"] });
+  next.resolve(["new"]);
+  await pending;
+  assert.deepEqual(store.snapshot("second"), { data: ["new"] });
+});
+
+test("temporary failure after a manual refresh retains data but a denial removes it", async () => {
+  const store = new ListCache();
+  store.watch("community", "home", async () => [1], () => {});
+  await turn();
+  const fail = Object.assign(new Error("offline"), { status: 503 });
+  await store.refresh("home", async () => { throw fail; });
+  assert.deepEqual(store.snapshot("home"), { data: [1], refreshError: fail });
+  const denied = Object.assign(new Error("denied"), { status: 403 });
+  await store.refresh("home", async () => { throw denied; });
+  assert.deepEqual(store.snapshot("home"), { error: denied });
+});
+
 test("page reuse inherits the source age and respects query, domain and expiry", async () => {
   const store = new ListCache();
   const query = ["explore", 0, 12, "찾기"];
@@ -170,4 +210,99 @@ test("a write clears every prefix before subscribed pages reload, regardless of 
   store.invalidate("errands");
   await turn();
   assert.deepEqual(store.snapshot("next"), { data: ["reloaded"] });
+});
+
+test("the destination retains an in-flight home read through an unmount gap", async () => {
+  const store = new ListCache();
+  const pending = deferred();
+  let signal, reads = 0;
+  const load = (current) => {
+    reads++;
+    signal = current;
+    return pending.promise;
+  };
+  const leaveHome = store.watch("lost", "items", load, () => {});
+  const cancel = store.prepare("lost", "items", load);
+  leaveHome();
+  assert.equal(signal.aborted, false);
+  const leaveList = store.watch("lost", "items", load, () => {});
+  cancel();
+  pending.resolve(["item"]);
+  await turn();
+  assert.equal(reads, 1);
+  assert.deepEqual(store.snapshot("items"), { data: ["item"] });
+  leaveList();
+});
+
+test("canceling a shared navigation releases only its own pending read", async () => {
+  const store = new ListCache();
+  const pending = deferred();
+  let signal;
+  const leaveHome = store.watch("lost", "items", (current) => {
+    signal = current;
+    return pending.promise;
+  }, () => {});
+  const cancel = store.prepare("lost", "items", () => assert.fail("unexpected second read"));
+  cancel();
+  assert.equal(signal.aborted, false);
+  pending.resolve(["home"]);
+  await turn();
+  leaveHome();
+  assert.deepEqual(store.snapshot("items"), { data: ["home"] });
+});
+
+test("an abandoned transfer aborts when neither screen needs the pending result", async () => {
+  const store = new ListCache();
+  const pending = deferred();
+  let signal;
+  const leaveHome = store.watch("lost", "items", (current) => {
+    signal = current;
+    return pending.promise;
+  }, () => {});
+  const cancel = store.prepare("lost", "items", () => assert.fail("unexpected second read"));
+  leaveHome();
+  cancel();
+  assert.equal(signal.aborted, true);
+  pending.resolve(["late"]);
+  await turn();
+  assert.deepEqual(store.snapshot("items"), { busy: true });
+});
+
+test("a transferred read completed between screens is discarded if the destination never mounts", async () => {
+  const store = new ListCache();
+  const pending = deferred();
+  const leaveHome = store.watch("lost", "items", () => pending.promise, () => {});
+  const cancel = store.prepare("lost", "items", () => assert.fail("unexpected second read"));
+  leaveHome();
+  pending.resolve(["unseen"]);
+  await turn();
+  cancel();
+  assert.deepEqual(store.snapshot("items"), { busy: true });
+});
+
+test("a list can extend its own fresh prefix without lending in-flight data or extending its age", async () => {
+  const store = new ListCache();
+  const query = ["items"];
+  const key = listKey("lost", query);
+  const result = deferred();
+  let prefix;
+  store.watch("lost", key, async (_, reuse) => {
+    prefix = reuse(query);
+    return prefix ? result.promise : ["first"];
+  }, () => {});
+  await turn();
+  assert.equal(prefix, undefined);
+  const age = store.entries.get(key).updated;
+  const next = store.retry(key);
+  assert.deepEqual(prefix, ["first"]);
+  store.watch("lost", "other", async (_, reuse) => reuse(query) ?? [], () => {});
+  await turn();
+  assert.deepEqual(store.snapshot("other"), { data: [] });
+  result.resolve(["first", "second"]);
+  await next;
+  assert.equal(store.entries.get(key).updated, age);
+  assert.deepEqual(store.snapshot(key), { data: ["first", "second"] });
+  store.entries.get(key).updated = performance.now() - 3001;
+  await store.retry(key);
+  assert.equal(prefix, undefined);
 });

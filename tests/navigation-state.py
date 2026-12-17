@@ -79,7 +79,7 @@ def list_focus(page, handlers):
         expect(row).to_be_focused()
         assert row.evaluate("""el => {
             const style = getComputedStyle(el);
-            const parent = el.parentElement;
+            const parent = el.closest(".roomlist") || el.parentElement;
             const box = el.getBoundingClientRect(), clip = parent.getBoundingClientRect();
             const outset = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
             return el.matches(':focus-visible') && parseFloat(style.outlineWidth) > 0 &&
@@ -100,7 +100,16 @@ def list_focus(page, handlers):
     room = page.locator(".roomrow").first
     expect(room).to_be_visible()
     page.get_by_label("검색", exact=True).focus()
+    toggle = button(page, "대화방 정보 버튼 표시")
+    tab_to(toggle)
+    expect(toggle).to_have_attribute("aria-pressed", "false")
     tab_to(room)
+    page.keyboard.press("Shift+Tab")
+    expect(toggle).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(toggle).to_have_attribute("aria-pressed", "true")
+    tab_to(room)
+    tab_to(page.locator('.roomline a[href$="/members"]').first)
 
 
 def home_controls(page, handlers):
@@ -128,7 +137,7 @@ def home_controls(page, handlers):
         link = main.get_by_role("link", name=name + " 전체보기", exact=True)
         expect(link).to_have_attribute("href", path)
     poster = button(page, "포스터 크게 보기")
-    description = page.locator(".posterpanel [aria-live=polite]")
+    description = page.locator("#poster-description")
     original = page.viewport_size
     if original["width"] == 320:
         page.set_viewport_size({"width": 568, "height": 320})

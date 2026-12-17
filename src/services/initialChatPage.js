@@ -5,7 +5,7 @@ let prepared;
 
 export function prepareChatPage(session) {
   const controller = new AbortController();
-  const promise = import("./api/chat/chatApi").then(({ fetchConversationPage }) => {
+  const promise = import("./chatDirectory").then(({ fetchConversationPage }) => {
     if (controller.signal.aborted) throw controller.signal.reason;
     return fetchConversationPage({
       page: 0,

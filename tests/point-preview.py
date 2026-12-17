@@ -51,4 +51,55 @@ def failed_read_before_add(page, handlers):
     expect(page.get_by_text("체험 포인트 12 P", exact=False)).to_be_visible()
 
 
-run(two_tabs, failed_read_before_add)
+def presets(page, handlers):
+    login(page, "/me")
+    page.get_by_role("link", name="내 포인트", exact=True).press("Enter")
+    page.get_by_text("포인트 충전 체험", exact=True).press("Enter")
+    amount = field(page, "체험 포인트")
+    group = page.get_by_role("group", name="체험 금액 빠른 입력")
+    button(group, "+1,000").press("Enter")
+    expect(amount).to_have_value("1000")
+    button(group, "+5,000").click()
+    button(group, "+10,000").press("Space")
+    expect(amount).to_have_value("16000")
+    expect(page.get_by_text("입력 금액 16,000 P", exact=True)).to_have_count(1)
+    expect(page.get_by_text("체험 포인트 0 P", exact=False)).to_be_visible()
+    amount.fill("123")
+    expect(page.get_by_text("입력 금액 16,000 P", exact=True)).to_have_count(0)
+    button(group, "+1,000").click()
+    expect(amount).to_have_value("1123")
+    button(page, "체험 포인트 추가").press("Enter")
+    expect(page.get_by_text("체험 포인트 1,123 P", exact=False)).to_be_visible()
+    page.reload()
+    page.get_by_text("포인트 충전 체험", exact=True).click()
+    expect(page.get_by_text("체험 포인트 1,123 P", exact=False)).to_be_visible()
+    expect(amount).to_have_value("")
+
+
+def invalid_preset(page, handlers):
+    open_preview(page)
+    amount = field(page, "체험 포인트")
+    for invalid in ["-1", "0.5", "9007199254740991"]:
+        amount.fill(invalid)
+        expect(button(page, "+1,000")).to_be_disabled()
+        expect(amount).to_have_value(invalid)
+    amount.fill("")
+    amount.press("-")
+    expect(button(page, "+1,000")).to_be_disabled()
+    amount.press("Backspace")
+    expect(button(page, "+1,000")).to_be_enabled()
+    amount.fill("9007199254739991")
+    expect(button(page, "+1,000")).to_be_enabled()
+    expect(button(page, "+5,000")).to_be_disabled()
+    expect(page.get_by_text("체험 포인트 0 P", exact=False)).to_be_visible()
+
+
+def admin_has_no_preview(page, handlers):
+    login(page, "/me/points")
+    expect(page.get_by_role("link", name="회원 포인트 충전")).to_be_visible()
+    expect(page.get_by_text("포인트 충전 체험", exact=True)).to_have_count(0)
+    expect(page.get_by_role("group", name="체험 금액 빠른 입력")).to_have_count(0)
+
+
+run(two_tabs, failed_read_before_add, presets, invalid_preset)
+run(admin_has_no_preview, admin=True)

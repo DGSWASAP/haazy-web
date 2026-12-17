@@ -1,40 +1,31 @@
 import React, { useEffect, useLayoutEffect, useState, useRef } from "react";
 import {
-  Pencil,
-  HandHelping,
-  MessagesSquare,
-  ScanSearch,
   Heart,
   MapPin,
   ArrowRight,
   BookOpen,
   Share2,
+  MessageSquarePlus,
 } from "lucide-react";
 import { C, E, L, AI, Chat, Safety } from "../data";
-import { getErrandStatusLabel } from "../constants/errands";
-import { getLostStatusLabel } from "../constants/lostFound";
+import { boardConfig } from "./boardConfig";
 import { ROUTES } from "../routes/routes";
+import { PostDraft } from "./postDraft";
 import { sharedPostMessage } from "../routes/sharedPost";
 import { requestPhoto } from "../services/api/photoResponse";
+import { PostLocation } from "./postLocation";
 import { currentListCache, isTemporaryReadError } from "../services/listCache";
 import { roomOptions } from "../services/chatLabels";
-import { communityBoardQuery, communityPageSize, readCommunityBoard } from "../services/communityBoard";
 import {
   useApp,
   Link,
   go,
   usePageNavigation,
   useData,
-  useListData,
-  useBoardView,
-  useBoardPaging,
   Result,
   Empty,
   Title,
   Section,
-  Row,
-  SearchBox,
-  Pager,
   Field,
   Form,
   Action,
@@ -42,150 +33,33 @@ import {
   Feedback,
   useTask,
   Extras,
-  SecureImage,
-  FilePick,
-  asset,
   useRequestKey,
   useRequestScope,
   uuid,
   fmt,
   date,
 } from "./common";
-import { matchesBoardText, readErrandPage } from "../services/boardSearch";
-import { ErrandCard, PostRow } from "./home";
-import { FoundCard } from "./explore";
+import { FilePick, SecureImage, asset } from "./photos";
 import { Workflow } from "./workflow";
-const names = { community: "커뮤니티", errands: "심부름", lost: "분실물" };
-const detail = {
-  community: C.getPost,
-  errands: E.getErrand,
-  lost: L.getLostItem,
-};
 const target = {
   community: "COMMUNITY_POST",
   errands: "ERRAND",
   lost: "LOST_ITEM",
 };
-export function Boards({ parts: [kind, id, op] }) {
-  if (kind === "write")
-    return (
-      <>
-        <Title title="글쓰기" />
-        <div className="panel">
-          {[
-            [MessagesSquare, "community", "커뮤니티 글"],
-            [HandHelping, "errands", "심부름 요청"],
-            [ScanSearch, "lost", "분실·습득물 등록"],
-          ].map(([icon, k, n]) => (
-            <Row key={k} icon={icon} to={"/" + k + "/new"} title={n} />
-          ))}
-        </div>
-      </>
-    );
-  if (!id) return <BoardList kind={kind} />;
+export function Boards({ parts: [kind, id, op], state }) {
   if (id === "new") return <Editor kind={kind} />;
-  return <Existing kind={kind} id={id} edit={op === "edit"} />;
+  return <Existing kind={kind} id={id} edit={op === "edit"} state={state} />;
 }
-function BoardList({ kind }) {
-  const [{page, q, type}, update] = useBoardView({page:0, q:"", type:""});
-  const size = communityPageSize;
-  const keyword = q.trim();
-  const query = kind === "community" ? communityBoardQuery(page)
-    : kind === "lost" ? ["items"] : ["board", page, size, keyword];
-  const state = useListData(kind, query,
-    async (s) => {
-      if (kind === "community") return readCommunityBoard(page, s);
-      if (kind === "errands") {
-        const d = await readErrandPage(page, size, keyword, s);
-        return { items: d.content, more: page + 1 < d.totalPages };
-      }
-      return L.listLostItems(undefined, s);
-    },
-  );
-  const [list, turn] = useBoardPaging(page, state.busy, update);
-  return (
-    <>
-      <Title
-        title={names[kind]}
-        action={
-          <Link to={"/" + kind + "/new"} className="primary">
-            <Pencil size={17} /> 글쓰기
-          </Link>
-        }
-      />
-      <div className="tools">
-        <SearchBox
-          value={q}
-          onChange={(v) => {
-            update({page: kind === "community" || v.trim() === keyword ? page : 0, q:v});
-          }}
-          placeholder={
-            kind === "community"
-              ? "현재 페이지 게시글 검색"
-              : kind === "lost"
-                ? "제목·내용·장소 검색"
-                : "제목 또는 키워드로 검색"
-          }
-        />
-        {kind === "lost" && (
-          <select
-            aria-label="분실·습득 유형"
-            value={type}
-            onChange={(e) => update({type:e.target.value})}
-          >
-            <option value="">전체</option>
-            <option value="LOST">분실물</option>
-            <option value="FOUND">습득물</option>
-          </select>
-        )}
-      </div>
-      <Result state={state}>
-        {(data) => {
-          const { items, more } = kind === "lost" ? { items: data, more: false } : data;
-          const rows = items.filter(
-            (x) => (!type || x.type === type) && (kind === "errands" || matchesBoardText(x, q)),
-          );
-          return (
-            <>
-              <h2 className="sr" aria-live="polite" aria-atomic="true">
-                {keyword || type ? "검색 결과" : "게시글 목록"} · {page + 1}페이지에 {rows.length}개
-              </h2>
-              {rows.length ? (
-                <div
-                  ref={list}
-                  className={
-                    kind === "community" ? "panel communitylist" : "boardtiles"
-                  }
-                >
-                  {rows.map((x, i) =>
-                    kind === "community" ? (
-                      <PostRow key={x.id} p={x} />
-                    ) : kind === "errands" ? (
-                      <ErrandCard key={x.id} item={x} index={i} />
-                    ) : (
-                      <FoundCard key={x.id} item={x} />
-                    ),
-                  )}
-                </div>
-              ) : (
-                <Empty>{q.trim() || type ? "검색 결과가 없어요." : undefined}</Empty>
-              )}
-              <Pager page={page} set={turn} more={more} />
-            </>
-          );
-        }}
-      </Result>
-    </>
-  );
-}
-function Existing({ kind, id, edit }) {
+function Existing({ kind, id, edit, state }) {
   const navigate = usePageNavigation();
   const change = useTask();
   const [write, setWrite] = useState(null);
-  const { user } = useApp(),
-    state = useData((s) => detail[kind](id, undefined, s), [kind, id]);
+  const { user } = useApp();
   const progress = useRef(null);
   const restoreProgress = useRef(false);
+  const composer = useRef(null);
+  const [counts, setCounts] = useState(null);
+  const [sendingComment, setSendingComment] = useState(false);
   useLayoutEffect(() => {
     if (state.busy || !restoreProgress.current) return;
     restoreProgress.current = false;
@@ -212,17 +86,13 @@ function Existing({ kind, id, edit }) {
           );
         return (
           <>
-            <Title title={x.title} back={"/" + kind} />
+            <Title title={x.title} back={"/" + kind} action={kind === "community" && (
+              <CommentShortcut input={composer} counts={counts} disabled={sendingComment} />
+            )} />
             <article className="panel article">
               <div className="meta">
                 <img className="bylinepic" alt="" src="/brand/logo.webp" />
-                <span className="tag">
-                  {kind === "errands"
-                    ? getErrandStatusLabel(x.workflowStatus || x.status)
-                    : kind === "lost"
-                      ? getLostStatusLabel(x)
-                      : x.category}
-                </span>
+                <span className="tag">{boardConfig[kind].tag(x)}</span>
                 {(x.authorId ?? x.requesterId) && (
                   <Link to={"/members/" + (x.authorId ?? x.requesterId)}>
                     {x.name || x.requesterNickname || "작성자 프로필"}
@@ -283,7 +153,9 @@ function Existing({ kind, id, edit }) {
               </div>
               <Share kind={kind} item={x} />
             </article>
-            {kind === "community" && <Comments id={id} />}{" "}
+            {kind === "community" && (
+              <Comments id={id} input={composer} setCounts={setCounts} setSending={setSendingComment} />
+            )}
             {kind === "errands" && (
               <Workflow
                 item={x}
@@ -375,6 +247,38 @@ function Likes({ id }) {
     </Result>
   );
 }
+function DeviceShare({ open, title, url }) {
+  const task = useTask();
+  const { setError } = task;
+  const { start, cancel } = useRequestScope();
+  useLayoutEffect(() => {
+    if (!open) {
+      cancel();
+      setError("");
+    }
+  }, [open, cancel, setError]);
+  if (typeof navigator.share !== "function") return null;
+  async function share() {
+    const view = start();
+    const post = { title, url };
+    try {
+      // Keep this inside the user's click so the browser can open its chooser.
+      if (navigator.canShare && !navigator.canShare(post)) throw Error();
+      await navigator.share(post);
+    } catch (error) {
+      if (!view.aborted && error?.name !== "AbortError")
+        throw Error("기기 공유를 열지 못했어요. 웹 링크 복사를 이용해 주세요.");
+    }
+  }
+  return (
+    <span className="action">
+      <button type="button" disabled={task.busy} aria-busy={task.busy} onClick={() => task.run(share)}>
+        기기로 공유
+      </button>
+      <Feedback task={task} />
+    </span>
+  );
+}
 function Share({ kind, item }) {
   const [open, set] = useState(null);
   return (
@@ -387,45 +291,65 @@ function Share({ kind, item }) {
   );
 }
 function SharePicker({ kind, item, open }) {
-  const rooms = useData((s) => Chat.fetchConversations({ signal: s }), [], { keepOnReload: true }),
-    key = useRequestKey(),
+  const [ready, setReady] = useState(false);
+  const rooms = useData(async (signal) => {
+    const [picker, first] = await Promise.all([
+      import("./shareRooms").catch(() => {
+        throw Error("공유 화면을 불러오지 못했어요. 페이지를 새로고침해주세요.");
+      }),
+      Chat.fetchConversationPage({ signal }),
+    ]);
+    if (!signal.aborted) setReady(true);
+    return { ...picker, first };
+  }, [], { keepOnReload: true, enabled: open });
+  const key = useRequestKey(),
     sharing = useRequestScope(),
     copying = useRequestScope(),
     [manual, setManual] = useState(false),
     address = useRef(null),
     link = location.origin + location.pathname,
-    reopen = useRef(false),
-    [shared, setShared] = useState(""),
+    [shared, setShared] = useState([]),
     { announce } = useApp();
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) {
-      // Only cancel navigation. A sent request may still reach the room.
+      // A request already sent can still succeed. Never start the next one after close.
       sharing.cancel();
       copying.cancel();
-      reopen.current = true;
-    } else if (reopen.current) {
-      rooms.reload();
+      setReady(false);
     }
   }, [open]);
+  async function share(targets, multiple) {
+    const view = sharing.start();
+    const path = { errands: ROUTES.ERRAND_DETAIL, lost: ROUTES.LOST_FOUND_DETAIL, community: ROUTES.HOME }[kind];
+    const content = sharedPostMessage({ title: item.title, path, params: { id: item.id, postId: item.id } });
+    setShared([]);
+    const result = await rooms.data.deliver(targets, content, key, view);
+    if (result.sent.length && !multiple && !view.aborted) go("/chats/" + result.sent[0].id);
+    else setShared(result.sent);
+    return result;
+  }
   return (
     <div className="inset" hidden={!open}>
-      <Action
-        fn={async () => {
-          const view = copying.start();
-          try {
-            await navigator.clipboard.writeText(link);
-            if (view.aborted) return;
-            setManual(false);
-            announce("웹 링크를 복사했어요.");
-          } catch {
-            if (view.aborted) return;
-            setManual(true);
-            address.current?.focus();
-          }
-        }}
-      >
-        웹 링크 복사
-      </Action>
+      <div className="actions">
+        <DeviceShare open={open} title={item.title} url={link} />
+        <Action
+          fn={async () => {
+            const view = copying.start();
+            try {
+              await navigator.clipboard.writeText(link);
+              if (view.aborted) return;
+              setManual(false);
+              announce("웹 링크를 복사했어요.");
+            } catch {
+              if (view.aborted) return;
+              setManual(true);
+              address.current?.focus();
+            }
+          }}
+        >
+          웹 링크 복사
+        </Action>
+      </div>
       {manual && (
         <label className="field">
           <span role="status">자동으로 복사할 수 없어요. 아래 링크를 직접 복사해 주세요.</span>
@@ -439,67 +363,21 @@ function SharePicker({ kind, item, open }) {
           />
         </label>
       )}
-      {shared && <p role="status">공유했어요. <Link to={"/chats/" + shared}>대화방 보기</Link></p>}
       <Result state={rooms}>
-        {(list) =>
-          list.length ? (
-            <Form
-              label="채팅으로 공유"
-              onSave={async (d) => {
-                setShared("");
-                const view = sharing.start();
-                const path = {
-                  errands: ROUTES.ERRAND_DETAIL,
-                  lost: ROUTES.LOST_FOUND_DETAIL,
-                  community: ROUTES.HOME,
-                }[kind];
-                await Chat.createChatMessage({
-                  conversationId: d.room,
-                  content: sharedPostMessage({
-                    title: item.title,
-                    path,
-                    params: { id: item.id, postId: item.id },
-                  }),
-                  requestId: key.get(d.room),
-                });
-                key.confirm(d.room);
-                if (view.aborted) setShared(d.room);
-                else go("/chats/" + d.room);
-              }}
-            >
-              <ShareDestination rooms={list} />
-            </Form>
-          ) : (
-            <Empty>공유할 대화방이 없어요.</Empty>
-          )
-        }
+        {({ ShareRooms, first }) => (
+          <ShareRooms first={first} open={open} ready={ready && !rooms.refreshError} share={share}>
+            {shared.length > 0 && (
+              <div role="status" className="actions">
+                {shared.length}개 대화방에 공유했어요.
+                {roomOptions(shared).map(([id, label]) => (
+                  <Link key={id} to={"/chats/" + id}>{label} 대화방 보기</Link>
+                ))}
+              </div>
+            )}
+          </ShareRooms>
+        )}
       </Result>
     </div>
-  );
-}
-function ShareDestination({ rooms }) {
-  const [room, setRoom] = useState("");
-  const options = roomOptions(rooms);
-  const destination = options.find(([id]) => String(id) === room)?.[1];
-  // The native selector resets when a refresh removes the chosen option.
-  useLayoutEffect(() => {
-    if (room && !destination) setRoom("");
-  }, [room, destination]);
-  return (
-    <>
-      <Field
-        name="room"
-        label="공유할 대화방"
-        value=""
-        options={[["", "대화방 선택"], ...options]}
-        onChange={(event) => setRoom(event.target.value)}
-      />
-      {destination && (
-        <small>
-          <strong>{destination}</strong> 대화방에 이 글의 링크를 보냅니다.
-        </small>
-      )}
-    </>
   );
 }
 function commentText(value) {
@@ -507,8 +385,54 @@ function commentText(value) {
   if (!content) throw Error("내용을 입력해 주세요.");
   return content;
 }
-function Comments({ id }) {
-  const s = useData((signal) => C.listComments(id, undefined, signal), [id], { keepOnReload: true });
+function CommentShortcut({ input, counts, disabled }) {
+  let total = null;
+  if (counts) {
+    total = 0;
+    for (const { n } of counts.values()) {
+      if (n == null) { total = null; break; }
+      total += n;
+    }
+  }
+  return (
+    <button type="button" className="comment-shortcut" disabled={disabled}
+      aria-label="댓글 작성으로 이동" aria-controls="post-comment" aria-describedby="comment-count"
+      onClick={() => input.current?.focus()}>
+      <MessageSquarePlus size={15} aria-hidden="true" /> 댓글
+      <span id="comment-count" aria-live="polite">
+        {total == null ? (
+          <><span aria-hidden="true">—</span><span className="sr">개수 미확인</span></>
+        ) : fmt(total) + "개"}
+      </span>
+    </button>
+  );
+}
+// A full read includes replies. Retain a newer thread read if the older
+// full request finishes last. Only keep threads whose root still exists.
+function fullCounts(previous, { list, order }) {
+  const counts = new Map([[null, { n: 0, order }]]);
+  for (const row of list) {
+    const key = row.parentId == null ? null : String(row.parentId);
+    if (counts.get(key)?.order > order) continue;
+    counts.set(key, { n: (counts.get(key)?.n ?? 0) + 1, order });
+    if (key === null) {
+      const thread = String(row.id);
+      const latest = previous?.get(thread);
+      if (latest?.order > order) counts.set(thread, latest);
+      else if (!counts.has(thread)) counts.set(thread, { n: 0, order });
+    }
+  }
+  return counts;
+}
+function Comments({ id, input, setCounts, setSending }) {
+  const sequence = useRef(0);
+  const s = useData(async (signal) => ({
+    order: ++sequence.current,
+    list: await C.listComments(id, undefined, signal),
+  }), [id], { keepOnReload: true });
+  useEffect(() => {
+    setCounts(previous => s.data && !s.refreshError ? fullCounts(previous, s.data) : null);
+  }, [s.data, s.refreshError, setCounts]);
   return (
     <Section title="댓글">
       <div className="panel article">
@@ -516,18 +440,24 @@ function Comments({ id }) {
           label="댓글 등록"
           resetOnSuccess
           onSave={async (d) => {
-            await C.createComment(id, commentText(d.content));
-            s.reload();
+            const content = commentText(d.content);
+            setSending(true);
+            try {
+              await C.createComment(id, content);
+              s.reload();
+            } finally {
+              setSending(false);
+            }
           }}
         >
-          <Field name="content" label="댓글" maxLength={1000} />
+          <Field ref={input} id="post-comment" name="content" label="댓글" maxLength={1000} />
         </Form>
         <Result state={s}>
-          {(list) =>
+          {({ list }) =>
             list
               .filter((x) => x.parentId == null)
               .map((x) => (
-                <Comment key={x.id} x={x} post={id} after={s.reload} />
+                <Comment key={x.id} x={x} post={id} after={s.reload} setCounts={setCounts} sequence={sequence} />
               ))
           }
         </Result>
@@ -535,16 +465,28 @@ function Comments({ id }) {
     </Section>
   );
 }
-function Comment({ x, post, parent, after }) {
+function Comment({ x, post, parent, after, setCounts, sequence }) {
   const { user } = useApp(),
     change = useTask(),
     [expanded, setExpanded] = useState(null);
   const mine = String(x.authorId) === String(user.id);
-  function update(write) {
+  const lastOperation = useRef(null);
+  function update(operation, write) {
     return change.run(async () => {
+      lastOperation.current = operation;
       await write();
       after();
     });
+  }
+  function cancelEdit(event) {
+    // Closing the disclosure alone keeps the draft. Only an explicit cancel
+    // resets this edit form to the most recently loaded comment.
+    const button = event.currentTarget;
+    button.form.reset();
+    if (lastOperation.current === "edit") change.setError("");
+    const panel = button.closest("details");
+    panel.open = false;
+    panel.querySelector("summary").focus();
   }
   return (
     <div className="comment">
@@ -566,10 +508,10 @@ function Comment({ x, post, parent, after }) {
         )}
         {mine ? (
           <>
-            <Extras title="내용 수정">
+            <CommentEditor>
               <Form
                 disabled={change.busy}
-                onSave={(d) => update(() => C.updateComment(post, x.id, commentText(d.content)))}
+                onSave={(d) => update("edit", () => C.updateComment(post, x.id, commentText(d.content)))}
               >
                 <Field
                   name="content"
@@ -577,12 +519,15 @@ function Comment({ x, post, parent, after }) {
                   value={x.content}
                   maxLength={1000}
                 />
+                <button type="button" onClick={cancelEdit}>
+                  {parent ? "답글 수정 취소" : "댓글 수정 취소"}
+                </button>
               </Form>
-            </Extras>
+            </CommentEditor>
             <Action
               disabled={change.busy}
               ask="댓글을 삭제할까요?"
-              fn={() => update(() => parent
+              fn={() => update("delete", () => parent
                 ? C.deleteReply(post, parent, x.id)
                 : C.deleteComment(post, x.id))}
             >
@@ -595,16 +540,39 @@ function Comment({ x, post, parent, after }) {
         )}
       </div>
       {/* Mount on first use, then keep the draft and any pending submission while collapsed. */}
-      {expanded !== null && <Replies id={post} parent={x.id} expanded={expanded} />}
+      {expanded !== null && (
+        <Replies id={post} parent={x.id} expanded={expanded} setCounts={setCounts} sequence={sequence} />
+      )}
     </div>
   );
 }
-function Replies({ id, parent, expanded }) {
+function setThreadCount(setCounts, key, n, order) {
+  setCounts(current => {
+    if (!current?.has(key) || current.get(key).order > order) return current;
+    return new Map(current).set(key, { n, order });
+  });
+}
+function Replies({ id, parent, expanded, setCounts, sequence }) {
+  const key = String(parent);
+  const started = useRef(0);
   const s = useData(
-    (signal) => C.listReplies(id, parent, undefined, signal),
+    (signal) => {
+      started.current = ++sequence.current;
+      return C.listReplies(id, parent, undefined, signal);
+    },
     [id, parent],
     { keepOnReload: true, enabled: expanded },
   );
+  useEffect(() => {
+    if (s.busy) return;
+    const n = s.refreshError ? null : s.data?.length ?? null;
+    setThreadCount(setCounts, key, n, started.current);
+  }, [s.busy, s.data, s.refreshError, key, setCounts]);
+  function reload() {
+    // A collapsed thread waits until the next expansion to read its replies.
+    setThreadCount(setCounts, key, null, ++sequence.current);
+    s.reload();
+  }
   return (
     <div className="inset" hidden={!expanded}>
       <Result state={s}>
@@ -615,7 +583,7 @@ function Replies({ id, parent, expanded }) {
               x={x}
               post={id}
               parent={parent}
-              after={s.reload}
+              after={reload}
             />
           ))
         }
@@ -625,7 +593,7 @@ function Replies({ id, parent, expanded }) {
         resetOnSuccess
         onSave={async (d) => {
           await C.createReply(id, parent, commentText(d.content));
-          s.reload();
+          reload();
         }}
       >
         <Field name="content" label="답글" maxLength={1000} />
@@ -643,11 +611,25 @@ async function removePhoto(kind, item, photo, signal) {
     // A previous DELETE may have succeeded without a response. A 404 alone
     // doesn't tell us whether the photo, or the whole record, is missing.
     if (error.status !== 404 || signal.aborted || currentListCache() !== cache) throw error;
-    const fresh = await detail[kind](item.id, undefined, signal);
+    const fresh = await boardConfig[kind].read(item.id, undefined, signal);
     if (!Array.isArray(fresh.photos) || fresh.photos.some(same)) throw error;
     cache.invalidate(kind);
     return fresh.photos;
   }
+}
+function CommentEditor({ children }) {
+  // After the first open, folding the panel must keep an unsaved edit or a
+  // pending submission. Other rows need only their summary until then.
+  const [started, start] = useState(false);
+  return (
+    <details className="extra" onToggle={({ currentTarget }) => {
+      if (currentTarget.open) start(true);
+    }}>
+      {/* The native toggle event can arrive after a fast keyboard Tab. */}
+      <summary onClick={() => start(true)}>내용 수정</summary>
+      {started && <div>{children}</div>}
+    </details>
+  );
 }
 function Preview({ file }) {
   const [url, set] = useState("");
@@ -657,6 +639,13 @@ function Preview({ file }) {
     return () => URL.revokeObjectURL(u);
   }, [file]);
   return url && <img src={url} alt={file.name} />;
+}
+async function generateDraft({ photo, postType, context }, signal) {
+  try {
+    return await AI.generatePostDraft(photo, postType, context, undefined, signal);
+  } catch (error) {
+    throw Error(AI.draftErrorMessage(error));
+  }
 }
 function Editor({ kind, item }) {
   const { announce } = useApp();
@@ -696,6 +685,12 @@ function Editor({ kind, item }) {
       result?.scrollIntoView({ block: "nearest" });
     }
   }, [submitting, uncertain, upload.error]);
+  function keepSelection(next) {
+    draft.cancel();
+    if (photoTarget === null) photoTask.setError("");
+    setPhotos(next);
+    picker.current?.focus();
+  }
   const editingPost = kind === "community" && !!item;
   const category = useData(
     async (s) => {
@@ -807,7 +802,7 @@ function Editor({ kind, item }) {
   };
   return (
     <>
-      <Title title={names[kind] + (item ? " 수정" : " 글쓰기")} back={back} />
+      <Title title={boardConfig[kind].title + (item ? " 수정" : " 글쓰기")} back={back} />
       <div className="panel editor posteditor" onChangeCapture={draft.cancel}>
         {old && (
           <Gallery
@@ -819,6 +814,7 @@ function Editor({ kind, item }) {
               kind === "community"
                 ? undefined
                 : (photo, button) => photoTask.run(async () => {
+                    draft.cancel();
                     setPhotoTarget(photo);
                     if (button === document.activeElement) deleting.current = button;
                     const photos = await removePhoto(kind, old, photo, submission.start());
@@ -851,19 +847,20 @@ function Editor({ kind, item }) {
             <small id="post-photo-count" className="photocount" aria-live="polite" aria-atomic="true">
               {photos.length + (old?.photos?.length || 0)} / 5장
             </small>
+            {photos.length > 1 && (
+              <button type="button" className="clear-photos" disabled={locked} onClick={() => keepSelection([])}>
+                새 사진 {photos.length}장 모두 빼기
+              </button>
+            )}
             {photoTarget === null && <Feedback task={photoTask} reveal />}
             <div className="previews">
               {photos.map((a, i) => (
                 <div key={a.key}>
                   <Preview file={a.file} />
                   <button
+                    type="button"
                     disabled={locked}
-                    onClick={() => {
-                      draft.cancel();
-                      if (photoTarget === null) photoTask.setError("");
-                      setPhotos(photos.filter((_, j) => i !== j));
-                      picker.current?.focus();
-                    }}
+                    onClick={() => keepSelection(photos.filter((_, j) => i !== j))}
                   >
                     {i + 1}번 삭제
                   </button>
@@ -873,46 +870,22 @@ function Editor({ kind, item }) {
           </>
         )}
         {photos.length > 0 && !saved && !uncertain && (
-          <Extras title="사진으로 AI 초안 작성">
-            <label className="field">
-              추가 설명
-              <input
-                value={ctx}
-                disabled={locked}
-                onChange={(e) => setCtx(e.target.value)}
-                maxLength={1000}
-              />
-            </label>
-            <Action
-              disabled={locked}
-              pendingText="AI 초안을 만들고 있어요. 입력 내용을 바꾸면 요청이 취소됩니다."
-              ask={
-                title || content
-                  ? "작성한 제목과 본문을 초안으로 바꿀까요?"
-                  : null
-              }
-              fn={async () => {
-                const signal = draft.start();
-                try {
-                  const d = await AI.generatePostDraft(
-                    photos[0],
-                    kind === "lost" ? type : kind === "errands" ? "ERRAND" : "COMMUNITY",
-                    ctx,
-                    undefined,
-                    signal,
-                  );
-                  if (signal.aborted) return;
-                  setTitle(d.title);
-                  setBody(d.content);
-                  announce("AI 초안을 제목과 내용에 넣었어요.");
-                } catch (error) {
-                  if (!signal.aborted) throw Error(AI.draftErrorMessage(error));
-                }
-              }}
-            >
-              첫 사진으로 초안 만들기
-            </Action>
-          </Extras>
+          <PostDraft
+            photos={photos}
+            postType={kind === "lost" ? type : kind === "errands" ? "ERRAND" : "COMMUNITY"}
+            context={ctx}
+            setContext={setCtx}
+            title={title}
+            content={content}
+            disabled={locked}
+            request={draft}
+            generate={generateDraft}
+            apply={(result) => {
+              setTitle(result.title);
+              setBody(result.content);
+              announce("AI 초안을 제목과 내용에 넣었어요.");
+            }}
+          />
         )}
         <Result state={category}>
           {(cats) => (
@@ -969,45 +942,12 @@ function Editor({ kind, item }) {
                 />
               </label>
               {kind !== "community" && (
-                <>
-                  <label className="field">
-                    장소
-                    <input
-                      value={loc}
-                      required={kind === "lost"}
-                      maxLength={255}
-                      onChange={(e) => {
-                        locationRequest.cancel();
-                        setLoc(e.target.value);
-                      }}
-                    />
-                  </label>
-                  <Action
-                    fn={() =>
-                      new Promise((resolve, reject) => {
-                        const signal = locationRequest.start();
-                        navigator.geolocation.getCurrentPosition(
-                          (p) => {
-                            if (signal.aborted) return resolve();
-                            setLoc(
-                              "위도 " +
-                                p.coords.latitude.toFixed(3) +
-                                ", 경도 " +
-                                p.coords.longitude.toFixed(3),
-                            );
-                            resolve();
-                          },
-                          () => signal.aborted
-                            ? resolve()
-                            : reject(Error("위치를 확인할 수 없습니다. 직접 입력해주세요.")),
-                          { timeout: 10000 },
-                        );
-                      })
-                    }
-                  >
-                    현재 위치 사용
-                  </Action>
-                </>
+                <PostLocation
+                  value={loc}
+                  onChange={setLoc}
+                  required={kind === "lost"}
+                  request={locationRequest}
+                />
               )}
               {kind === "errands" && (
                 <Field

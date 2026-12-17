@@ -1,4 +1,5 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { useImageVisibility } from "./useImageVisibility";
 import { matchesBoardText } from "../services/boardSearch";
 import {
   ArrowLeft,
@@ -15,7 +16,8 @@ import {
   Pause,
   Play,
 } from "lucide-react";
-import { C, E, L, Me, Notices } from "../data";
+import { C, E, Me, Notices } from "../data";
+import { useBoardItems } from "./useBoardItems";
 import { requestPhoto } from "../services/api/photoResponse";
 import { getErrandStatusLabel } from "../constants/errands";
 import {
@@ -24,6 +26,7 @@ import {
   Section,
   Row,
   Result,
+  ListRefresh,
   Empty,
   useData,
   useListData,
@@ -34,43 +37,6 @@ import {
   date,
   SearchBox,
 } from "./common";
-
-function useHomeImage(defer, layoutReady) {
-  const mobileQuery = "(max-width: 700px)";
-  const margin = 120;
-  const ref = useRef(null);
-  const [near, setNear] = useState(() =>
-    defer && (!matchMedia(mobileQuery).matches || typeof IntersectionObserver !== "function"),
-  );
-  const ready = !defer || near;
-  const reveal = () => setNear(true);
-
-  useLayoutEffect(() => {
-    const target = ref.current;
-    if (ready || !layoutReady || !target) return;
-    const mobile = matchMedia(mobileQuery);
-    const { top, bottom } = target.getBoundingClientRect();
-    if (!mobile.matches || typeof IntersectionObserver !== "function" ||
-        (top < innerHeight + margin && bottom > -margin)) {
-      setNear(true);
-      return;
-    }
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) setNear(true);
-    }, { rootMargin: `${margin}px 0px` });
-    const resize = () => {
-      if (!mobile.matches) setNear(true);
-    };
-    observer.observe(target);
-    mobile.addEventListener("change", resize);
-    return () => {
-      observer.disconnect();
-      mobile.removeEventListener("change", resize);
-    };
-  }, [ready, layoutReady]);
-
-  return { ref, ready, reveal };
-}
 
 export function ItemPicture({ url, load, alt = "", kind, ready = true }) {
   const [src, setSrc] = useState(null);
@@ -109,16 +75,19 @@ export function ItemPicture({ url, load, alt = "", kind, ready = true }) {
     />
   );
 }
-export function ErrandCard({ item, compact = false, board = false }) {
+export function ErrandCard({ item, compact = false, board = false, deferPhoto = board }) {
   const photo = E.getErrandPhotos(item)[0],
     status = item.workflowStatus || item.status;
+  const image = useImageVisibility(deferPhoto && photo?.url);
   return (
     <Link
       className={compact ? "offer compact" : "offer"}
       to={"/errands/" + item.id}
+      onFocus={image.reveal}
     >
-      <div className="offerimg">
+      <div className="offerimg" ref={image.ref}>
         <ItemPicture
+          ready={image.ready}
           kind={board ? "errand" : undefined}
           url={photo?.url}
           load={(signal) => requestPhoto(photo.url, undefined, signal)}
@@ -145,11 +114,11 @@ export function ErrandCard({ item, compact = false, board = false }) {
     </Link>
   );
 }
-export function PostRow({ p, deferPhoto = false, layoutReady = true }) {
+export function PostRow({ p, eager = false, layoutReady = true }) {
   const photo = p.imageUrls?.[0];
-  const image = useHomeImage(deferPhoto && Boolean(photo), layoutReady);
+  const image = useImageVisibility(photo, { eager, layoutReady });
   return (
-    <Link to={"/community/" + p.id} className="postrow" onFocus={deferPhoto && photo ? image.reveal : undefined}>
+    <Link to={"/community/" + p.id} className="postrow" onFocus={image.reveal}>
       {p.imageUrls?.length > 0 && (
         <span className="postthumb" ref={image.ref}>
           <ItemPicture
@@ -197,17 +166,62 @@ const posterDescriptions = [
   "혼자 고민하던 순간, 연결이 시작된다. 코드가 안 풀리거나 물건을 잃어버렸다면 우리 학교에 물어봐요.",
   "학교생활 퀘스트, 혼자 깨지 마. 막힌 코드 질문하기, 필요한 도움 부탁하기, 분실물 등록하기.",
 ];
-function PosterGallery({ layoutReady }) {
+function PosterGallery({ eager, layoutReady }) {
   const count = posterDescriptions.length;
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [index, select] = useState(2),
     [open, setOpen] = useState(false),
+    [playing, setPlaying] = useState(!reducedMotion),
+    [hovered, setHovered] = useState(false),
+    [inView, setInView] = useState(() => typeof IntersectionObserver !== "function"),
+    [loaded, setLoaded] = useState(null),
     dialog = useRef(null);
-  const image = useHomeImage(true, layoutReady);
+  const image = useImageVisibility(true, { eager, layoutReady });
   useEffect(() => {
     if (open) dialog.current.showModal();
   }, [open]);
+  useEffect(() => {
+    if (reducedMotion) setPlaying(false);
+  }, [reducedMotion]);
+  useEffect(() => {
+    if (!image.ready || typeof IntersectionObserver !== "function") return;
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting));
+    observer.observe(image.ref.current);
+    return () => observer.disconnect();
+  }, [image.ready, image.ref]);
+  useEffect(() => {
+    if (!playing || !inView || hovered || open || loaded !== index) return;
+    let timer;
+    function schedule() {
+      clearTimeout(timer);
+      if (!document.hidden) {
+        timer = setTimeout(() => select((index + 1) % count), 5500);
+      }
+    }
+    document.addEventListener("visibilitychange", schedule);
+    schedule();
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
+    };
+  }, [playing, inView, hovered, open, loaded, index, count]);
+  function move(direction) {
+    setPlaying(false);
+    select((index + direction + count) % count);
+  }
   return (
-    <section className="posterpanel" onFocus={image.reveal}>
+    <section
+      className="posterpanel"
+      aria-label="홍보 포스터"
+      onFocus={({ target }) => {
+        image.reveal();
+        if (target.matches(":focus-visible")) setPlaying(false);
+      }}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse") setHovered(true);
+      }}
+      onPointerLeave={() => setHovered(false)}
+    >
       <header>
         <h2>
           사용자와 만드는 <img src="/brand/wordmark-deco.svg" alt="haazy" />
@@ -225,29 +239,31 @@ function PosterGallery({ layoutReady }) {
       >
         <img
           src={image.ready ? "/brand/poster-" + (index + 1) + ".webp" : undefined}
+          onLoad={() => setLoaded(index)}
+          onError={() => setLoaded(index)}
           alt=""
         />
         <span>
           <ArrowUpRight size={16} />
         </span>
       </button>
-      <span id="poster-description" className="sr" aria-live="polite" aria-atomic="true">
+      <span id="poster-description" className="sr" aria-live={playing ? "off" : "polite"} aria-atomic="true">
         {count}장 중 {index + 1}번째. {posterDescriptions[index]}
       </span>
       <div className="posternav">
         <span>홍보 포스터</span>
         <div>
           <button
-            onClick={() => select((index + count - 1) % count)}
-            aria-label="이전 포스터"
+            aria-label={playing ? "포스터 자동 넘김 정지" : "포스터 자동 넘김 시작"}
+            onClick={() => setPlaying(!playing)}
           >
+            {playing ? <Pause size={14} /> : <Play size={14} />}
+          </button>
+          <button onClick={() => move(-1)} aria-label="이전 포스터">
             <ArrowLeft size={15} />
           </button>
           <small aria-hidden="true">{index + 1} / {count}</small>
-          <button
-            onClick={() => select((index + 1) % count)}
-            aria-label="다음 포스터"
-          >
+          <button onClick={() => move(1)} aria-label="다음 포스터">
             <ArrowRight size={15} />
           </button>
         </div>
@@ -386,7 +402,7 @@ function Balance() {
 export function Home() {
   const { user } = useApp(),
     [{ search }, updateView] = useBoardView({ search: "" }),
-    showBalance = !useMediaQuery("(max-width: 700px)");
+    desktop = !useMediaQuery("(max-width: 700px)");
   const errands = useListData("errands", ["home", 0, 20], (s) => E.listErrands({ size: 20 }, undefined, s));
   const community = useListData("community", ["home", 0, 8], (s) =>
     C.listPosts(undefined, s, { page: 0, size: 8 }),
@@ -394,7 +410,7 @@ export function Home() {
   const notices = useListData("notices", ["home", 0, 2], (s) =>
     Notices.listNotices({ size: 2 }, undefined, s),
   );
-  const lost = useListData("lost", ["items"], (s) => L.listLostItems(undefined, s));
+  const lost = useBoardItems("lost", 0, "", search.trim() ? Infinity : 3);
   // The mobile sections stack. Wait for the preceding placeholders to settle
   // before testing where an image falls relative to the viewport.
   const communityPositionReady = !errands.busy && !lost.busy;
@@ -406,13 +422,23 @@ export function Home() {
   return (
     <div className="homeview">
       <header className="homeheading">
-        <h1>홈</h1>
+        <div className="home-modes">
+          <h1>홈</h1>
+          <Link to="/errands/random">
+            <svg aria-hidden="true" width="15" height="20" viewBox="0 0 22 29" fill="none" stroke="currentColor">
+              <circle cx="10" cy="10" r="9" strokeWidth="2" />
+              <path d="M3 15.5V24C3 26.2 4.8 28 7 28H13C15.2 28 17 26.2 17 24V15.56M17 21L21.5 17" strokeWidth="2" />
+            </svg>
+            랜덤 매칭
+          </Link>
+        </div>
         <SearchBox
           label="홈에서 검색"
           placeholder="심부름, 분실물, 게시글 검색"
           value={search}
           onChange={search => updateView({ search })}
         />
+        <ListRefresh lists={[errands, lost, community, notices]} label="홈 목록 새로고침" />
       </header>
       <div className="homecolumns">
         <div className="homestream">
@@ -475,7 +501,7 @@ export function Home() {
                       .filter(matches)
                       .slice(0, 3)
                       .map((p) => (
-                        <PostRow key={p.id} p={p} deferPhoto layoutReady={communityPositionReady} />
+                        <PostRow key={p.id} p={p} eager={desktop} layoutReady={communityPositionReady} />
                       ))
                   ) : (
                     <Empty>{noResults}</Empty>
@@ -497,9 +523,9 @@ export function Home() {
                 <ChevronRight size={17} />
               </Link>
             </div>
-            {showBalance && <Balance />}
+            {desktop && <Balance />}
           </div>
-          <PosterGallery layoutReady={communityPositionReady && !community.busy} />
+          <PosterGallery eager={desktop} layoutReady={communityPositionReady && !community.busy} />
           <Section title="공지사항" to="/notices" moreLabel="공지사항 전체보기">
             <div className="panel">
               <Result state={notices}>

@@ -881,6 +881,16 @@
    "hasNext": false
   }
  },
+ "/api/users/me/blocks?page=0&size=100": {
+  "json": {
+   "content": [],
+   "page": 0,
+   "size": 100,
+   "totalElements": 0,
+   "totalPages": 0,
+   "hasNext": false
+  }
+ },
  "/api/users/me/notification-settings": {
   "json": {
    "pushEnabled": true,
@@ -1258,6 +1268,16 @@
    "content": [],
    "page": 0,
    "size": 50,
+   "totalElements": 0,
+   "totalPages": 0,
+   "hasNext": false
+  }
+ },
+ "/api/errands/me/applications?page=0&size=100": {
+  "json": {
+   "content": [],
+   "page": 0,
+   "size": 100,
    "totalElements": 0,
    "totalPages": 0,
    "hasNext": false

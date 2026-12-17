@@ -3,7 +3,9 @@ import { Auth } from "../data";
 import { REGEX } from "../constants/regex";
 import { validateNewPassword } from "../constants/password";
 import { Form, Field, Action, Link, go, useRequestScope } from "./common";
-import { PasswordReset } from "./passwordReset";
+import { lazyRoute, RouteContent } from "./routeContent";
+
+const PasswordReset = lazyRoute(() => import("./passwordReset"));
 
 const googleLoadError = "Google 인증 화면을 열 수 없습니다.";
 const googleButtonUrl = "https://accounts.google.com/gsi/button";
@@ -217,15 +219,102 @@ export function Google({ onCredential, emailAlternative = false }) {
     </div>
   );
 }
+// Keep the countdown local to this step. The server decides whether a code
+// is still valid, including after the browser has been suspended.
+function SignupCode({ email, request, retryAt, onCooldown, onVerified }) {
+  const [clock, setClock] = useState(Date.now);
+  const [resending, setResending] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const seconds = Math.max(0, Math.ceil((retryAt - clock) / 1000));
+  useEffect(() => {
+    function tick() {
+      const now = Date.now();
+      setClock(now);
+      if (now >= retryAt) clearInterval(timer);
+    }
+    const timer = setInterval(tick, 1000);
+    tick();
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [retryAt]);
+
+  async function resend() {
+    if (Date.now() < retryAt) return;
+    const signal = request.start();
+    setResending(true);
+    try {
+      await Auth.sendEmailVerification(email, signal);
+      if (signal.aborted) return;
+      onCooldown();
+      setRevision((value) => value + 1);
+    } catch (error) {
+      if (signal.aborted) return;
+      if (error.status === 429) onCooldown();
+      throw error;
+    } finally {
+      if (!signal.aborted) setResending(false);
+    }
+  }
+
+  return (
+    <Form
+      key={revision}
+      label="인증하기"
+      disabled={resending}
+      onSave={async ({ code }) => {
+        const signal = request.start();
+        const receipt = await Auth.confirmEmailVerification(email, code, signal);
+        if (signal.aborted) return;
+        if (!receipt?.verificationToken || !(receipt.expiresIn > 0))
+          throw Error("인증 응답을 확인해주세요.");
+        onVerified(receipt);
+      }}
+    >
+      <Field
+        name="code"
+        label="인증번호"
+        pattern="[0-9]{6}"
+        inputMode="numeric"
+        autoFocus
+        aria-describedby="signup-code-email signup-code-help"
+        autoComplete="one-time-code"
+      />
+      <small id="signup-code-help">가장 최근에 받은 인증번호를 입력해 주세요. 발급 후 1분간 유효해요.</small>
+      <Action fn={resend} disabled={seconds > 0} pendingText="인증번호를 보내고 있어요."
+        aria-label="인증번호 다시 보내기" aria-describedby="signup-resend-timer">
+        인증번호 다시 보내기
+        <span id="signup-resend-timer" role="timer">{seconds ? `(${seconds}초)` : ""}</span>
+      </Action>
+    </Form>
+  );
+}
+
 export function AuthPage({ route, logoutWarning, storageWarning }) {
   const reset = route.split("?")[0] === "/login/reset-password";
   const signup = route.startsWith("/signup"),
     [step, setStep] = useState(0),
     [email, setEmail] = useState(""),
+    [retryAt, setRetryAt] = useState(0),
     [expired, setExpired] = useState(false),
     [proof, setProof] = useState(null);
   const emailRequest = useRequestScope();
+  const recentCodes = useRef(new Map());
+
+  function startCooldown(address) {
+    const now = Date.now();
+    for (const [key, until] of recentCodes.current) {
+      if (until <= now) recentCodes.current.delete(key);
+    }
+    const until = now + 60_000;
+    recentCodes.current.set(address, until);
+    setRetryAt(until);
+  }
+
   const page = useRef(null);
+  const loginLink = useRef(null);
 
   async function loginWithEmail(email, password) {
     if (await Auth.login(email, password, emailRequest.start())) next();
@@ -244,6 +333,7 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
     emailRequest.cancel();
     setProof(null);
     setExpired(hasExpired);
+    if (hasExpired) recentCodes.current.delete(email);
     setStep(0);
   }
   const next = () => {
@@ -260,18 +350,19 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
         <img src="/brand/wordmark-deco.svg" alt="Haazy" />
       </div>
       <div className="authart" aria-hidden="true">
+        {/* Above 700px both decorations use 70% of the first 1fr / 0.9fr grid column. */}
         <img
           className="authheart"
           src="/brand/blue-heart.webp"
           srcSet="/brand/blue-heart-220.webp 220w, /brand/blue-heart-440.webp 440w, /brand/blue-heart.webp 550w"
-          sizes="(max-width: 700px) 205px, 550px"
+          sizes="(max-width: 700px) 205px, 37vw"
           alt=""
         />
         <img
           className="authflower"
           src="/brand/green-flower.webp"
           srcSet="/brand/green-flower-220.webp 220w, /brand/green-flower-440.webp 440w, /brand/green-flower.webp 550w"
-          sizes="(max-width: 700px) 208px, 550px"
+          sizes="(max-width: 700px) 208px, 37vw"
           alt=""
         />
         <img className="authmascot" src="/brand/logo-char.svg" alt="" />
@@ -306,7 +397,12 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
             이 브라우저에서는 로그아웃했지만 서버 세션 종료를 확인하지 못했습니다.
           </p>
         )}
-        {reset ? <PasswordReset /> : signup ? (
+        {reset ? (
+          <>
+            <RouteContent><PasswordReset loginLink={loginLink} /></RouteContent>
+            <p className="joinline"><Link ref={loginLink} to="/login">로그인으로 돌아가기</Link></p>
+          </>
+        ) : signup ? (
           <>
             {step === 0 ? (
               <Form
@@ -316,11 +412,20 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
                   const address = d.email.trim().replace(/@dgsw\.hs\.kr$/i, "@dgsw.hs.kr");
                   if (!REGEX.EMAIL.test(address))
                     throw Error("학교 이메일을 입력해주세요.");
+                  const until = recentCodes.current.get(address);
+                  if (until > Date.now()) {
+                    setExpired(false);
+                    setEmail(address);
+                    setRetryAt(until);
+                    setStep(1);
+                    return;
+                  }
                   const signal = emailRequest.start();
                   setExpired(false);
                   await Auth.sendEmailVerification(address, signal);
                   if (signal.aborted) return;
                   setEmail(address);
+                  startCooldown(address);
                   setStep(1);
                 }}
               >
@@ -333,40 +438,25 @@ export function AuthPage({ route, logoutWarning, storageWarning }) {
                   autoFocus={Boolean(email)}
                   maxLength={254}
                   autoComplete="email"
+                  aria-describedby={email && !expired ? "signup-code-reuse" : undefined}
                 />
+                {email && !expired && (
+                  <small id="signup-code-reuse">1분 안에 같은 이메일로 다시 진행하면 기존 인증번호를 사용해요.</small>
+                )}
               </Form>
             ) : step === 1 ? (
               <>
                 <p id="signup-code-email">{email}</p>
-                <Form
-                  key="verify"
-                  label="인증하기"
-                  onSave={async (d) => {
-                    const signal = emailRequest.start();
-                    const v = await Auth.confirmEmailVerification(
-                      email,
-                      d.code,
-                      signal,
-                    );
-                    if (signal.aborted) return;
-                    if (!v?.verificationToken || !(v.expiresIn > 0))
-                      throw Error("인증 응답을 확인해주세요.");
-                    setProof({
-                      token: v.verificationToken,
-                      expires: Date.now() + v.expiresIn * 1000,
-                    });
+                <SignupCode
+                  email={email}
+                  request={emailRequest}
+                  retryAt={retryAt}
+                  onCooldown={() => startCooldown(email)}
+                  onVerified={({ verificationToken, expiresIn }) => {
+                    setProof({ token: verificationToken, expires: Date.now() + expiresIn * 1000 });
                     setStep(2);
                   }}
-                >
-                  <Field
-                    name="code"
-                    label="인증번호"
-                    pattern="[0-9]{6}"
-                    autoFocus
-                    aria-describedby="signup-code-email"
-                    autoComplete="one-time-code"
-                  />
-                </Form>
+                />
                 <button onClick={() => restartSignup(false)}>이메일 다시 입력</button>
               </>
             ) : (

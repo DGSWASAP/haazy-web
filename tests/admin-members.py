@@ -1,7 +1,7 @@
 """Only synthetic administrator and member fixtures are used."""
 from playwright.sync_api import expect
 
-from isolated_web import BASE, button, field, login, run
+from isolated_web import BASE, DEMO, PROFILE, button, field, login, run
 
 USERS = "/auth/admin/users"
 FIRST = USERS + "/logic1%40example.invalid"
@@ -91,4 +91,40 @@ def reselect_during_write(page, handlers):
     expect(choices.last).to_have_attribute("aria-current", "true")
 
 
-run(changed_member, large_member, reselect_during_write, admin=True)
+def own_account(page, handlers):
+    records = people()
+    records[0].update(id=BIG, grade="ADMIN")
+    # Adjacent 64-bit identifiers must stay distinct when the selection changes.
+    records[1]["id"] = BIG - 1
+    handlers["GET", PROFILE] = lambda r: r.fulfill(json={
+        **DEMO[PROFILE]["json"], "grade": "ADMIN", "id": str(BIG),
+    })
+    choices, name = start(page, handlers, records)
+    remove = button(page, "회원 삭제")
+    reason = "회원 관리에서는 본인 계정을 삭제할 수 없어요."
+    choices.first.press("Enter")
+    expect(name).to_have_value("회원 1")
+    expect(remove).to_be_disabled()
+    expect(remove).to_have_accessible_description(reason)
+    expect(button(page, "저장")).to_be_enabled()
+    choices.last.press("Enter")
+    expect(name).to_have_value("회원 2")
+    expect(remove).to_be_enabled()
+    expect(page.get_by_text(reason, exact=True)).to_have_count(0)
+    choices.first.press("Enter")
+    expect(remove).to_be_disabled()
+    expect(page.get_by_text(reason, exact=True)).to_be_visible()
+
+
+def own_email(page, handlers):
+    handlers["GET", PROFILE] = lambda r: r.fulfill(json={
+        **DEMO[PROFILE]["json"], "grade": "ADMIN", "id": 72, "email": "Logic2@example.invalid",
+    })
+    choices, name = start(page, handlers, people())
+    choices.last.click()
+    expect(name).to_have_value("회원 2")
+    expect(button(page, "회원 삭제")).to_be_disabled()
+    expect(page.locator("#self-delete-reason")).to_be_visible()
+
+
+run(changed_member, large_member, reselect_during_write, own_account, own_email, admin=True)

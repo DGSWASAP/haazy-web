@@ -1,4 +1,4 @@
-import React, { lazy, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import {
@@ -27,25 +27,50 @@ import {
 import { Auth, Me, Inbox } from "./data";
 import { unconfirmedPatch } from "./services/api/patchResult";
 import { getSession, getSessionRevision, sessionCleanupFailed, subscribeSession } from "./services/session";
-import { prepareCommunityBoard } from "./services/communityBoard";
+import { prepareBoardList, prepareExplore } from "./services/boardLists";
 import { prepareChatPage } from "./services/initialChatPage";
 import { Avatar, Context, Link, go, useData, Result, Action } from "./ui/common";
 import { Home } from "./ui/home";
 import { AuthPage } from "./ui/auth";
-import { RouteContent } from "./ui/routeContent";
+import { boardConfig } from "./ui/boardConfig";
+import { lazyRoute as lazy, RouteContent } from "./ui/routeContent";
 import { VersionUpdate } from "./ui/versionUpdate";
 import "./style.css";
 import "./design.css";
 
 const Explore = lazy(() => import("./ui/explore").then(({ Explore }) => ({ default: Explore })));
-let boardsModule, chatModule;
-const loadBoards = () => boardsModule ??= import("./ui/boards");
-const loadChat = () => chatModule ??= import("./ui/chat");
-const Boards = lazy(() => loadBoards().then(({ Boards }) => ({ default: Boards })));
-const ChatPages = lazy(() => loadChat().then(({ ChatPages }) => ({ default: ChatPages })));
+const BoardList = lazy(() => import("./ui/boardList"));
+const Boards = lazy(() => import("./ui/boards").then(({ Boards }) => ({ default: Boards })));
+const ChatPages = lazy(() => import("./ui/chat").then(({ ChatPages }) => ({ default: ChatPages })));
 const AdminPages = lazy(() => import("./ui/admin").then(({ AdminPages }) => ({ default: AdminPages })));
 const Account = lazy(() => import("./ui/account").then(({ Account }) => ({ default: Account })));
+const RandomMatching = lazy(() => import("./ui/randomMatching"));
 const GuidesPage = lazy(() => import("./ui/account").then(({ GuidesPage }) => ({ default: GuidesPage })));
+
+// A bookmark already identifies its screen. Overlap only static code with
+// the profile check. Mounting the page and reading its data still wait.
+function preloadBookmark(route) {
+  const path = route.split("?")[0];
+  let screen;
+  if (/^\/chats(?:\/(?:new|\d+(?:\/members)?))?$/.test(path)) screen = ChatPages;
+  else if (/^\/(?:inbox|me|settings|notices(?:\/\d+)?)$/.test(path)) screen = Account;
+  else if (path === "/explore") screen = Explore;
+  else if (/^\/(?:errands|lost|community)$/.test(path)) screen = BoardList;
+  else if (/^\/(?:errands|lost|community)\/\d+$/.test(path)) screen = Boards;
+
+  // RouteContent handles failed imports if this is still the destination.
+  screen?.preload().catch(() => {});
+}
+
+function BoardPost({ parts }) {
+  const [kind, id] = parts;
+  // Commit the read while the article/editor chunk loads. A route change
+  // still disposes the ordinary detail request, without retaining a result.
+  const state = useData((signal) => boardConfig[kind].read(id, undefined, signal), [kind, id], {
+    enabled: id !== "new",
+  });
+  return <Boards parts={parts} state={state} />;
+}
 
 const nav = [
   ["/", "홈", House],
@@ -61,6 +86,16 @@ const personal = [
   ["/me", "마이페이지", UserRound],
   ["/settings", "설정", Settings],
 ];
+// A late badge response should only update the bell. Keep the full page
+// independent of this small read, including while a form is being edited.
+function NotificationStatus({ path, inboxUntil }) {
+  const inbox = useData(
+    (s) => path === "/inbox" ? null : Inbox.listNotifications({ page: 0, size: 1 }, undefined, s),
+    [path],
+  );
+  const newUntil = path === "/inbox" ? inboxUntil : inbox.data?.newUntil;
+  return <NewNotification key={newUntil} until={newUntil} />;
+}
 function NewNotification({ until }) {
   const [now, setNow] = useState(Date.now);
   const deadline = Date.parse(until);
@@ -83,18 +118,18 @@ function revealTextarea({ target }) {
     if (document.activeElement === target) target.scrollIntoView({ block: "nearest" });
   });
 }
-function Layout({ user, route, onProfile, onLogout }) {
+function Layout({ user, route, onProfile, onLogout, profileRefresh }) {
   const [open, setOpen] = useState(false),
     [message, setMessage] = useState(null),
     [inboxUntil, setInboxUntil] = useState(null);
   // The editor can be reopened while a previous save is still on the wire.
   const savingProfile = useRef(false);
-  async function saveProfile(changes) {
+  async function saveProfile(write) {
     if (savingProfile.current)
       throw Error("앞선 변경을 저장 중이어서 이번 수정은 보내지 않았어요. 잠시 후 다시 저장해주세요.");
     savingProfile.current = true;
     try {
-      const updated = await Me.updateProfile(changes);
+      const updated = await write();
       if (updated.id !== user.id) throw unconfirmedPatch(Error("프로필 저장 결과를 확인해주세요."));
       onProfile(updated);
     } finally {
@@ -110,12 +145,8 @@ function Layout({ user, route, onProfile, onLogout }) {
     key = parts[0] || "home";
   // The desktop chat rail stays mounted when only the selected room changes.
   const pageKey = /^\/chats(?:\/\d+)?$/.test(path) ? "chats" : route;
-  const inbox = useData(
-    (s) => path === "/inbox" ? null : Inbox.listNotifications({ page: 0, size: 1 }, undefined, s),
-    [path],
-  );
-  const newUntil = path === "/inbox" ? inboxUntil : inbox.data?.newUntil;
   const active =
+    (path === "/errands/random" && "랜덤 매칭") ||
     ([...nav, ...personal].find(([p]) =>
       p === "/" ? path === "/" : path === p || path.startsWith(p + "/"),
     ) || [])[1] ||
@@ -196,9 +227,12 @@ function Layout({ user, route, onProfile, onLogout }) {
   }, [open]);
   let content;
   if (key === "home") content = <Home />;
+  else if (path === "/errands/random") content = <RandomMatching />;
   else if (key === "explore") content = <Explore />;
   else if (["errands", "community", "lost", "write"].includes(key))
-    content = <Boards parts={parts} />;
+    content = key === "write" || !parts[1]
+      ? <BoardList kind={key} />
+      : <BoardPost parts={parts} />;
   else if (key === "chats") content = <ChatPages parts={parts} />;
   else if (key === "admin")
     content =
@@ -214,6 +248,16 @@ function Layout({ user, route, onProfile, onLogout }) {
       value={{
         user,
         saveProfile,
+        profileRefresh: {
+          busy: profileRefresh.busy,
+          reload() {
+            if (savingProfile.current) {
+              announce("프로필을 저장 중이에요. 저장 후 최신 정보를 확인합니다.");
+              return;
+            }
+            if (!profileRefresh.busy) profileRefresh.reload();
+          },
+        },
         announce,
         setInboxUntil,
         route,
@@ -293,7 +337,7 @@ function Layout({ user, route, onProfile, onLogout }) {
                 className="iconbtn bell"
               >
                 <Bell size={20} />
-                <NewNotification key={newUntil} until={newUntil} />
+                <NotificationStatus path={path} inboxUntil={inboxUntil} />
               </Link>
               <Link
                 className="accountlink"
@@ -362,12 +406,16 @@ function Main() {
       cancelEntry?.();
       cancelEntry = undefined;
       const session = event.detail?.fromLink && getSession();
-      if (session && next === "/community" && !boardsModule) {
-        const load = loadBoards();
-        cancelEntry = prepareCommunityBoard();
+      if (session && ["/community", "/errands", "/lost"].includes(next)) {
+        const load = BoardList.preload();
+        cancelEntry = prepareBoardList(next.slice(1));
         load.catch(cancelEntry);
-      } else if (session && next === "/chats" && !chatModule) {
-        const load = loadChat();
+      } else if (session && next === "/explore") {
+        const load = Explore.preload();
+        cancelEntry = prepareExplore();
+        load.catch(cancelEntry);
+      } else if (session && next === "/chats" && !ChatPages.hasStarted()) {
+        const load = ChatPages.preload();
         cancelEntry = prepareChatPage(session);
         load.catch(cancelEntry);
       }
@@ -420,9 +468,12 @@ function SignedIn({ token, route, logout }) {
   // This component is remounted for each login. A profile refresh in the
   // same login must not switch the owner of the existing forms and lists.
   const memberId = useRef(null);
+  const [afterSave, setAfterSave] = useState(false);
   const profile = useData(
     async (signal) => {
-      const member = await Me.getMyProfile(token, signal);
+      const profileRead = Me.getMyProfile(token, signal);
+      if (memberId.current === null && !signal.aborted) preloadBookmark(route);
+      const member = await profileRead;
       if (!signal.aborted) {
         if (memberId.current !== null && memberId.current !== member.id)
           throw Error("회원 정보를 다시 확인해주세요.");
@@ -431,7 +482,7 @@ function SignedIn({ token, route, logout }) {
       return member;
     },
     [token],
-    { keepOnReload: true },
+    { keepOnReload: true, trackRefresh: true },
   );
   if (profile.error)
     return (
@@ -442,14 +493,26 @@ function SignedIn({ token, route, logout }) {
       </main>
     );
   return (
-    <Result state={profile} refreshMessage="프로필을 저장했지만 최신 회원 정보를 다시 불러오지 못했어요.">
+    <Result state={profile} refreshMessage={afterSave
+      ? "프로필을 저장했지만 최신 회원 정보를 다시 불러오지 못했어요."
+      : "최신 회원 정보를 불러오지 못해 이전 정보를 표시하고 있어요."}>
       {(user) =>
         user ? (
           <Layout
             route={route}
             user={user}
             onLogout={logout}
-            onProfile={profile.refreshWith}
+            onProfile={(saved) => {
+              setAfterSave(true);
+              profile.refreshWith(saved);
+            }}
+            profileRefresh={{
+              busy: !!profile.refreshing,
+              reload() {
+                setAfterSave(false);
+                profile.reload();
+              },
+            }}
           />
         ) : null
       }

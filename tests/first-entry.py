@@ -14,7 +14,7 @@ DEMO = Path(__file__).resolve().parents[1] / "demo"
 RECORDS = json.loads((DEMO / "responses.json").read_text())
 BOARD = "/community/posts?page=0&size=12"
 CHAT = "/api/chat/rooms/my/page?page=0&size=20"
-BOARD_CHUNK = re.compile(r"/assets/boards-[^/]+\.js$")
+BOARD_CHUNK = re.compile(r"/assets/boardList-[^/]+\.js$")
 CHAT_CHUNK = re.compile(r"/assets/chat-[^/]+\.js$")
 
 

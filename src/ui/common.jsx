@@ -1,14 +1,12 @@
 import React, { useState, useEffect, useLayoutEffect, useContext, useRef, useCallback, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
 import {
   ChevronRight,
   ChevronLeft,
   Search,
+  RefreshCw,
   Inbox,
   AlertCircle,
   ArrowUpRight,
-  ImagePlus,
-  X,
 } from "lucide-react";
 import { AVATAR_PRESETS } from "../constants/profile";
 import { currentListCache, isTemporaryReadError, listKey, watchListSession } from "../services/listCache.js";
@@ -39,17 +37,26 @@ export function go(path, replace = false, fromLink = false) {
   // Only mark a known list → detail click; a bookmark still returns to its board.
   const board = path.match(/^(\/(?:community|errands|lost|notices))\/\d+$/)?.[1];
   const detailList = path.match(/^(\/chats|\/(?:admin|me)\/(?:reports|inquiries))\/\d+$/)?.[1];
-  const fromInbox = !replace && location.pathname === "/inbox" && /^\/(?:notices|errands|chats)\/\d+$/.test(path);
+  const fromInbox = !replace && location.pathname === "/inbox" &&
+    (path === "/settings/notifications" || /^\/(?:notices|errands|chats)\/\d+$/.test(path));
   const fromList = fromLink && !replace && (
     (board && [board, "/", "/explore"].includes(location.pathname)) ||
+    (location.pathname === "/chats" && /^\/chats\/\d+\/members$/.test(path)) ||
     (board && board !== "/notices" && /^\/chats\/\d+$/.test(location.pathname)) ||
     (board === "/community" && location.pathname === "/me/posts") ||
-    (board === "/errands" && /^\/(?:me\/errands|members\/\d+|admin\/reviews)$/.test(location.pathname)) ||
+    (board === "/errands" && /^\/(?:me\/errands|members\/\d+|admin\/reviews|errands\/random)$/.test(location.pathname)) ||
     detailList === location.pathname
   );
   const origin = fromInbox ? { fromInbox: true } : fromList ? { fromList: true } : {};
+  if (fromLink && !replace && path === "/errands/random" && location.pathname === "/") {
+    origin.fromHome = true;
+  }
   if (fromLink && !replace && path === "/guides" && location.pathname === "/settings") {
     origin.fromSettings = true;
+  }
+  if (fromLink && !replace && /^\/admin\/post-history\/\d+$/.test(path) &&
+      /^\/admin\/(?:reports\/\d+|post-history)$/.test(location.pathname)) {
+    origin.fromDetail = location.pathname;
   }
   const nestedDetail = path.startsWith("/me/report?") || /^\/members\/\d+$/.test(path);
   if (fromLink && !replace && nestedDetail &&
@@ -89,6 +96,7 @@ export function Link({ to, children, onNavigate, returnToList, ...other }) {
           e.preventDefault();
           onNavigate?.();
           const returning = (history.state?.fromInbox && to === "/inbox") ||
+            (history.state?.fromHome && to === "/") ||
             (history.state?.fromSettings && to === "/settings") ||
             history.state?.fromDetail === to ||
             ((history.state?.fromList || history.state?.fromBoard) && location.pathname.startsWith(to + "/"));
@@ -104,7 +112,7 @@ export function Link({ to, children, onNavigate, returnToList, ...other }) {
     </a>
   );
 }
-export function useData(load, deps = [], { keepOnReload = false, keepOnError = keepOnReload, enabled = true } = {}) {
+export function useData(load, deps = [], { keepOnReload = false, keepOnError = keepOnReload, enabled = true, trackRefresh = false } = {}) {
   const [attempt, retry] = useState(0),
     [state, set] = useState({ busy: true }),
     previous = useRef(null);
@@ -144,7 +152,10 @@ export function useData(load, deps = [], { keepOnReload = false, keepOnError = k
       c.abort();
     };
   }, [...deps, attempt, keepOnReload, keepOnError, enabled]);
-  const reload = () => retry((x) => x + 1);
+  const reload = () => {
+    if (trackRefresh) set((current) => ({ ...current, refreshing: true }));
+    retry((x) => x + 1);
+  };
   function refreshWith(data) {
     // A confirmed write is a newer snapshot than the last successful read.
     previous.current = { data, deps };
@@ -206,7 +217,7 @@ export function useListData(domain, parameters, load) {
   const key = listKey(domain, parameters);
   const subscribe = useCallback(notify => cache.watch(domain, key, load, notify), [cache, domain, key]);
   const state = useSyncExternalStore(subscribe, () => cache.snapshot(key));
-  return { ...state, reload: () => cache.retry(key) };
+  return { ...state, reload: () => cache.retry(key), refresh: () => cache.refresh(key, load) };
 }
 export function Result({ state, children, refreshMessage = "최신 목록을 불러오지 못했어요." }) {
   if (state.busy)
@@ -237,6 +248,26 @@ export function Result({ state, children, refreshMessage = "최신 목록을 불
     </>
   );
 }
+export function ListRefresh({ lists, label }) {
+  const busy = lists.some((state) => state.busy || state.refreshing);
+  return (
+    <button
+      type="button"
+      className="iconbtn list-refresh"
+      aria-label={label}
+      title={label}
+      aria-disabled={busy}
+      aria-busy={busy}
+      onClick={() => {
+        if (busy) return;
+        for (const state of lists) (state.refresh ?? state.reload)();
+      }}
+    >
+      <RefreshCw size={17} aria-hidden="true" />
+    </button>
+  );
+}
+
 export function Empty({ children = "아직 등록된 항목이 없어요." }) {
   return (
     <div className="state">
@@ -384,6 +415,54 @@ export function RecordActions({ task, editTo, remove, complete, ask = "이 글�
     </>
   );
 }
+function PasswordField({ label, input }) {
+  const [visible, show] = useState(false);
+  const control = useRef(null);
+  const uid = React.useId();
+  const id = input.id || uid;
+  // Keep the same input, its autocomplete role and its value. Only the
+  // visibility flag belongs to the toggle.
+  useEffect(() => {
+    if (!visible) return;
+    const hide = () => show(false);
+    const form = control.current.closest("form");
+    const outside = (event) => {
+      if (!control.current?.contains(event.target)) hide();
+    };
+    document.addEventListener("pointerdown", outside, true);
+    window.addEventListener("blur", hide);
+    form?.addEventListener("submit", hide);
+    form?.addEventListener("reset", hide);
+    document.addEventListener("visibilitychange", hide);
+    window.addEventListener("pagehide", hide);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      window.removeEventListener("blur", hide);
+      form?.removeEventListener("submit", hide);
+      form?.removeEventListener("reset", hide);
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("pagehide", hide);
+    };
+  }, [visible]);
+  useEffect(() => {
+    if (input.readOnly) show(false);
+  }, [input.readOnly]);
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <div className="password-field" ref={control}
+        onKeyDown={e => { if (e.key === "Escape") show(false); }}
+        onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) show(false); }}>
+        <input {...input} id={id} type={visible && !input.readOnly ? "text" : "password"}
+          spellCheck={false} autoCorrect="off" autoCapitalize="none" />
+        <button type="button" aria-controls={id} disabled={input.disabled || input.readOnly}
+          onClick={() => show(v => !v)}>
+          <span className="sr">{label} </span>{visible ? "숨기기" : "표시"}
+        </button>
+      </div>
+    </div>
+  );
+}
 export function Field({
   name,
   label,
@@ -395,6 +474,7 @@ export function Field({
   ...props
 }) {
   const common = { name, ...(controlled ? { value } : { defaultValue: value }), required: !optional, ...props };
+  if (type === "password") return <PasswordField label={label} input={common} />;
   return (
     <label className="field">
       <span>{label}</span>
@@ -488,16 +568,40 @@ export function SearchBox({
   label = "검색",
   placeholder = label,
 }) {
+  const input = useRef(null);
+  const composing = useRef(false);
+  function clear() {
+    onChange("");
+    input.current?.focus({ preventScroll: true });
+  }
   return (
-    <label className="search">
-      <Search size={18} />
-      <input
-        aria-label={label}
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    </label>
+    <div className="search">
+      <label>
+        <Search size={18} aria-hidden="true" />
+        <input
+          ref={input}
+          aria-label={label}
+          value={value}
+          placeholder={placeholder}
+          onChange={(e) => onChange(e.target.value)}
+          onCompositionStart={() => { composing.current = true; }}
+          onCompositionEnd={() => { composing.current = false; }}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape" || !value || composing.current ||
+                e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+            e.preventDefault();
+            e.stopPropagation();
+            clear();
+          }}
+        />
+      </label>
+      {value && (
+        <button type="button" onClick={clear}
+          aria-label={label === "검색" ? "검색어 지우기" : label + " 지우기"}>
+          <span aria-hidden="true">×</span>
+        </button>
+      )}
+    </div>
   );
 }
 export function Pager({ page, set, more }) {
@@ -531,163 +635,6 @@ export function Extras({ children, title = "더 보기" }) {
   );
 }
 
-function PhotoViewer({ url, label, close }) {
-  const dialog = useRef(null);
-  useLayoutEffect(() => {
-    const el = dialog.current;
-    el.showModal();
-    return () => el.close();
-  }, []);
-
-  // Keep the full-size image outside the thumbnail's gallery, form or chat bubble.
-  return createPortal(
-    <dialog
-      ref={dialog}
-      className="photo-viewer"
-      aria-label={label + " 크게 보기"}
-      onCancel={(event) => { event.preventDefault(); close(); }}
-      onClick={(event) => { if (event.target === event.currentTarget) close(); }}
-    >
-      <button type="button" aria-label="사진 닫기" onClick={close}>
-        <X size={26} aria-hidden="true" />
-      </button>
-      <img
-        src={url}
-        alt={label}
-        onLoad={({ currentTarget: photo }) => {
-          // Leave the empty space around the fitted image clickable.
-          photo.style.setProperty("--photo-ratio", photo.naturalWidth / photo.naturalHeight);
-        }}
-      />
-    </dialog>,
-    document.body,
-  );
-}
-
-export function SecureImage({ load, label, download = false }) {
-  const [url, set] = useState(""),
-    [expanded, expand] = useState(false),
-    [error, fail] = useState(false),
-    [attempt, retry] = useState(0);
-  useEffect(() => {
-    const c = new AbortController();
-    let uri;
-    load(c.signal).then(
-      (blob) => {
-        if (!c.signal.aborted) {
-          uri = URL.createObjectURL(blob);
-          set(uri);
-        }
-      },
-      () => {
-        if (!c.signal.aborted) fail(true);
-      },
-    );
-    return () => {
-      c.abort();
-      if (uri) URL.revokeObjectURL(uri);
-    };
-  }, [attempt]);
-  return error ? (
-    <span>
-      <span role="alert">사진을 열 수 없어요.</span>
-      <button
-        type="button"
-        aria-label={label + " 다시 불러오기"}
-        onClick={() => {
-          fail(false);
-          retry((n) => n + 1);
-        }}
-      >
-        다시 불러오기
-      </button>
-    </span>
-  ) : url ? (
-    <figure>
-      <button
-        className="photo-open"
-        type="button"
-        aria-label={label + " 크게 보기"}
-        aria-haspopup="dialog"
-        onClick={() => expand(true)}
-      >
-        <img
-          src={url}
-          alt={label}
-          onError={() => {
-            expand(false);
-            set("");
-            fail(true);
-          }}
-        />
-      </button>
-      {expanded && <PhotoViewer url={url} label={label} close={() => expand(false)} />}
-      {download && (
-        <a href={url} download="haazy-photo.jpg">
-          사진 저장
-        </a>
-      )}
-    </figure>
-  ) : (
-    <span role="status">사진 불러오는 중…</span>
-  );
-}
-export async function asset(file) {
-  if (
-    !file ||
-    !["image/png", "image/jpeg"].includes(file.type) ||
-    file.size <= 0 ||
-    file.size > 5 * 1024 * 1024
-  )
-    throw Error("5 MiB 이하 JPEG·PNG를 선택해주세요.");
-  let im;
-  try {
-    im = await createImageBitmap(file);
-  } catch {
-    throw Error("사진을 열 수 없어요. 다른 JPEG 또는 PNG 파일을 선택해주세요.");
-  }
-  const { width, height } = im;
-  im.close();
-  if (width * height > 20000000)
-    throw Error("2천만 화소 이하 사진을 선택해주세요.");
-  return {
-    file,
-    uri: file.name,
-    width,
-    height,
-    fileSize: file.size,
-    mimeType: file.type,
-  };
-}
-export function FilePick({ onFiles, multiple = true, disabled = false, inputRef, describedBy }) {
-  const restore = useRef(null);
-  useLayoutEffect(() => {
-    // Decoding disables the input. Don't pull focus back if the user moved on.
-    if (disabled || !restore.current) return;
-    if (document.activeElement === document.body) restore.current.focus({ preventScroll: true });
-    restore.current = null;
-  });
-  return (
-    <label className="upload">
-      <ImagePlus size={19} />
-      사진 선택
-      <input
-        ref={inputRef}
-        type="file"
-        aria-label="사진 선택"
-        aria-describedby={describedBy}
-        accept="image/png,image/jpeg"
-        disabled={disabled}
-        multiple={multiple}
-        onChange={(e) => {
-          if (e.currentTarget === document.activeElement) restore.current = e.currentTarget;
-          onFiles(Array.from(e.target.files));
-          e.target.value = "";
-        }}
-      />
-    </label>
-  );
-}
 export const uuid = () => crypto.randomUUID();
 export function useRequestKey() {
   const keys = useRef(new Map());

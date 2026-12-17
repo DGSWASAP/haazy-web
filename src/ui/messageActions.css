@@ -116,3 +116,32 @@
   min-height: 36px;
   font-size: 13px;
 }
+
+.msg .bubble .linked-quote { padding: 0; }
+.linked-quote button {
+  display: flex;
+  width: 100%;
+  gap: 6px;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 9px;
+  font: inherit;
+  text-align: start;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+}
+.linked-quote button svg { flex: none; color: var(--blue); }
+.linked-quote button span { min-width: 0; overflow-wrap: anywhere; }
+.linked-quote button:hover, .linked-quote button:focus-visible {
+  background: #e2ecff;
+  text-decoration: underline;
+}
+.bubble blockquote small { display: block; color: var(--muted); font-size: 11px; }
+.msg .bubble[data-reply-target] {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px #3266fc23;
+}
+.reply-jump button { color: var(--blue); border: 0; background: transparent; min-height: 32px; }

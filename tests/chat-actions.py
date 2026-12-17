@@ -110,11 +110,13 @@ def shared_reply(page, handlers):
     item(page, "답장하기").press("Enter")
     text.press("Enter")
     expect(preview).to_have_count(0)
-    expect(page.locator(".bubble blockquote")).to_have_text("모임 안내")
+    expect(page.locator(".bubble blockquote")).to_have_text("모임 안내이전 답장 · 원문 연결 없음")
+    expect(page.locator(".linked-quote")).to_have_count(0)
     assert len(sent) == 1 and sent[0]["content"] == "↪ 「모임 안내」\n갈게요"
     assert set(sent[0]) == {"requestId", "content"}
     page.reload()
-    expect(page.locator(".bubble blockquote")).to_have_text("모임 안내")
+    expect(page.locator(".bubble blockquote")).to_have_text("모임 안내이전 답장 · 원문 연결 없음")
+    expect(page.locator(".linked-quote")).to_have_count(0)
     page.locator(".bubble").last.click(button="right")
     item(page, "복사").click()
     assert page.evaluate("writes") == ["갈게요"]
@@ -317,7 +319,7 @@ def paired_reply(page, handlers, removed=False):
         assert events == ["photo", "제 사진도 보낼게요"]
         return
     expect(text).to_have_value("")
-    expect(page.locator(".bubble blockquote")).to_have_text("사진")
+    expect(page.locator(".bubble blockquote")).to_have_text("사진이전 답장 · 원문 연결 없음")
     assert events == ["photo", "↪ 「사진」\n제 사진도 보낼게요"]
     assert not page.locator(".attachment, .reply-preview").count()
 

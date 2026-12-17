@@ -22,6 +22,7 @@ import { readSharedPost } from "../routes/sharedPost";
 import { ROUTES } from "../routes/routes";
 import { MessageRow } from "./messageActions";
 import { useChatReply } from "./useChatReply";
+import { useReplyJump } from "./useReplyJump";
 import { quotedText } from "../services/chatReply";
 import {
   useApp,
@@ -792,6 +793,7 @@ function Room({ id }) {
     browsing.current = !!earlier.before;
   }, [earlier.before]);
   function showLatest() {
+    jump.cancel();
     if (earlier.before) {
       earlier.close();
       // Check the latest snapshot again before marking newly visible rows read.
@@ -808,6 +810,8 @@ function Room({ id }) {
     if (!q.trim() && follow.current && !browsing.current) toLatest();
     return () => { activeQuery.current = null; };
   }, [q]);
+  const jump = useReplyJump({ id, unavailable, messages, earlier, q, search, scroller, follow });
+  const observeJump = jump.observe;
   useEffect(() => {
     const view = window.visualViewport;
     const root = document.documentElement;
@@ -923,6 +927,7 @@ function Room({ id }) {
       onUpdate: (_, message, update) => {
         if (message) {
           observeReply(message);
+          observeJump(message);
           return refreshVisible();
         }
         if (update.readerId === String(user.id)) return;
@@ -947,7 +952,7 @@ function Room({ id }) {
       clearTimeout(infoTimer);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [id, unavailable, user.id, observeReply]);
+  }, [id, unavailable, user.id, observeReply, observeJump]);
   useLayoutEffect(() => {
     // Browser scroll anchoring skips the very top. Correct only the remaining
     // shift if older rows were inserted above the same message and its divider moved.
@@ -966,6 +971,7 @@ function Room({ id }) {
   const applyConfirmed = React.useCallback((message) => {
     if (!reload.current) return;
     observeReply(message);
+    observeJump(message);
     const deletion = message.photo?.deletedAt || message.contentDeletedAt;
     if (deletion) earlier.control.current?.deleted(message);
     // A successful write or lookup contains the validated message. An older poll
@@ -977,7 +983,7 @@ function Room({ id }) {
       return { messages: orderedHistory([...list, message]) };
     });
     reload.current();
-  }, [observeReply]);
+  }, [observeReply, observeJump]);
   useEffect(() => {
     if (unavailable) {
       delivery.cancel();
@@ -988,6 +994,7 @@ function Room({ id }) {
     clearReply();
     editor.current?.focus();
   }
+  const replyToMessageId = room.data?.replyReferenceSupported ? reply?.id : undefined;
   const body = Chat.normalizeChatText(draft);
   const content = quotedText(reply?.excerpt, body);
   const excess = content.length - Chat.CHAT_MESSAGE_LIMIT;
@@ -1000,9 +1007,10 @@ function Room({ id }) {
   }, [albumSupported]);
   const photo = photos[0];
   const submittable = canSend && !task.busy && excess <= 0 && (!!body || (!!photo && !reply))
-    && (!photo || !!room.data);
+    && (!(photo || reply) || !!room.data);
 
   async function send() {
+    jump.cancel();
     const signal = delivery.start();
     if (reply) {
       await checkReply(signal, applyConfirmed);
@@ -1017,9 +1025,9 @@ function Room({ id }) {
     // Never split a multi-image draft or downgrade an unconfirmed album request.
     if (photos.length > 1 || (photo && body && albumSupported)) {
       if (!albumSupported) throw new Error("이 대화방에서는 아직 사진 묶음을 보낼 수 없어요.");
-      const key = JSON.stringify([photos.map(item => item.requestId), content]);
+      const key = JSON.stringify([photos.map(item => item.requestId), content, reply?.id]);
       const message = await Media.sendChatAlbum({
-        conversationId: id, images: photos, content, requestId: albumRequests.get(key), signal,
+        conversationId: id, images: photos, content, replyToMessageId, requestId: albumRequests.get(key), signal,
       });
       if (signal.aborted) return;
       albumRequests.confirm(key);
@@ -1044,11 +1052,12 @@ function Room({ id }) {
         await checkReply(signal, applyConfirmed);
         if (signal.aborted) return;
       }
+      const key = JSON.stringify([content, reply?.id]);
       const message = await Chat.createChatMessage({
-        conversationId: id, content, requestId: textRequests.get(content), signal,
+        conversationId: id, content, replyToMessageId, requestId: textRequests.get(key), signal,
       });
       if (signal.aborted) return;
-      textRequests.confirm(content);
+      textRequests.confirm(key);
       write("");
       clearReply();
       // The first acknowledgement already returned to the latest page.
@@ -1086,6 +1095,7 @@ function Room({ id }) {
             읽음 표시를 저장하지 못했어요. <button onClick={receipt.reload}>읽음 다시 시도</button>
           </div>
         )}
+        {jump.notice}
         <MessageArrival ready={ready && !unavailable} messages={messages} userId={user.id} />
       </>
     );
@@ -1127,7 +1137,7 @@ function Room({ id }) {
                     {shared.title} <ArrowUpRight size={14} />
                   </Link>}
                   bubbleRef={!earlier.before && m.id === lastId ? latest : null}
-                  onReply={startReply}
+                  onReply={startReply} onJump={jump.open}
                   onRemove={async () => applyConfirmed(await Media.deleteChatPhoto(id, m.id))}
                   onDeleteText={async () => applyConfirmed(await Chat.deleteChatText(id, m.id))}
                   sender={!own && !continued && <>
@@ -1155,7 +1165,7 @@ function Room({ id }) {
         </div>
       );
     },
-    [loadingHistory, ready, term, results, user.id, id, lastId, latest, applyConfirmed, startReply, read.id, room.data?.clockOffset],
+    [loadingHistory, ready, term, results, user.id, id, lastId, latest, applyConfirmed, startReply, jump.open, read.id, room.data?.clockOffset],
   );
   return (
     <>
@@ -1174,7 +1184,7 @@ function Room({ id }) {
           <button onClick={room.reload}>다시 시도</button>
         </div>
       )}
-      <section className="chatbox">
+      <section className="chatbox" onKeyDown={jump.onKeyDown}>
         {renderChatHeader()}
         <div className="messages" ref={scroller} role="region" aria-label="대화 내용" tabIndex={0} onScroll={({currentTarget: el}) => {
           // A compact match near the bottom can fall within the auto-follow

@@ -1,3 +1,5 @@
+import { OfflineChats } from "./ui/offlineChats";
+import { bindChatSession, confirmMember, clearChats } from "./services/chatStorage";
 import React, { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -408,7 +410,7 @@ function Main() {
       currentRoute = next;
       cancelEntry?.();
       cancelEntry = undefined;
-      const session = event.detail?.fromLink && getSession();
+      const session = navigator.onLine && event.detail?.fromLink && getSession();
       if (session && ["/community", "/errands", "/lost"].includes(next)) {
         const load = BoardList.preload();
         cancelEntry = prepareBoardList(next.slice(1));
@@ -468,18 +470,100 @@ function Main() {
   return <SignedIn key={token} token={token} route={route} logout={logout} />;
 }
 function SignedIn({ token, route, logout }) {
+  const [offline, setOffline] = useState(!navigator.onLine);
+  const [binding, setBinding] = useState(null);
+  const confirmed = useRef(null);
+  const retry = useRef(null);
+  useEffect(() => {
+    let active = true;
+    const session = getSession(token);
+    const current = () => active && getSession(token)?.revision === session?.revision;
+    bindChatSession(session, current).then(id => {
+      if (current()) setBinding({ id });
+    });
+    const disconnect = () => {
+      if (location.pathname === "/" || /^\/chats(?:\/|$)/.test(location.pathname)) setOffline(true);
+    };
+    const unavailable = () => setOffline(true);
+    window.addEventListener("offline", disconnect);
+    window.addEventListener("chat-disconnected", unavailable);
+
+    return () => {
+      active = false;
+      window.removeEventListener("offline", disconnect);
+      window.removeEventListener("chat-disconnected", unavailable);
+    };
+  }, [token]);
+  useEffect(() => {
+    if (!navigator.onLine && /^\/chats(?:[/?]|$)/.test(route)) setOffline(true);
+  }, [route]);
+  // A browser can remain "online" throughout a transport outage. Probe only
+  // the profile, sharing one request between the timer, retry and online event.
+  useEffect(() => {
+    if (!offline || !binding) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let pending = false;
+    async function reconnect() {
+      if (pending || !navigator.onLine || signal.aborted) return;
+      pending = true;
+      try {
+        const member = await Me.getMyProfile(token, signal);
+        if (!signal.aborted && navigator.onLine && getSession(token)) {
+          confirmed.current = member;
+          setOffline(false);
+        }
+      } catch (error) {
+        if (!signal.aborted && [401, 403].includes(error.status) && getSession(token)) {
+          clearChats(binding.id);
+          confirmed.current = { denied: error };
+          setOffline(false);
+        }
+      } finally {
+        pending = false;
+      }
+    }
+    retry.current = reconnect;
+    const timer = setInterval(() => { if (!document.hidden) reconnect(); }, 5000);
+    window.addEventListener("online", reconnect);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      window.removeEventListener("online", reconnect);
+    };
+  }, [offline, binding, token]);
+  if (!binding) return <main className="state" role="status">로그인 확인 중…</main>;
+  if (offline) return <OfflineChats sessionId={binding.id} route={route}
+    retry={() => retry.current?.()} logout={logout} />;
+  return <OnlineApp confirmed={confirmed} sessionId={binding.id} route={route} token={token} logout={logout} />;
+}
+
+function OnlineApp({ token, route, logout, sessionId, confirmed }) {
   // This component is remounted for each login. A profile refresh in the
   // same login must not switch the owner of the existing forms and lists.
   const memberId = useRef(null);
   const [afterSave, setAfterSave] = useState(false);
   const profile = useData(
     async (signal) => {
-      const profileRead = Me.getMyProfile(token, signal);
+      const profileRead = confirmed.current?.denied ? Promise.reject(confirmed.current.denied) :
+        confirmed.current ? Promise.resolve(confirmed.current) : Me.getMyProfile(token, signal);
+      confirmed.current = null;
       if (memberId.current === null && !signal.aborted) preloadBookmark(route);
-      const member = await profileRead;
+      const member = await profileRead.catch(error => {
+        if (!signal.aborted && getSession(token)) {
+          if ([401, 403].includes(error.status)) clearChats(sessionId);
+          if (["NETWORK_ERROR", "REQUEST_TIMEOUT"].includes(error.code))
+            window.dispatchEvent(new Event("chat-disconnected"));
+        }
+        throw error;
+      });
       if (!signal.aborted) {
-        if (memberId.current !== null && memberId.current !== member.id)
+        if (memberId.current !== null && memberId.current !== member.id) {
+          clearChats(sessionId);
           throw Error("회원 정보를 다시 확인해주세요.");
+        }
+        if (memberId.current === null)
+          await confirmMember(sessionId, member.id, () => !signal.aborted && !!getSession(token));
         memberId.current = member.id;
       }
       return member;
@@ -523,3 +607,9 @@ function SignedIn({ token, route, logout }) {
   );
 }
 createRoot(document.getElementById("root")).render(<Main />);
+
+if (import.meta.env.PROD && import.meta.env.MODE !== "demo" && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/chat-shell.js", { updateViaCache: "none" }).catch(() => {
+    console.warn("오프라인 앱 화면을 준비하지 못했어요.");
+  });
+}

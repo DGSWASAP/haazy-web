@@ -1,3 +1,4 @@
+import { writeShell } from "./shell.mjs";
 // Local entry point for the packaged web client. No database driver or credentials.
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -80,6 +81,7 @@ export function connectedConfig() {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   if (process.argv[2] === "--build" && process.argv.length === 3) {
     await build(common);
+    await writeShell(resolve(root, dist));
   } else if (process.argv.length !== 2) {
     throw new Error("npm run connected 로 실행해주세요.");
   } else {

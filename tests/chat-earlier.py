@@ -166,10 +166,14 @@ def deleted_photo(page, handlers):
     button(page, "이전 대화 보기").press("Enter")
     expect(page.locator(".bubble img")).to_be_visible()
     # The historical snapshot still contains the old photo revision.
+    button(page, "메시지 메뉴").press("Enter")
     with page.expect_response(OLDER):
-        button(page, "사진 삭제").press("Enter")
+        page.get_by_role("menuitem", name="사진 삭제").press("Enter")
     expect(page.locator(".bubble")).to_have_text("삭제된 사진")
-    expect(button(page, "사진 삭제")).to_have_count(0)
+    page.locator(".bubble").first.click(button="right")
+    expect(page.get_by_role("menuitem", name="답장하기")).to_be_visible()
+    expect(page.get_by_role("menuitem", name="사진 삭제")).to_have_count(0)
+    page.keyboard.press("Escape")
     expect(page.locator(".bubble img")).to_have_count(0)
 
 

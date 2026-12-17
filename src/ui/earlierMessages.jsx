@@ -55,7 +55,8 @@ export function useEarlierMessages(id, unavailable, onFailure, orderedHistory) {
           : current);
       },
     };
-    refresh();
+    // A direct jump already fetched and validated this page.
+    if (!page.rows) refresh();
     return () => {
       control.current = null;
       controller.abort();
@@ -65,6 +66,9 @@ export function useEarlierMessages(id, unavailable, onFailure, orderedHistory) {
   return {
     page, before, control,
     close: () => setPage(null),
+    openPage: (cursor, rows) => setPage(current => ({
+      cursors: [...(current?.cursors ?? []), cursor], rows,
+    })),
     older: (cursor) => setPage({ cursors: [...(page?.cursors ?? []), cursor] }),
     newer: () => setPage({ cursors: page.cursors.slice(0, -1) }),
     retry() {

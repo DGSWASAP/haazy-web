@@ -72,6 +72,7 @@ function toConversation(raw) {
     id: roomId(raw.id),
     kind: raw.kind ?? null,
     albumSupported: raw.albumSupported === true,
+    replyReferenceSupported: raw.replyReferenceSupported === true,
     ...(typeof raw.canInvite === "boolean" ? { canInvite: raw.canInvite } : {}),
     contextId: raw.contextId == null ? null : roomId(raw.contextId),
     name: raw.name || "채팅방",
@@ -98,6 +99,17 @@ function toConversation(raw) {
     })),
   };
 }
+// An optional reference must never break history or point forward. Keep BIGINTs as strings.
+function replyReference(value, id) {
+  if (value == null) return null;
+  try {
+    const target = positiveId(value);
+    return compareChatIds(target, id) < 0 ? target : null;
+  } catch {
+    return null;
+  }
+}
+
 export function toMessage(raw, conversationId) {
   if (
     !raw ||
@@ -106,11 +118,12 @@ export function toMessage(raw, conversationId) {
     (raw.kind !== "PHOTO" && typeof raw.content !== "string")
   )
     throw new Error("메시지 응답이 올바르지 않습니다.");
+  const id = roomId(raw.id);
   const contentDeletedAt = timestamp(raw.contentDeletedAt);
   let photo = null, additionalPhotos = null, caption = "";
   if (raw.kind === "PHOTO") {
     const deletedAt = timestamp(raw.photo?.deletedAt);
-    const path = `/api/chat/rooms/${conversationId}/messages/${roomId(raw.id)}/photo`;
+    const path = `/api/chat/rooms/${conversationId}/messages/${id}/photo`;
     if (!raw.photo || (!deletedAt && raw.photo.url !== path))
       throw new Error("채팅 사진 정보가 올바르지 않습니다.");
     photo = { ...raw.photo, deletedAt, url: deletedAt ? null : path };
@@ -126,8 +139,9 @@ export function toMessage(raw, conversationId) {
     }
   }
   return {
-    id: roomId(raw.id),
+    id,
     chatRoomId: conversationId,
+    replyToMessageId: contentDeletedAt ? null : replyReference(raw.replyToMessageId, id),
     kind: raw.kind ?? "TEXT",
     system: raw.username === "system" || (raw.kind != null && !["TEXT", "PHOTO"].includes(raw.kind)),
     text: contentDeletedAt ? (photo && !photo.deletedAt ? "사진" : "삭제된 메시지")
@@ -418,6 +432,7 @@ export function normalizeChatText(content) {
 export async function createChatMessage({
   conversationId,
   content,
+  replyToMessageId,
   requestId,
   accessToken,
   signal,
@@ -430,7 +445,7 @@ export async function createChatMessage({
   if (!key) throw new Error("메시지 요청 ID를 확인해주세요.");
   const response = await requestChat(`/api/chat/rooms/${id}/messages`, accessToken, {
     method: "POST",
-    body: { content: text, requestId: key },
+    body: { content: text, requestId: key, ...(replyToMessageId && { replyToMessageId: positiveId(replyToMessageId) }) },
     signal,
   });
   const message = toMessage(response, id);

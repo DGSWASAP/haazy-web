@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Ellipsis, Reply, Trash2, UserRound } from "lucide-react";
+import { CornerLeftUp, Ellipsis, Reply, Trash2, UserRound } from "lucide-react";
 import { canReplyTo, readReply, replyExcerpt } from "../services/chatReply";
 import { Feedback, useTask } from "./common";
 import { CopyMessage } from "./copyMessage";
@@ -125,7 +125,7 @@ function MessageMenu({ anchor, trigger, close, reply, copy, remove, removeText, 
 }
 
 export function MessageRow({ message, own, sender, continued, label, renderProfile, clockOffset,
-  bubbleRef, meta, title, textLink, children, onReply, onRemove, onDeleteText }) {
+  bubbleRef, meta, title, textLink, children, onReply, onJump, onRemove, onDeleteText }) {
   const [viewProfile, setViewProfile] = useState(false);
   const [anchor, setAnchor] = useState(null);
   const trigger = useRef(null);
@@ -181,7 +181,7 @@ export function MessageRow({ message, own, sender, continued, label, renderProfi
     <div role="group" aria-label={label}
       className={"msg" + (own ? " mine" : "") + (continued ? " continued" : "")}>
       {sender}
-      <div className="bubble" id={"message-" + id} ref={bubbleRef}
+      <div className="bubble" tabIndex={-1} id={"message-" + id} ref={bubbleRef}
         onContextMenu={event => {
           if (!hasMenu || !event.currentTarget.contains(event.target)) return;
           event.preventDefault();
@@ -191,7 +191,22 @@ export function MessageRow({ message, own, sender, continued, label, renderProfi
         {message.photo?.deletedAt && hasText && <div className="removed-part">삭제된 사진</div>}
         {message.contentDeletedAt && hasPhoto && <div className="removed-part">삭제된 글</div>}
         {(!hasPhoto || hasText) && (textLink || (parsed
-          ? <><blockquote dir="auto">{parsed.quote}</blockquote>{parsed.body}</>
+          ? <>
+              {message.replyToMessageId ? (
+                <blockquote className="linked-quote">
+                  <button type="button" onClick={event => onJump(message, event.currentTarget)}
+                    aria-label={"원문으로 이동 · " + parsed.quote}>
+                    <CornerLeftUp size={15} aria-hidden="true" />
+                    <span dir="auto">{parsed.quote}</span>
+                  </button>
+                </blockquote>
+              ) : (
+                <blockquote dir="auto" title="원문 정보가 없는 이전 답장입니다.">
+                  {parsed.quote}<small>이전 답장 · 원문 연결 없음</small>
+                </blockquote>
+              )}
+              {parsed.body}
+            </>
           : visible))}
       </div>
       <div className="msgmeta">

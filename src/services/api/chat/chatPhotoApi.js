@@ -38,7 +38,7 @@ export async function sendChatPhoto({ conversationId, image, requestId, signal }
   return message;
 }
 
-export async function sendChatAlbum({ conversationId, images, content, requestId, signal }) {
+export async function sendChatAlbum({ conversationId, images, content, replyToMessageId, requestId, signal }) {
   const id = positiveId(conversationId);
   const key = normalizeChatRequestId(requestId);
   if (!key || !images.length || images.length > CHAT_ALBUM_LIMIT ||
@@ -47,6 +47,7 @@ export async function sendChatAlbum({ conversationId, images, content, requestId
   const body = new FormData();
   body.append("requestId", key);
   if (content) body.append("content", content);
+  if (replyToMessageId) body.append("replyToMessageId", positiveId(replyToMessageId));
   for (const image of images) {
     validateChatPhoto(image);
     appendPhoto(body, image, "images");

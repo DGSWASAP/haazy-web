@@ -64,6 +64,7 @@ import {
 import { BASE_URL } from "../constants/api";
 import { listMyModeration } from "../services/api/community/moderationApi";
 import { memberLabel } from "../services/chatLabels";
+import { completedPages, postTotal } from "../services/myActivity";
 import { isTemporaryReadError } from "../services/listCache";
 import { Google } from "./auth";
 import { PostRow } from "./home";
@@ -113,7 +114,19 @@ function Menu({ items }) {
 }
 function OwnProfile({ settings = false }) {
   const { user } = useApp();
-  const stats = useData((signal) => Me.getMyProfileStats(undefined, signal), [user.id]);
+  const summary = useData((signal) => Me.getMyProfileStats(undefined, signal), [user.id]);
+  const requested = useData((signal) => Me.getMyRequestedCount(user.id, signal), [user.id]);
+  const stats = {
+    busy: summary.busy || requested.busy,
+    data: summary.data && {
+      ...summary.data,
+      postCount: postTotal(summary.data.communityPostCount, requested.data),
+    },
+    reload() {
+      summary.reload();
+      requested.reload();
+    },
+  };
   return (
     <>
       <Title title={settings ? "설정" : "마이페이지"} action={!settings && <ProfileRefresh stats={stats} />} />
@@ -150,8 +163,8 @@ function ProfileCard({ u, stats }) {
       <div className="profilemetrics" aria-busy={stats?.busy} aria-live={own ? "polite" : undefined}>
         {[
           [metrics?.pointBalance, "포인트", own ? "/me/points" : null],
-          [metrics?.completedErrandCount, "완료한 심부름", own ? "/me/errands" : null],
-          [metrics?.communityPostCount, "게시글", own ? "/me/posts" : null],
+          [metrics?.completedErrandCount, "완료한 심부름", own ? "/me/errands/completed" : null],
+          [own ? metrics?.postCount : metrics.communityPostCount, "게시글", own ? "/me/posts" : null],
         ].map(([n, k, to]) => {
           const val = (
             <>
@@ -351,6 +364,7 @@ export function Account({ parts: [root, page, id] }) {
         </Simple>
       );
     if (page === "posts") return <MyPosts />;
+    if (page === "errands" && id === "completed") return <CompletedErrands />;
     if (page === "errands") return <MyErrands />;
     if (page === "points") return <Points />;
     if (page === "report") return <ReportForm />;
@@ -484,18 +498,28 @@ function PublicProfile({ id }) {
   );
 }
 function MyPosts() {
-  const { user } = useApp();
-  const s = useData((sig) => Me.getMyPosts(undefined, sig, user.id, user.communityPostCount), [user.id, user.communityPostCount]);
+  const [{ requested }, update] = useBoardView({ requested: false }, "postType");
   return (
     <>
       <Title title="내 게시글" back="/me" />
-      <Result state={s}>{posts => <MyPostList posts={posts} />}</Result>
+      <div className="seg" role="group" aria-label="게시글 종류">
+        <button aria-pressed={!requested} onClick={() => update({ requested: false })}>커뮤니티 글</button>
+        <button aria-pressed={requested} onClick={() => update({ requested: true })}>요청한 심부름</button>
+      </div>
+      {requested ? (
+        <PageList load={E.listMyErrands} render={errandRow} empty="요청한 심부름이 없어요." />
+      ) : <MyCommunityPosts />}
     </>
   );
 }
+function MyCommunityPosts() {
+  const { user } = useApp();
+  const s = useData((sig) => Me.getMyPosts(undefined, sig, user.id, user.communityPostCount), [user.id, user.communityPostCount]);
+  return <Result state={s}>{posts => <MyPostList posts={posts} />}</Result>;
+}
 function MyPostList({ posts }) {
   // A null category is a filterable group of posts without a public label.
-  const [{ category }, update] = useBoardView({});
+  const [{ category }, update] = useBoardView({}, "postCategory");
   const categories = [...new Set(posts.map((p) => p.category))];
   const selected = categories.includes(category) ? category : undefined;
   const defaultLabel = categories.includes("기본 분류") ? "기본 분류 (이름 없음)" : "기본 분류";
@@ -523,6 +547,22 @@ function MyPostList({ posts }) {
           <PostRow key={x.id} p={x} />
         ))}
       </div>
+    </>
+  );
+}
+function errandRow(item) {
+  return (
+    <Row to={"/errands/" + item.id} title={item.title}
+      meta={getErrandStatusLabel(item.status)} end={fmt(item.price) + " P"} />
+  );
+}
+function CompletedErrands() {
+  const { user } = useApp();
+  const [load] = useState(() => completedPages(user.id, E.listMyErrandsHistory));
+  return (
+    <>
+      <Title title="완료한 심부름" back="/me" sub="내가 수행해 완료한 심부름만 표시해요." />
+      <PageList load={load} render={errandRow} empty="수행을 완료한 심부름이 없어요." />
     </>
   );
 }

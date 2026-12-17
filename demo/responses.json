@@ -772,6 +772,25 @@
    "totalPages": 1
   }
  },
+ "/api/errands/me?page=0&size=1": {
+  "json": {
+   "content": [
+    {"id": 8, "requesterId": 101, "performerId": 102, "title": "검수 심부름 64918555", "price": 150, "status": "IN_PROGRESS"}
+   ],
+   "number": 0, "size": 1, "totalElements": 4, "totalPages": 4
+  }
+ },
+ "/api/errands/me/history?page=0&size=100": {
+  "json": {
+   "content": [
+    {"id": 8, "requesterId": 101, "performerId": 102, "title": "검수 심부름 64918555", "price": 150, "status": "IN_PROGRESS"},
+    {"id": 5, "requesterId": 101, "performerId": null, "title": "도서관에 책 두 권 반납해 주세요", "price": 500, "status": "MATCHING"},
+    {"id": 4, "requesterId": 101, "performerId": 102, "title": "검수 심부름 05286117", "price": 150, "status": "IN_PROGRESS"},
+    {"id": 2, "requesterId": 101, "performerId": null, "title": "도서관 책 반납 부탁해요", "price": 500, "status": "MATCHING"}
+   ],
+   "number": 0, "size": 100, "totalElements": 4, "totalPages": 1
+  }
+ },
  "/api/errands/me?page=0&size=20": {
   "json": {
    "content": [

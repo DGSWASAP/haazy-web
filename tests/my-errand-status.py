@@ -20,6 +20,8 @@ def requests_and_history(page, handlers):
 
     def read(route):
         url = urlsplit(route.request.url)
+        if url.path == PATH and parse_qs(url.query)["size"] == ["1"]:
+            return route.fulfill(json={"content": [], "size": 1, "number": 0, "totalElements": 0, "totalPages": 0})
         queries.append((url.path, parse_qs(url.query)))
         route.fulfill(json=result([
             {"id": 7, "title": "신청자 모집", "price": 20, "status": "MATCHING"},

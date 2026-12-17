@@ -13,9 +13,13 @@ def start(page, handlers):
         initial.append(route.request.method)
         route.fulfill(json=MEMBER)
 
+    handlers["GET", "/api/errands/me"] = lambda r: r.fulfill(json={
+        "content": [], "number": 0, "size": 1, "totalPages": 0, "totalElements": 0,
+    })
     handlers["GET", PROFILE] = load
     login(page, "/me")
     expect(page.get_by_role("heading", name=MEMBER["nickname"])).to_be_visible()
+    expect(button(page, REFRESH)).to_be_enabled()
     assert initial == ["GET"]
     pending = []
     handlers["GET", PROFILE] = pending.append
@@ -24,7 +28,6 @@ def start(page, handlers):
 
 def refresh(page, handlers):
     pending, reload = start(page, handlers)
-    expect(reload).to_be_enabled()
     handlers["GET", "/api/points/me/summary"] = lambda r: r.fulfill(json={
         "confirmedBalance": 12345, "communityPostCount": 42, "completedErrandCount": 10,
     })
@@ -102,6 +105,7 @@ def saving(page, handlers):
         button(page, "저장").press("Enter")
     expect(button(page, "처리 중…")).to_be_disabled()
     page.go_back()
+    expect(reload).to_be_enabled()
     reload.press("Enter")
     expect(page.get_by_text("프로필을 저장 중이에요.", exact=False).first).to_be_visible()
     assert not pending and len(writes) == 1

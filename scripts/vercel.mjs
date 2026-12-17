@@ -13,6 +13,8 @@ await build({
   mode: "vercel",
   configFile: false,
   envDir: false,
+  // Keep HTTP requests same-origin even when the shell exports VITE_API_ORIGIN.
+  envPrefix: [],
   build: {
     outDir: assets,
     emptyOutDir: true,

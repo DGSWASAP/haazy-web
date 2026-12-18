@@ -6,6 +6,7 @@ import { AVATAR_PRESETS } from "../../constants/profile";
 import { integerJson } from "./integerJson";
 import { confirmPatch, unconfirmedPatch } from "./patchResult";
 import { getMyProfile, normalizeProfile } from "./profileApi";
+import { requestedTotal } from "../myActivity";
 import { isTemporaryReadError } from "../listCache";
 
 export { getMyProfile, getMyProfileStats, getMyPointSummary, getPublicProfile } from "./profileApi";
@@ -130,6 +131,13 @@ export async function getMyPointTransactions(options, token, signal) {
 
 // 하위 호환 별칭
 export const getPointHistory = getMyPointTransactions;
+
+export async function getMyRequestedCount(userId, signal) {
+  const response = await request("/api/errands/me", undefined, {
+    query: { page: 0, size: 1 }, signal, json: integerJson,
+  });
+  return requestedTotal(response, userId);
+}
 
 /**
  * 6. 내 심부름 내역 (GET /api/errands/me/history)

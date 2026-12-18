@@ -44,7 +44,7 @@ export function go(path, replace = false, fromLink = false) {
     (location.pathname === "/chats" && /^\/chats\/\d+\/members$/.test(path)) ||
     (board && board !== "/notices" && /^\/chats\/\d+$/.test(location.pathname)) ||
     (board === "/community" && location.pathname === "/me/posts") ||
-    (board === "/errands" && /^\/(?:me\/errands|members\/\d+|admin\/reviews|errands\/random)$/.test(location.pathname)) ||
+    (board === "/errands" && /^\/(?:me\/(?:posts|errands(?:\/completed)?)|members\/\d+|admin\/reviews|errands\/random)$/.test(location.pathname)) ||
     detailList === location.pathname
   );
   const origin = fromInbox ? { fromInbox: true } : fromList ? { fromList: true } : {};
